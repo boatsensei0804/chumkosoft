@@ -72,16 +72,26 @@ export default function LineAnnouncementComposer({ recipientCount, configured, h
   const visibleHistory = history.filter((item) => item.title.includes(historyQuery.trim()) && (!onlyIncomplete || (item.kind === "NEWS" && item.accepted < item.recipientCount)));
   const [confirmed, setConfirmed] = useState(false);
   const [feedback, setFeedback] = useState("");
+  const [sendError, setSendError] = useState("");
   const [pending, startTransition] = useTransition();
   const preview = announcementText("NEWS", title.trim(), body.trim());
   const valid = title.trim().length > 0 && title.trim().length <= 120 && body.trim().length > 0 && body.trim().length <= 3000 && preview.length <= 5000 && !imageError;
 
   function submit(): void {
     if (!confirmed || !valid || pending || !audiencePreview) return;
+    setSendError("");
     startTransition(async () => {
       const attachment = new FormData();
       if (imageFile) attachment.set("image", imageFile);
-      const result = await sendLineAnnouncementAction({ requestKey, kind: "NEWS", title, body, expectedRecipients: audiencePreview.count, audience, expectedRecipientFingerprint: audiencePreview.fingerprint }, attachment);
+      let result;
+      try {
+        result = await sendLineAnnouncementAction({ requestKey, kind: "NEWS", title, body, expectedRecipients: audiencePreview.count, audience, expectedRecipientFingerprint: audiencePreview.fingerprint }, attachment);
+      } catch {
+        // The request may have reached LINE. Keep the draft and its retry key.
+        setConfirmed(false);
+        setSendError("ยังยืนยันผลการส่งไม่ได้ กรุณาตรวจรายการส่งล่าสุด หากต้องลองอีกครั้งให้ใช้ประกาศฉบับนี้");
+        return;
+      }
       setFeedback(result.message);
       setReviewOpen(false);
       setConfirmed(false);
@@ -92,7 +102,6 @@ export default function LineAnnouncementComposer({ recipientCount, configured, h
         setRequestKey(crypto.randomUUID());
       }
       if (!result.id) setComposerOpen(true);
-      router.refresh();
     });
   }
 
@@ -102,7 +111,7 @@ export default function LineAnnouncementComposer({ recipientCount, configured, h
     try {
       const result = await previewLineAudienceAction(audience);
       if (!result.ok || result.count === 0) { setFeedback(result.message ?? "ไม่พบบัญชี LINE ผู้รับในกลุ่มที่เลือก"); return; }
-      setAudiencePreview(result); setConfirmed(false); setComposerOpen(false); setReviewOpen(true);
+      setAudiencePreview(result); setConfirmed(false); setSendError(""); setComposerOpen(false); setReviewOpen(true);
     } catch { setFeedback("ตรวจผู้รับไม่สำเร็จ กรุณาลองอีกครั้ง"); }
     finally { setPreparing(false); }
   }
@@ -202,7 +211,7 @@ export default function LineAnnouncementComposer({ recipientCount, configured, h
       LINE ปฏิเสธ Channel access token บนเซิร์ฟเวอร์ กรุณาสร้างโทเคนใหม่จาก Messaging API ของ OA ที่ใช้งาน แล้วแก้ <code>LINE_CHANNEL_ACCESS_TOKEN</code> ในไฟล์ <code>.env</code> บนเซิร์ฟเวอร์ จากนั้นสร้างคอนเทนเนอร์แอปใหม่และกด “ลองส่งต่อ” ไม่ต้องสร้างประกาศซ้ำ
     </div>}
 
-    <section className="overflow-hidden rounded-xl border border-line bg-card">
+    <section id="line-announcement-history" className="scroll-mt-20 overflow-hidden rounded-xl border border-line bg-card">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-4 py-4 sm:px-5"><h2 className="text-base font-bold text-ink-strong">รายการส่งล่าสุด</h2><div className="flex flex-wrap gap-2"><input aria-label="ค้นหาประกาศล่าสุด" value={historyQuery} onChange={(event) => setHistoryQuery(event.target.value)} placeholder="ค้นหาหัวข้อ" className="min-h-11 w-full min-w-0 rounded-xl sm:w-auto border border-line bg-surface px-3 text-sm" /><button type="button" aria-pressed={onlyIncomplete} onClick={() => setOnlyIncomplete(!onlyIncomplete)} className={`min-h-10 rounded-xl border px-3 text-xs font-semibold ${onlyIncomplete ? "border-brand bg-brand-soft text-brand-ink" : "border-line text-muted"}`}>ส่งยังไม่ครบ</button></div></div>
       {history.length === 0 ? <MascotEmptyState compact className="m-4" title="ยังไม่มีประกาศที่ส่งผ่าน LINE" description="เริ่มจากปุ่มเขียนประกาศใหม่ด้านบน" /> :
         <div className="divide-y divide-line md:max-h-[48dvh] md:overflow-y-auto">{visibleHistory.map((item) => {
@@ -247,6 +256,14 @@ export default function LineAnnouncementComposer({ recipientCount, configured, h
           <input type="checkbox" checked={confirmed} onChange={(event) => setConfirmed(event.target.checked)} className="mt-1" />
           <span>ฉันตรวจข้อความ รูปแนบ และจำนวนผู้รับแล้ว</span>
         </label>
+        {sendError && <div className="space-y-2 rounded-lg bg-danger-soft p-3 text-sm text-danger">
+          <p role="alert">{sendError}</p>
+          <button type="button" className="min-h-11 font-semibold underline underline-offset-2" onClick={() => {
+            setReviewOpen(false);
+            router.refresh();
+            document.getElementById("line-announcement-history")?.scrollIntoView({ block: "start" });
+          }}>ดูรายการส่งล่าสุด</button>
+        </div>}
         <DialogFooter>
           <button type="button" disabled={pending} onClick={() => { setReviewOpen(false); setComposerOpen(true); }} className="rounded-lg border border-line px-4 py-2 text-sm font-semibold text-ink">กลับไปแก้ไข</button>
           <button type="button" disabled={!sendingEnabled || !confirmed || pending} onClick={submit}
