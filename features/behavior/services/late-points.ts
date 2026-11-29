@@ -1,5 +1,6 @@
 import "server-only";
 import type { Prisma } from "@prisma/client";
+import { reconcileGateAbsence } from "./absence-records";
 
 function dayKey(termId: string, studentId: string, date: Date): string {
   return `late:${termId}:${studentId}:${date.toISOString().slice(0, 10)}`;
@@ -13,6 +14,7 @@ export async function lockLateBehaviorDay(tx: Prisma.TransactionClient, termId: 
 
 /** Preserve the actual scan's late flag; approval exempts only the automatic points. */
 export async function syncLateBehaviorPoints(tx: Prisma.TransactionClient, termId: string, studentId: string, date: Date, isLate: boolean, actorUserId?: string): Promise<void> {
+  await reconcileGateAbsence(tx, termId, studentId, date, actorUserId);
   await lockLateBehaviorDay(tx, termId, studentId, date);
   const sourceKey = dayKey(termId, studentId, date);
   const current = await tx.behaviorPointEntry.findUnique({ where: { sourceKey }, select: { delta: true } });

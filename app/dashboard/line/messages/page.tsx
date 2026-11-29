@@ -1,6 +1,7 @@
 import { ArrowDown, ArrowRight, CircleAlert, CircleCheck, Filter, Gauge } from "lucide-react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
+import StatusDistribution from "@/components/ui/status-distribution";
 import MascotEmptyState from "@/components/ui/mascot-empty-state";
 import PageHeader from "@/features/dashboard/components/page-header";
 import RetryMessageButton from "@/features/line/components/retry-message-button";
@@ -34,6 +35,11 @@ export default async function LineMessagesPage({ searchParams }: { searchParams:
     else bucket.failed++;
     daily.set(day, bucket);
   }
+
+  const historyTotals = [...daily.values()].reduce((total, count) => ({
+    accepted: total.accepted + count.accepted,
+    failed: total.failed + count.failed,
+  }), { accepted: 0, failed: 0 });
 
   const metrics = [
     { label: "ใช้โควตา LINE แล้ว", value: summary.used, detail: summary.quota === null ? "ข้อความ" : `จาก ${numberFormat.format(summary.quota)} ข้อความ`, icon: Gauge, tone: "bg-brand-soft text-brand-ink" },
@@ -140,6 +146,12 @@ export default async function LineMessagesPage({ searchParams }: { searchParams:
                 <h2 id="daily-delivery-heading" className="font-bold text-ink-strong">สรุปย้อนหลัง 30 วัน</h2>
                 <ArrowDown aria-hidden="true" className="size-4 shrink-0 text-muted motion-safe:transition-transform group-open:rotate-180" />
               </summary>
+              {daily.size > 0 && (
+                <StatusDistribution className="px-4 pb-4" label="ผลการส่งย้อนหลัง 30 วัน" unit="รายการ" items={[
+                  { label: "LINE รับแล้ว", value: historyTotals.accepted, tone: "success" },
+                  { label: "ส่งไม่สำเร็จ", value: historyTotals.failed, tone: "danger" },
+                ]} />
+              )}
               {daily.size ? (
                 <div tabIndex={0} aria-label="รายการสรุปการส่งย้อนหลัง" role="region" className="max-h-80 overflow-auto border-t border-line focus-visible:outline-2 focus-visible:outline-brand">
                   <table className="w-full text-left text-xs">

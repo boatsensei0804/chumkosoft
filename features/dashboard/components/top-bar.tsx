@@ -1,9 +1,10 @@
 "use client";
 
 import type { Ref } from "react";
+import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { getCurrentNavItem, getNavGroups } from "../nav";
-import { Menu, Search, CalendarDays, LogOut, ChevronDown, ChevronRight, PanelLeftClose, PanelLeftOpen } from "lucide-react";
+import { BookOpen, Menu, Search, CalendarDays, LogOut, ChevronDown, ChevronRight, PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import {
@@ -83,21 +84,34 @@ export default function TopBar({ user, navOpen, navTrigger, onOpenNav, navCollap
               className="flex min-h-11 max-w-52 items-center gap-2 rounded-lg border border-transparent px-1.5 focus-visible:outline-2 focus-visible:outline-brand motion-safe:transition-colors hover:border-line hover:bg-surface-2"
               aria-label="เมนูบัญชีผู้ใช้"
             >
-              <span className="hidden min-w-0 truncate text-sm font-semibold text-ink 2xl:block">{user.displayName}</span>
+              <span className="hidden min-w-0 text-right xl:block">
+                <span className="block truncate text-sm font-semibold text-ink">{user.displayName}</span>
+                <span className="block truncate text-xs text-muted">{user.subtitle}</span>
+              </span>
               <Avatar className="size-8 shrink-0">
                 <AvatarFallback className="bg-sky-accent-soft text-[13px] font-semibold text-sky-accent-ink">{user.initials}</AvatarFallback>
               </Avatar>
               <ChevronDown className="hidden size-4 text-muted sm:block" />
             </button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-56">
-            <DropdownMenuLabel className="flex flex-col gap-0.5">
-              <span className="truncate text-[13.5px] font-semibold text-ink-strong">{user.displayName}</span>
-              <span className="truncate text-[12px] font-normal text-muted">{user.subtitle}</span>
+          <DropdownMenuContent align="end" className="w-64 max-w-[calc(100vw-2rem)] rounded-xl p-1.5">
+            <DropdownMenuLabel className="flex items-start gap-3 px-2 py-3">
+              <Avatar className="size-9 shrink-0" aria-hidden="true">
+                <AvatarFallback className="bg-brand-soft text-brand-ink">{user.initials}</AvatarFallback>
+              </Avatar>
+              <span className="min-w-0">
+                <span className="block wrap-anywhere font-semibold text-ink-strong">{user.displayName}</span>
+                <span className="mt-0.5 block text-xs font-normal text-muted">{user.subtitle}</span>
+                {user.email !== user.displayName && <span className="mt-1 block wrap-anywhere text-xs font-normal text-muted">{user.email}</span>}
+              </span>
             </DropdownMenuLabel>
             <DropdownMenuSeparator />
+            <DropdownMenuItem asChild className="min-h-10">
+              <Link href="/guide?role=teacher"><BookOpen aria-hidden="true" /> คู่มือการใช้งาน</Link>
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
             <form action={logoutAction}>
-              <DropdownMenuItem asChild variant="destructive">
+              <DropdownMenuItem asChild variant="destructive" className="min-h-10">
                 <button type="submit" className="w-full">
                   <LogOut className="size-4" /> ออกจากระบบ
                 </button>

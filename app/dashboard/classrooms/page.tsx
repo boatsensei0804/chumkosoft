@@ -23,7 +23,7 @@ export default async function ClassroomsPage(): Promise<React.ReactNode> {
         title="ห้องเรียน"
         subtitle={`ห้องเรียนและครูที่ปรึกษา ${classrooms.length.toLocaleString("th-TH")} ห้อง · ปีการศึกษาปัจจุบัน`}
       />
-      <StatStrip
+      <StatStrip distribution={{ label: "สัดส่วนห้องที่กำหนดครูที่ปรึกษา", unit: "ห้อง", skipTotal: true, }}
         items={[
           { label: "ห้องเรียนทั้งหมด", value: classrooms.length, hint: "ห้อง", icon: School, tone: "brand" },
           { label: "มีครูที่ปรึกษา", value: withAdvisor, hint: "ห้อง", icon: UserCheck, tone: "success" },

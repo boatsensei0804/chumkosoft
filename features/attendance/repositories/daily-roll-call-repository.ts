@@ -2,6 +2,7 @@ import "server-only";
 
 import type { DailyRollCallStatus } from "@prisma/client";
 import prisma from "@/lib/prisma";
+import { lockAbsenceRound, refundConfirmedAbsences } from "@/features/behavior/services/absence-records";
 
 export async function getActiveTerm() {
   return prisma.term.findFirst({
@@ -49,7 +50,7 @@ export async function findRecords(termId: string, date: Date, classroomIds?: str
       isDeleted: false,
       ...(classroomIds ? { classroomId: { in: classroomIds } } : {}),
     },
-    select: { classroomId: true, studentId: true, status: true },
+    select: { classroomId: true, studentId: true, status: true, autoAbsence: true },
   });
 }
 
@@ -87,15 +88,18 @@ export async function upsertRecords(args: {
   classroomId: string;
   date: Date;
   recordedById: string | null;
+  actorUserId: string;
   entries: { studentId: string; status: DailyRollCallStatus }[];
 }): Promise<void> {
-  await prisma.$transaction(
-    args.entries.map((entry) =>
-      prisma.dailyAttendance.upsert({
+  await prisma.$transaction(async (tx) => {
+    await lockAbsenceRound(tx, args.termId, args.date);
+    for (const entry of args.entries) {
+      await tx.dailyAttendance.upsert({
         where: { termId_studentId_date: { termId: args.termId, studentId: entry.studentId, date: args.date } },
         update: {
           classroomId: args.classroomId,
           status: entry.status,
+          autoAbsence: false,
           recordedById: args.recordedById,
           isDeleted: false,
           deletedAt: null,
@@ -108,9 +112,12 @@ export async function upsertRecords(args: {
           status: entry.status,
           recordedById: args.recordedById,
         },
-      }),
-    ),
-  );
+      });
+    }
+    await refundConfirmedAbsences(tx, args.termId, args.date,
+      args.entries.filter((entry) => entry.status !== "ABSENT").map((entry) => entry.studentId),
+      "คืนคะแนนตามสถานะเช็กชื่อที่ครูยืนยัน", args.actorUserId);
+  }, { timeout: 20_000 });
 }
 
 export async function findRecorderStaffId(userId: string): Promise<string | null> {

@@ -87,6 +87,7 @@ export async function findStudentById(id: string) {
     select: {
       ...studentSelect(await activeTermId()),
       faceConsent: true,
+      faceConsentAt: true,
       guardians: {
         where: { isDeleted: false },
         select: {

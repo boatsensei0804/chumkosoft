@@ -3,17 +3,17 @@
 import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import Image from "next/image";
+import Link from "next/link";
 import { toast } from "sonner";
-import { ArrowLeft, Search, Trash2, ScanFace, TriangleAlert, CheckCircle2, Info } from "lucide-react";
+import { ArrowLeft, Search, Trash2, ScanFace, TriangleAlert } from "lucide-react";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
-import { Switch } from "@/components/ui/switch";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import ConfirmDialog from "@/components/ui/confirm-dialog";
 import MascotEmptyState from "@/components/ui/mascot-empty-state";
 import FaceUploader from "./face-uploader";
-import { deleteFaceTemplateAction, setFaceConsentAction } from "@/features/faces/actions";
+import { deleteFaceTemplateAction } from "@/features/faces/actions";
 import type { FaceStudentRow, FaceStudentDetail, FaceTemplateView } from "../types";
 
 interface FacesBrowserProps {
@@ -113,15 +113,9 @@ export default function FacesBrowser({ students, selected }: FacesBrowserProps):
               </p>
             </div>
 
-            <ConsentPanel
-              studentId={selected.id}
-              consent={selected.consent}
-              consentAt={selected.consentAt}
-              onResult={(r) => {
-                notify(r);
-                if (r.ok) router.refresh();
-              }}
-            />
+            <Button asChild variant="outline" className="min-h-11 self-start">
+              <Link href={`/dashboard/students/${selected.id}#face-consent`}>ดูความยินยอมในข้อมูลนักเรียน</Link>
+            </Button>
 
             {selected.consent ? (
               <FaceUploader studentId={selected.id} studentName={selected.name} />
@@ -181,40 +175,5 @@ export default function FacesBrowser({ students, selected }: FacesBrowserProps):
         />
       </div>
     </TooltipProvider>
-  );
-}
-
-function ConsentPanel({
-  studentId,
-  consent,
-  consentAt,
-  onResult,
-}: {
-  studentId: string;
-  consent: boolean;
-  consentAt: string | null;
-  onResult: (r: { ok: boolean; message?: string }) => void;
-}): React.ReactNode {
-  const [pending, startToggle] = useTransition();
-
-  function toggle(next: boolean): void {
-    startToggle(async () => {
-      onResult(await setFaceConsentAction(studentId, next));
-    });
-  }
-
-  return (
-    <div className={cn("flex items-center justify-between gap-3 rounded-[12px] border px-4 py-3", consent ? "border-[oklch(0.82_0.1_152)] bg-success-soft" : "border-line bg-surface-2")}>
-      <div className="flex items-start gap-2.5">
-        {consent ? <CheckCircle2 className="mt-px size-[18px] text-[oklch(0.42_0.1_152)]" /> : <Info className="mt-px size-[18px] text-muted" />}
-        <div>
-          <p className="text-[13.5px] font-semibold text-ink-strong">ความยินยอมของผู้ปกครอง (PDPA)</p>
-          <p className="text-[12.5px] text-muted">
-            {consent ? `ได้รับความยินยอมแล้ว${consentAt ? ` เมื่อ ${consentAt}` : ""}` : "ยังไม่ได้บันทึกความยินยอมให้จัดเก็บข้อมูลใบหน้า"}
-          </p>
-        </div>
-      </div>
-      <Switch checked={consent} disabled={pending} onCheckedChange={toggle} aria-label="บันทึกความยินยอมของผู้ปกครอง" />
-    </div>
   );
 }

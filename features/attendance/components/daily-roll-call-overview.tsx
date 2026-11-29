@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import type { DailyClassSummary } from "@/features/attendance/types";
+import StatusDistribution from "@/components/ui/status-distribution";
 import MascotEmptyState from "@/components/ui/mascot-empty-state";
 import MobileRecordCard from "@/features/dashboard/components/mobile-record-card";
 
@@ -18,9 +19,11 @@ export default function DailyRollCallOverview({ date, rooms }: { date: string; r
       total: result.total + room.total,
       present: result.present + room.present,
       late: result.late + room.late,
+      absent: result.absent + room.absent,
+      leave: result.leave + room.sickLeave + room.personalLeave,
       unchecked: result.unchecked + room.unchecked,
     }),
-    { total: 0, present: 0, late: 0, unchecked: 0 },
+    { total: 0, present: 0, late: 0, absent: 0, leave: 0, unchecked: 0 },
   );
   return (
     <div className="flex flex-col gap-4">
@@ -31,6 +34,18 @@ export default function DailyRollCallOverview({ date, rooms }: { date: string; r
           <div className="border-b border-line px-4 py-3 sm:px-5">
             <h3 className="text-sm font-semibold text-ink-strong">สรุปแยกตามห้องเรียน</h3>
             <p className="mt-0.5 text-xs text-muted">เปอร์เซ็นต์คำนวณจากจำนวนนักเรียนทั้งหมดของแต่ละห้อง</p>
+            <StatusDistribution
+              className="mt-3"
+              label="สัดส่วนการเช็กชื่อทุกห้องที่แสดง"
+              unit="คน"
+              items={[
+                { label: "มาตรงเวลา", value: all.present, tone: "success" },
+                { label: "มาสาย", value: all.late, tone: "warning" },
+                { label: "ขาดเรียน", value: all.absent, tone: "danger" },
+                { label: "ลา", value: all.leave, tone: "brand" },
+                { label: "ยังไม่เช็ก", value: all.unchecked, tone: "slate" },
+              ]}
+            />
           </div>
           <div className="grid gap-3 p-3 md:hidden">
             {rooms.map((room) => <MobileRecordCard key={room.classroomId} title={`ห้อง ${room.classroomCode}`} subtitle={room.gradeLevel}

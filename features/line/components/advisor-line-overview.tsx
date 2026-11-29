@@ -2,6 +2,7 @@
 
 import { useMemo, useState, useTransition } from "react";
 import Link from "next/link";
+import StatusDistribution from "@/components/ui/status-distribution";
 import { useRouter } from "next/navigation";
 import { Copy } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -60,12 +61,28 @@ export default function AdvisorLineOverview({ rows }: { rows: TeacherRow[] }): R
   }
 
   return <div className="space-y-5">
-    <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-      <div className="rounded-xl border border-line bg-card p-4"><p className="text-sm text-muted">เชื่อมแล้ว</p><p className="mt-1 text-3xl font-bold tabular text-success">{counts.connected}</p></div>
-      <div className="rounded-xl border border-line bg-card p-4"><p className="text-sm text-muted">รอส่งรหัส</p><p className="mt-1 text-3xl font-bold tabular text-warning">{counts.pending}</p></div>
-      <div className="rounded-xl border border-line bg-card p-4"><p className="text-sm text-muted">ยังไม่เชื่อม</p><p className="mt-1 text-3xl font-bold tabular text-ink-strong">{counts.unlinked}</p></div>
-      <button type="button" onClick={() => setFilter("NO_ACCOUNT")} aria-pressed={filter === "NO_ACCOUNT"} className="rounded-xl border border-line bg-card p-4 text-left hover:border-brand"><span className="text-sm text-muted">ยังไม่มีบัญชีเว็บที่ใช้งานได้</span><span className="mt-1 block text-3xl font-bold tabular text-danger">{counts.noAccount}</span></button>
-    </div>
+    <section aria-labelledby="teacher-line-overview" className="rounded-2xl border border-line bg-card p-4">
+      <h2 id="teacher-line-overview" className="text-lg font-bold text-ink-strong">สถานะการเชื่อม LINE</h2>
+      <StatusDistribution className="mt-3" label="สัดส่วนสถานะการเชื่อม LINE ของบุคลากร" unit="คน" hideLegend items={[
+        { label: STATUS.CONNECTED.label, value: counts.connected, tone: "success" },
+        { label: STATUS.PENDING.label, value: counts.pending, tone: "warning" },
+        { label: STATUS.UNLINKED.label, value: counts.unlinked, tone: "slate" },
+        { label: STATUS.NO_ACCOUNT.label, value: counts.noAccount, tone: "danger" },
+      ]} />
+      <div className="mt-3 grid grid-cols-2 gap-2 lg:grid-cols-4">
+        {([
+          ["CONNECTED", counts.connected],
+          ["PENDING", counts.pending],
+          ["UNLINKED", counts.unlinked],
+          ["NO_ACCOUNT", counts.noAccount],
+        ] as const).map(([status, count]) => (
+          <button key={status} type="button" onClick={() => setFilter(filter === status ? "ALL" : status)} aria-pressed={filter === status} className={`rounded-xl border p-3 text-left hover:border-brand ${filter === status ? "border-brand bg-brand-soft" : "border-line bg-surface"}`}>
+            <span className="text-xs font-semibold text-muted">{STATUS[status].label}</span>
+            <span className="mt-1 block text-xl font-bold tabular-nums text-ink">{count.toLocaleString("th-TH")}</span>
+          </button>
+        ))}
+      </div>
+    </section>
     <p className="text-sm text-muted">สถานะ “เชื่อมแล้ว” หมายถึงครูส่งรหัสในแชท LINE OA และระบบบันทึกสำเร็จ การเพิ่มเพื่อนอย่างเดียวยังไม่ทำให้เชื่อมบัญชี</p>
     <p className="text-sm text-muted">แอดมินเป็นผู้ออกรหัสให้ครู ครูดูรหัสได้ในหน้า LINE ของฉันและส่งรหัสในแชท LINE OA</p>
     {message && <p role="status" className="rounded-lg bg-brand-soft px-4 py-2 text-sm text-ink">{message}</p>}

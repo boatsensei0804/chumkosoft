@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { CurrentUser } from "@/lib/dal";
-const mocks = vi.hoisted(() => ({ findUnique: vi.fn(), student: vi.fn(), transaction: vi.fn(), push: vi.fn(), logAudit: vi.fn(), tx: { $executeRaw: vi.fn(), leaveRequest: { updateMany: vi.fn() }, behaviorPointEntry: { updateMany: vi.fn() }, schoolEntry: { findMany: vi.fn() }, dailyAttendance: { findMany: vi.fn(), upsert: vi.fn() }, auditLog: { create: vi.fn() } } }));
+const mocks = vi.hoisted(() => ({ findUnique: vi.fn(), student: vi.fn(), transaction: vi.fn(), push: vi.fn(), logAudit: vi.fn(), tx: { $executeRaw: vi.fn(), leaveRequest: { updateMany: vi.fn() }, behaviorPointEntry: { updateMany: vi.fn() }, schoolEntry: { findMany: vi.fn() }, dailyAttendance: { findMany: vi.fn(), upsert: vi.fn(), updateMany: vi.fn() }, auditLog: { create: vi.fn() } } }));
 vi.mock("@/lib/prisma", () => ({ default: { leaveRequest: { findUnique: mocks.findUnique }, student: { findUnique: mocks.student }, $transaction: mocks.transaction } }));
 vi.mock("@/lib/line", () => ({ pushLineMessage: mocks.push }));
 vi.mock("@/lib/audit", () => ({ logAudit: mocks.logAudit }));
@@ -37,10 +37,16 @@ describe("late request approval", () => {
     expect(mocks.tx.behaviorPointEntry.updateMany).not.toHaveBeenCalled();
     expect(mocks.push).not.toHaveBeenCalled();
   });
-  it("preserves sick-leave attendance recording", async () => {
+  it("preserves sick-leave attendance and refunds automatic absence points", async () => {
     mocks.findUnique.mockResolvedValue({ ...request(), kind: "SICK", expectedArrivalTime: null });
     expect((await reviewLeaveRequest("request", "APPROVED", "", teacher)).ok).toBe(true);
-    expect(mocks.tx.dailyAttendance.upsert).toHaveBeenCalledWith(expect.objectContaining({ create: expect.objectContaining({ status: "SICK_LEAVE" }) }));
-    expect(mocks.tx.behaviorPointEntry.updateMany).not.toHaveBeenCalled();
+    expect(mocks.tx.dailyAttendance.upsert).toHaveBeenCalledWith(expect.objectContaining({
+      create: expect.objectContaining({ status: "SICK_LEAVE" }),
+      update: expect.objectContaining({ autoAbsence: false }),
+    }));
+    expect(mocks.tx.behaviorPointEntry.updateMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: { source: "ABSENCE_ENTRY", sourceKey: { in: ["absence:term:child2:2026-11-16"] }, delta: { lt: 0 } },
+      data: expect.objectContaining({ delta: 0 }),
+    }));
   });
 });

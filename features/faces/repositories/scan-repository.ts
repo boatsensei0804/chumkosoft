@@ -2,6 +2,7 @@ import "server-only";
 
 import prisma from "@/lib/prisma";
 import { syncLateBehaviorPoints } from "@/features/behavior/services/late-points";
+import { lockAbsenceRound } from "@/features/behavior/services/absence-records";
 
 export interface ScanTemplate {
   studentId: string;
@@ -102,22 +103,21 @@ export async function recordFaceCheckIn(
   now: Date,
   isLate: boolean,
 ): Promise<{ alreadyCheckedIn: boolean; at: Date; isLate: boolean }> {
-  const existing = await prisma.schoolEntry.findUnique({
-    where: { studentId_date: { studentId, date } },
-    select: { checkInAt: true, isLate: true, isDeleted: true },
-  });
-
-  if (existing && !existing.isDeleted && existing.checkInAt) {
-    return { alreadyCheckedIn: true, at: existing.checkInAt, isLate: existing.isLate };
-  }
-
-  await prisma.$transaction(async (tx) => {
+  return prisma.$transaction(async (tx) => {
+    await lockAbsenceRound(tx, termId, date);
+    const existing = await tx.schoolEntry.findUnique({
+      where: { studentId_date: { studentId, date } },
+      select: { checkInAt: true, isLate: true, isDeleted: true },
+    });
+    if (existing && !existing.isDeleted && existing.checkInAt) {
+      return { alreadyCheckedIn: true, at: existing.checkInAt, isLate: existing.isLate };
+    }
     await tx.schoolEntry.upsert({
       where: { studentId_date: { studentId, date } },
       update: { checkInAt: now, method: "FACE", isLate, isDeleted: false, deletedAt: null },
       create: { termId, studentId, date, checkInAt: now, method: "FACE", isLate },
     });
     await syncLateBehaviorPoints(tx, termId, studentId, date, isLate);
+    return { alreadyCheckedIn: false, at: now, isLate };
   });
-  return { alreadyCheckedIn: false, at: now, isLate };
 }

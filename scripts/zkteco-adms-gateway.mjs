@@ -54,6 +54,7 @@ const server = createServer({ requestTimeout: 15_000, headersTimeout: 10_000 }, 
     method: incoming.method,
     headers: {
       Authorization: `Bearer ${secret}`,
+      "X-ZKTeco-Scanner-IP": incoming.socket.remoteAddress,
       ...(incoming.method === "POST" && { "Content-Length": length, "Content-Type": "text/plain" }),
     },
   }, (response) => {

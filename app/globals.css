@@ -84,34 +84,34 @@
 /* Shared surfaces and semantic colors for the school workspace. */
 :root {
   --bg: #ffffff;
-  --surface: #f5f5fa;
-  --surface-2: #eeedf7;
-  --surface-sunken: #e8e5f3;
+  --surface: #f3f8fc;
+  --surface-2: #eaf3fa;
+  --surface-sunken: #deebf6;
   --school-panel: #ffffff;
-  --school-panel-border: #e3dfef;
-  --school-panel-tint: #f2effa;
-  --school-panel-wash: #ded6fa;
+  --school-panel-border: #d6e4ee;
+  --school-panel-tint: #f0f7fd;
+  --school-panel-wash: #d3ecff;
 
-  --ink: #29243e;
-  --ink-strong: #201a35;
-  --muted: #554e6a;
-  --faint: #625b76;
-  --line: #e3dfed;
-  --line-strong: #9d94b6;
+  --ink: #22354a;
+  --ink-strong: #142c43;
+  --muted: #486079;
+  --faint: #526b84;
+  --line: #d8e5ef;
+  --line-strong: #8da7be;
 
-  --brand: #5839b2;
-  --brand-strong: #472895;
-  --brand-ink: #452b88;
-  --brand-soft: #ede6ff;
-  --brand-softer: #f8f5ff;
-  --sky-accent: #d5c5ff;
-  --sky-accent-soft: #eee7ff;
-  --sky-accent-ink: #482889;
-  --nav-surface: #282044;
-  --nav-hover: #3b305b;
-  --nav-ink: #fbf9ff;
-  --nav-muted: #ded5f0;
-  --nav-line: #62547a;
+  --brand: #0969ac;
+  --brand-strong: #085387;
+  --brand-ink: #064e82;
+  --brand-soft: #e2f2fd;
+  --brand-softer: #f2f9fe;
+  --sky-accent: #a7ddff;
+  --sky-accent-soft: #e1f4ff;
+  --sky-accent-ink: #0c4777;
+  --nav-surface: #133453;
+  --nav-hover: #204969;
+  --nav-ink: #f8fcff;
+  --nav-muted: #ccdfef;
+  --nav-line: #466985;
 
   --primary: var(--brand);
   --primary-hover: var(--brand-strong);
@@ -141,7 +141,7 @@
   --danger-soft: #fae9e9;
   --info: var(--blue);
   --info-soft: var(--blue-soft);
-  --focus: #6239c2;
+  --focus: #006cb8;
 
   --radius-sm: 6px;
   --radius: 14px;
@@ -164,7 +164,7 @@
   --color-school-panel-border: var(--school-panel-border);
   --color-school-panel-tint: var(--school-panel-tint);
   --color-school-panel-wash: var(--school-panel-wash);
-  --shadow-school-panel: 0 2px 3px rgb(36 22 70 / 4%);
+  --shadow-school-panel: 0 2px 3px rgb(20 52 83 / 6%);
   --color-surface: var(--surface);
   --color-surface-2: var(--surface-2);
   --color-surface-sunken: var(--surface-sunken);

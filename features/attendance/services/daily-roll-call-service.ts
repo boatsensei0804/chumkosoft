@@ -146,7 +146,7 @@ export async function getDailyClassRoster(
     repo.findRecords(term.id, date, [classroomId]),
     repo.findGateEntries(term.id, date),
   ]);
-  const statusByStudent = new Map(records.map((record) => [record.studentId, record.status as DailyRollCallStatusKey]));
+  const statusByStudent = new Map(records.map((record) => [record.studentId, record]));
   const entryByStudent = new Map(gateEntries.map((entry) => [entry.studentId, entry]));
   return {
     date: dateISO,
@@ -154,11 +154,13 @@ export async function getDailyClassRoster(
     classroomCode: classroom.code,
     students: students.map((student) => {
       const entry = entryByStudent.get(student.id);
+      const record = statusByStudent.get(student.id);
       return {
         studentId: student.id,
         code: student.studentCode,
         name: formatName(student),
-        status: statusByStudent.get(student.id) ?? (entry ? (entry.isLate ? "LATE" : "PRESENT") : null),
+        status: record?.status ?? (entry ? (entry.isLate ? "LATE" : "PRESENT") : null),
+        autoAbsence: record?.autoAbsence ?? false,
         faceCheckInAt: entry?.method === "FACE" && entry.checkInAt ? formatBangkokTime(entry.checkInAt) : null,
       };
     }),
@@ -197,6 +199,7 @@ export async function saveDailyRollCall(
     classroomId,
     date,
     recordedById,
+    actorUserId: userId,
     entries: entries.map((entry) => ({ studentId: entry.studentId, status: entry.status as DailyRollCallStatus })),
   });
   return { ok: true, message: "บันทึกการเช็คชื่อเรียบร้อย" };

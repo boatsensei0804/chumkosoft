@@ -1,4 +1,5 @@
 import Link from "next/link";
+import StatusDistribution from "@/components/ui/status-distribution";
 import type { SchoolEntryRoster } from "@/features/attendance/types";
 
 /** Daily gate overview, using the same advisor-scoped roster as the detail view. */
@@ -33,6 +34,16 @@ export default function SchoolEntrySummary({ roster, classrooms }: {
                 ดูรายชื่อ
               </Link>
             </div>
+            <StatusDistribution
+              className="mt-3"
+              label={`สัดส่วนการเข้าโรงเรียน ห้อง ${room.code}`}
+              unit="คน"
+              items={[
+                { label: "มาตรงเวลา", value: room.present - room.late, tone: "success" },
+                { label: "มาสาย", value: room.late, tone: "warning" },
+                { label: "ยังไม่มีบันทึกเข้า", value: room.awaiting.length, tone: "slate" },
+              ]}
+            />
             {room.awaiting.length > 0 && <details className="mt-2 text-xs text-muted"><summary className="min-h-9 cursor-pointer py-2">ดูชื่อที่ยังไม่มีบันทึกเข้า ({room.awaiting.length} คน)</summary><p className="leading-6">{room.awaiting.slice(0, 5).map((student) => student.name).join(", ")}{room.awaiting.length > 5 ? ` และอีก ${room.awaiting.length - 5} คน · เปิดดูรายชื่อทั้งหมดได้จากปุ่มด้านบน` : ""}</p></details>}
           </article>
         ))}

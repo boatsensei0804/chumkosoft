@@ -20,7 +20,7 @@ export default async function RoomsPage(): Promise<React.ReactNode> {
   return (
     <div className="xl:flex xl:h-full xl:min-h-0 xl:flex-col">
       <PageHeader pose="learning" title="ห้องและสถานที่" subtitle={`ห้องเรียน ห้องปฏิบัติการ และสถานที่ ${rooms.length.toLocaleString("th-TH")} แห่ง`} />
-      {rooms.length > 0 && <StatStrip
+      {rooms.length > 0 && <StatStrip distribution={{ label: "สัดส่วนการใช้ห้องและสถานที่", unit: "แห่ง", skipTotal: true, }}
         items={[
           { label: "ห้องทั้งหมด", value: rooms.length, hint: "แห่ง", icon: MapPin, tone: "brand" },
           { label: "ใช้สอนอยู่", value: inUse, hint: "แห่ง", icon: BookOpen, tone: "success" },

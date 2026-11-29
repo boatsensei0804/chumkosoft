@@ -23,6 +23,12 @@ export function parseAdmsIpList(value: string): string[] | null {
   return [...addresses];
 }
 
+export function readDeviceAdmsIps(value: unknown): string[] | null {
+  if (value == null) return null;
+  if (!Array.isArray(value) || !value.every((address) => typeof address === "string")) return [];
+  return parseAdmsIpList(value.join(",")) ?? [];
+}
+
 function splitAddresses(value: string): string[] {
   return value.split(/[,\r\n]+/u).map((ip) => ip.trim()).filter(Boolean);
 }

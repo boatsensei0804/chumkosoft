@@ -6,6 +6,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { CalendarDays, Clock3, GraduationCap, Users, type LucideIcon } from "lucide-react";
 import { NativeSelect } from "@/components/ui/native-select";
 import { cn } from "@/lib/utils";
+import StatusDistribution from "@/components/ui/status-distribution";
 import MascotEmptyState from "@/components/ui/mascot-empty-state";
 import MobileRecordCard from "@/features/dashboard/components/mobile-record-card";
 import TimetableBuilder from "./timetable-builder";
@@ -97,6 +98,15 @@ function TimetableOverview(props: TimetableWorkspaceProps): React.ReactNode {
         <Metric icon={Users} label="ครูที่มีรายวิชา" value={props.overview.teachers.length} />
         <Metric icon={Clock3} label="คาบที่จัดแล้ว" value={props.overview.placedPeriods} />
         <Metric icon={CalendarDays} label="เป้าหมายคาบ" value={props.overview.requiredPeriods} />
+        <StatusDistribution
+          className="col-span-full border-t border-line px-4 py-3"
+          label="ความคืบหน้าการจัดคาบ"
+          unit="คาบ"
+          items={[
+            { label: "จัดแล้ว", value: props.overview.placedPeriods, tone: "brand" },
+            { label: "ยังขาด", value: Math.max(0, props.overview.requiredPeriods - props.overview.placedPeriods), tone: "slate" },
+          ]}
+        />
       </div>
 
       <div className="flex flex-wrap gap-1 border-b border-line">

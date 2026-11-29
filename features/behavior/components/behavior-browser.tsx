@@ -9,53 +9,62 @@ import ConfirmDialog from "@/components/ui/confirm-dialog";
 import MascotEmptyState from "@/components/ui/mascot-empty-state";
 import { addBehaviorPointsAction, updateBehaviorPointsAction, deleteBehaviorPointsAction } from "@/features/behavior/actions";
 import { cn } from "@/lib/utils";
+import { behaviorWindows } from "@/features/behavior/behavior-trend";
+import type { getBehaviorOverview } from "@/features/behavior/services/behavior-service";
+import AbsenceSettings, { type AbsenceSettingsData } from "./absence-settings";
+import BehaviorCharts from "./behavior-charts";
 
 interface StudentSummary { id: string; code: string; name: string; classroom: string; score: number }
-interface PointHistory { id: string; delta: number; source: "MANUAL" | "LATE_ENTRY"; title: string; note: string | null; actorName: string; createdAt: string; canManage: boolean }
-interface Data { term: { id: string; name: string } | null; students: StudentSummary[]; selectedStudent: StudentSummary | null; history: PointHistory[] }
+interface PointHistory { id: string; delta: number; source: "MANUAL" | "LATE_ENTRY" | "ABSENCE_ENTRY"; title: string; note: string | null; actorName: string; createdAt: string; canManage: boolean }
+type Data = Awaited<ReturnType<typeof getBehaviorOverview>>;
 
 const field = "min-h-11 rounded-lg border border-line bg-card px-3 py-2 text-sm text-ink";
 const signed = (points: number): string => points > 0 ? `+${points}` : String(points);
 const pointTone = (delta: number): string => delta < 0 ? "text-danger" : delta > 0 ? "text-success" : "text-muted";
 
-export default function BehaviorBrowser({ data }: { data: Data }): React.ReactNode {
+export default function BehaviorBrowser({ data, absence, canManageRule }: {
+  data: Data;
+  absence: AbsenceSettingsData;
+  canManageRule: boolean;
+}): React.ReactNode {
   const [query, setQuery] = useState("");
   const [classroom, setClassroom] = useState("");
   if (!data.term) {
-    return <MascotEmptyState pose="schedule" title="ยังไม่มีภาคเรียนที่ใช้งาน" description="เปิดภาคเรียนก่อนเริ่มบันทึกคะแนนความประพฤติ" />;
+    return <div className="space-y-5">
+      <MascotEmptyState pose="schedule" title="ยังไม่มีภาคเรียนที่ใช้งาน" description="เปิดภาคเรียนก่อนเริ่มบันทึกคะแนนความประพฤติ" />
+      {canManageRule && <AbsenceSettings data={absence} canManage />}
+    </div>;
   }
 
   const classrooms = [...new Set(data.students.map((student) => student.classroom))].sort();
   const visible = data.students.filter((student) =>
     (!classroom || student.classroom === classroom) &&
     `${student.code} ${student.name}`.toLowerCase().includes(query.trim().toLowerCase()));
-  const stats = [
-    { label: "นักเรียนในภาคเรียน", value: data.students.length },
-    { label: "ต่ำกว่า 50 คะแนน", value: data.students.filter((student) => student.score < 50).length },
-    { label: "ตั้งแต่ 100 คะแนน", value: data.students.filter((student) => student.score >= 100).length },
-  ];
 
   return (
-    <div className="space-y-5">
-      <section aria-label="ภาพรวมคะแนน" className="overflow-hidden rounded-xl border border-line bg-card">
-        <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-1 px-4 py-3 sm:px-5">
+    <div className="min-w-0 space-y-5">
+      <section aria-label="ตัวกรองคะแนน" className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-card px-4 py-3 shadow-school-panel sm:px-5">
+        <div className="min-w-0">
           <p className="text-sm font-semibold text-ink-strong">{data.term.name}</p>
-          <details className="group w-full text-sm text-muted sm:w-auto sm:max-w-md">
+          <details className="group text-xs text-muted">
             <summary className="flex min-h-10 cursor-pointer list-none items-center gap-1.5 rounded-md font-medium text-brand-ink [&::-webkit-details-marker]:hidden">
-              เกณฑ์การให้คะแนน <ChevronDown className="size-4 motion-safe:transition-transform group-open:rotate-180" aria-hidden="true" />
+              เกณฑ์คะแนนเดิม <ChevronDown className="size-4 motion-safe:transition-transform group-open:rotate-180" aria-hidden="true" />
             </summary>
             <p className="pb-2 leading-relaxed">เริ่มต้น 100 คะแนนต่อภาคเรียน การเข้าโรงเรียนสายหัก 10 คะแนนต่อวัน ยกเว้นวันที่ครูอนุมัติให้มาสาย</p>
           </details>
         </div>
-        <dl className="grid grid-cols-3 divide-x divide-line border-t border-line bg-brand-softer">
-          {stats.map(({ label, value }) => (
-            <div key={label} className="min-w-0 px-3 py-4 sm:px-5">
-              <dt className="text-xs text-muted sm:text-sm">{label}</dt>
-              <dd className="mt-1.5 text-2xl font-bold tabular-nums text-ink-strong">{value.toLocaleString("th-TH")}</dd>
-            </div>
-          ))}
-        </dl>
+        <nav aria-label="ช่วงเวลาของกราฟคะแนน" className="flex flex-wrap gap-1 rounded-xl bg-surface p-1">
+          {behaviorWindows.map((window) => <Link
+            key={window}
+            href={`/dashboard/behavior?${new URLSearchParams({ window: String(window), ...(data.selectedStudent ? { student: data.selectedStudent.id } : {}) })}`}
+            aria-current={window === data.window ? "page" : undefined}
+            className={cn("inline-flex min-h-11 items-center rounded-lg px-3 text-sm font-semibold", window === data.window ? "bg-brand-soft text-brand-ink" : "text-muted hover:bg-card")}
+          >{window} วัน</Link>)}
+        </nav>
       </section>
+
+      <BehaviorCharts scores={data.students.map((student) => student.score)} trend={data.trend} />
+      <AbsenceSettings data={absence} canManage={canManageRule} />
 
       <div className="grid items-start gap-5 xl:grid-cols-[minmax(16rem,2fr)_minmax(0,3fr)]">
         <section aria-labelledby="behavior-students" className="min-w-0 overflow-hidden rounded-xl border border-line bg-card">
@@ -83,7 +92,7 @@ export default function BehaviorBrowser({ data }: { data: Data }): React.ReactNo
                 return (
                   <li key={student.id}>
                     <Link
-                      href={`/dashboard/behavior?student=${encodeURIComponent(student.id)}#behavior-detail`}
+                      href={`/dashboard/behavior?${new URLSearchParams({ student: student.id, window: String(data.window) })}#behavior-detail`}
                       aria-current={active ? "true" : undefined}
                       className={cn("group flex items-center justify-between gap-3 px-4 py-3 focus-visible:-outline-offset-2 sm:px-5", active ? "bg-brand-soft" : "hover:bg-brand-softer")}
                     >

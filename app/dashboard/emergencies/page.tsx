@@ -42,7 +42,7 @@ export default async function EmergencyIncidentsPage(): Promise<React.ReactNode>
       <AlertTriangle className="mt-0.5 size-5 shrink-0" aria-hidden="true" />
       <div><p className="font-bold">เหตุฉุกเฉินต้องติดต่อเจ้าหน้าที่หรือโทรศัพท์ทันที</p><p className="mt-0.5 leading-5">LINE ส่งถึงแอดมินและครูที่เชื่อมบัญชีไว้เท่านั้น{!lineDelivery.available || !lineDelivery.enabled ? " · ขณะนี้พักการส่ง LINE: เหตุใหม่ยังถูกบันทึกบนเว็บ" : " · หากออฟไลน์หรือไม่มีผู้รับ ให้ใช้ช่องทางฉุกเฉินของโรงเรียน"}</p></div>
     </div>
-    <StatStrip className="mb-3 !grid-cols-1 sm:!grid-cols-3" items={[
+    <StatStrip distribution={{ label: "สัดส่วนสถานะเหตุฉุกเฉิน", unit: "รายการ", }} className="mb-3 !grid-cols-1 sm:!grid-cols-3" items={[
       { label: "รอรับเรื่อง", value: countFor("OPEN"), icon: AlertTriangle, tone: "danger" },
       { label: "รับเรื่องแล้ว", value: countFor("ACKNOWLEDGED"), icon: Clock3, tone: "warning" },
       { label: "ดำเนินการแล้ว", value: countFor("RESOLVED"), icon: CheckCircle2, tone: "success" },

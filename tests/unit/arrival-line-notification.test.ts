@@ -29,6 +29,7 @@ vi.mock("@/lib/prisma", () => ({
     },
     enrollment: { findFirst: async () => ({ id: "enrollment" }) },
     $transaction: async (run: (tx: unknown) => Promise<unknown>) => run({
+      $executeRaw: vi.fn(),
       scannerSyncEvent: { create: vi.fn(), update: mocks.recordScanOutcome },
       schoolEntry: {
         upsert: async () => ({ id: "entry", isDeleted: false, checkInAt: null }),

@@ -1,9 +1,11 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import { z } from "zod";
 import prisma from "@/lib/prisma";
 import { requireRoles } from "@/lib/dal";
+import { createSession } from "@/lib/session";
 import { scanSettingSchema } from "@/features/kiosk/schemas/kiosk-schema";
 import { upsertScanSetting } from "@/features/kiosk/repositories/kiosk-repository";
 
@@ -56,6 +58,22 @@ export async function setScannerDisplayOverride(formData: FormData): Promise<voi
   });
   if (!result.count) throw new Error("ไม่พบเครื่องสแกนที่คุณดูแล");
   revalidatePath("/scanner-devices");
+}
+
+export async function openScannerDisplay(formData: FormData): Promise<void> {
+  const user = await requireRoles(["ADMIN", "KIOSK"]);
+  const id = z.uuid().safeParse(formData.get("deviceId")).data;
+  if (!id) redirect("/scanner-devices");
+  const device = await prisma.scannerDevice.findFirst({
+    where: {
+      id, removedAt: null, kioskUser: { role: "KIOSK", isActive: true, isDeleted: false },
+      ...(user.role === "KIOSK" && { kioskUserId: user.id }),
+    },
+    select: { id: true, kioskUserId: true },
+  });
+  if (!device) redirect("/scanner-devices");
+  await createSession(device.kioskUserId, "KIOSK", true, device.id);
+  redirect(`/scan?device=${device.id}`);
 }
 
 export async function removeScannerDevice(form: FormData) {

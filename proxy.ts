@@ -28,7 +28,11 @@ export default async function proxy(req: NextRequest): Promise<NextResponse> {
   if (pathname === "/" || pathname === "/guide") return NextResponse.next();
   if (pathname === "/scan") {
     const display = await decryptSession(req.cookies.get("kiosk-display")?.value, true);
-    return display ? NextResponse.next() : NextResponse.redirect(new URL("/kiosk/login", req.url));
+    if (display) return NextResponse.next();
+    const login = new URL("/kiosk/login", req.url);
+    const device = req.nextUrl.searchParams.get("device");
+    if (device) login.searchParams.set("device", device);
+    return NextResponse.redirect(login);
   }
   const token = req.cookies.get(SESSION_COOKIE_NAME)?.value;
   const session = await decryptSession(token);

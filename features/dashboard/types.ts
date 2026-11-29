@@ -87,6 +87,7 @@ export interface StudentGuardian {
 
 export interface StudentDetail extends StudentSummary {
   faceConsent: boolean;
+  faceConsentAt: string | null;
   guardians: StudentGuardian[];
 }
 

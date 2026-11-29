@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, ArrowRight, BookOpen, Check, CheckCircle2, ChevronLeft, ChevronRight, GraduationCap, HeartHandshake, Info, MessageCircle, ShieldCheck } from "lucide-react";
 import Mascot from "@/components/ui/mascot";
+import BrandMark from "@/features/dashboard/components/brand-mark";
 import IllustratedGuide from "./illustrated-guide";
 import { guides, type GuideRole, type GuideStep } from "@/features/guide/content";
 
@@ -31,7 +32,7 @@ export default function InteractiveGuide({ initialRole }: { initialRole: GuideRo
   }
 
   return <div className="min-h-dvh bg-surface text-ink">
-    <header className="border-b border-line bg-card"><div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-4 sm:px-8"><Link href="/" className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-brand-ink"><ArrowLeft className="size-4" aria-hidden="true" />หน้าแรก</Link><span className="hidden text-sm font-bold text-brand-ink sm:block">chumkosoft<span className="text-sky-500">.</span> คู่มือใช้งาน</span><Link href="/login" className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-brand px-5 text-sm font-semibold text-white hover:bg-brand-strong">เข้าสู่ระบบ<ArrowRight className="size-4" aria-hidden="true" /></Link></div></header>
+    <header className="border-b border-line bg-card"><div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-4 sm:px-8"><Link href="/" className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-brand-ink"><ArrowLeft className="size-4" aria-hidden="true" />หน้าแรก</Link><span className="hidden sm:block"><BrandMark /></span><Link href="/login" className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-brand px-5 text-sm font-semibold text-white hover:bg-brand-strong">เข้าสู่ระบบ<ArrowRight className="size-4" aria-hidden="true" /></Link></div></header>
     <main className="mx-auto max-w-6xl px-4 py-7 sm:px-8 sm:py-10">
       <div className="mb-6 flex items-center justify-between gap-4 rounded-[24px] bg-brand-soft p-5 sm:p-8"><div><h1 className="text-2xl font-bold tracking-tight text-ink-strong sm:text-3xl">คู่มือครูและผู้ปกครอง</h1><p className="mt-2 max-w-2xl text-sm leading-7 text-muted">เลือกบทบาทเพื่อดูวิธีเช็กชื่อ เชื่อม LINE แจ้งลา หรือขอมาสาย</p></div><Mascot pose="learning" size={104} decorative className="hidden shrink-0 sm:block" /></div>
       <div aria-label="เลือกคู่มือสำหรับ" className="mb-6 grid grid-cols-2 gap-2 rounded-2xl border border-line bg-card p-1.5 sm:max-w-lg">{([{ value: "parent", label: "ผู้ปกครอง", icon: HeartHandshake }, { value: "teacher", label: "ครู", icon: GraduationCap }] as const).map(({ value, label, icon: Icon }) => <button key={value} type="button" aria-pressed={role === value} onClick={() => changeRole(value)} className={`flex min-h-12 items-center justify-center gap-2 rounded-xl px-3 text-sm font-semibold ${role === value ? "bg-brand text-white shadow-sm" : "text-muted hover:bg-brand-soft"}`}><Icon className="size-5" aria-hidden="true" />สำหรับ{label}</button>)}</div>

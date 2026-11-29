@@ -2,6 +2,7 @@ import "server-only";
 
 import prisma from "@/lib/prisma";
 import { syncLateBehaviorPoints } from "@/features/behavior/services/late-points";
+import { lockAbsenceRound, reconcileGateAbsence } from "@/features/behavior/services/absence-records";
 
 export async function getActiveTerm(): Promise<{ id: string } | null> {
   return prisma.term.findFirst({ where: { isActive: true, isDeleted: false }, select: { id: true } });
@@ -97,20 +98,27 @@ export async function getStudentTermRef(studentId: string, termId: string, advis
 /** Records a check-in (creates or reactivates the day's gate record). */
 export async function upsertCheckIn(termId: string, studentId: string, date: Date, at: Date, isLate: boolean, actorUserId?: string, syncPoints = true): Promise<void> {
   await prisma.$transaction(async (tx) => {
+    await lockAbsenceRound(tx, termId, date);
     await tx.schoolEntry.upsert({
       where: { studentId_date: { studentId, date } },
       update: { checkInAt: at, isLate, method: "MANUAL", isDeleted: false, deletedAt: null },
       create: { termId, studentId, date, checkInAt: at, isLate, method: "MANUAL" },
     });
     if (syncPoints) await syncLateBehaviorPoints(tx, termId, studentId, date, isLate, actorUserId);
+    else await reconcileGateAbsence(tx, termId, studentId, date, actorUserId);
   });
 }
 
 /** Records a check-out on an existing (or implicitly created) gate record. */
 export async function upsertCheckOut(termId: string, studentId: string, date: Date, at: Date): Promise<void> {
-  await prisma.schoolEntry.upsert({
-    where: { studentId_date: { studentId, date } },
-    update: { checkOutAt: at, isDeleted: false, deletedAt: null },
-    create: { termId, studentId, date, checkInAt: at, checkOutAt: at, method: "MANUAL" },
+  await prisma.$transaction(async (tx) => {
+    await lockAbsenceRound(tx, termId, date);
+    const entry = await tx.schoolEntry.upsert({
+      where: { studentId_date: { studentId, date } },
+      update: { checkOutAt: at, isDeleted: false, deletedAt: null },
+      create: { termId, studentId, date, checkInAt: at, checkOutAt: at, method: "MANUAL" },
+      select: { checkInAt: true },
+    });
+    if (entry.checkInAt) await reconcileGateAbsence(tx, termId, studentId, date);
   });
 }

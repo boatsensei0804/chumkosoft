@@ -2,6 +2,7 @@ import "server-only";
 
 import type { AttendanceStatus, DayOfWeek } from "@prisma/client";
 import prisma from "@/lib/prisma";
+import { lockAbsenceRound, refundConfirmedAbsences } from "@/features/behavior/services/absence-records";
 
 export interface ActiveTermRef {
   termId: string;
@@ -101,12 +102,13 @@ export interface AttendanceWrite {
 
 /** Upserts every roster entry for (offering, date) in one transaction. */
 export async function upsertAttendance(
-  args: { termId: string; offeringId: string; periodId: string; date: Date; recordedById: string | null },
+  args: { termId: string; offeringId: string; periodId: string; date: Date; recordedById: string | null; actorUserId: string },
   entries: AttendanceWrite[],
 ): Promise<void> {
-  await prisma.$transaction(
-    entries.map((e) =>
-      prisma.classAttendance.upsert({
+  await prisma.$transaction(async (tx) => {
+    await lockAbsenceRound(tx, args.termId, args.date);
+    for (const e of entries) {
+      await tx.classAttendance.upsert({
         where: { courseOfferingId_studentId_date: { courseOfferingId: args.offeringId, studentId: e.studentId, date: args.date } },
         update: { status: e.status, note: e.note, periodId: args.periodId, recordedById: args.recordedById, isDeleted: false, deletedAt: null },
         create: {
@@ -119,9 +121,12 @@ export async function upsertAttendance(
           note: e.note,
           recordedById: args.recordedById,
         },
-      }),
-    ),
-  );
+      });
+    }
+    await refundConfirmedAbsences(tx, args.termId, args.date,
+      entries.filter((entry) => entry.status !== "ABSENT").map((entry) => entry.studentId),
+      "คืนคะแนนตามสถานะเช็กชื่อรายคาบที่ครูยืนยัน", args.actorUserId);
+  }, { timeout: 20_000 });
 }
 
 export async function findNextTeachingSlot(termId: string, teacherId: string, day: DayOfWeek, time: string) {

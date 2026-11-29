@@ -4,6 +4,7 @@ import { z } from "zod";
 import prisma from "@/lib/prisma";
 import { getScanSetting } from "@/features/kiosk/repositories/kiosk-repository";
 import { syncLateBehaviorPoints } from "@/features/behavior/services/late-points";
+import { lockAbsenceRound } from "@/features/behavior/services/absence-records";
 import { scheduleGuardiansCheckInNotification } from "@/features/line/services/line-service";
 
 export const scannerEventSchema = z.object({
@@ -86,6 +87,7 @@ async function processOne(deviceId: string, event: ScannerEvent): Promise<Scanne
   for (let attempt = 0; attempt < 2; attempt += 1) {
     try {
       const result = await prisma.$transaction(async (tx) => {
+        if (!isExit) await lockAbsenceRound(tx, term.id, date);
         await tx.scannerSyncEvent.create({
           data: { eventId: event.eventId, deviceId, studentId: student.id, capturedAt, result: "received" },
         });

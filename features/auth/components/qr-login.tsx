@@ -7,8 +7,9 @@ import type { Dictionary } from "@/lib/i18n/dictionaries";
 
 type Challenge = { code: string; qrDataUrl: string; lineUrl: string; expiresAt: number };
 
-export function useQrChallenge(display = false) {
+export function useQrChallenge(display = false, displayDeviceId?: string) {
   const base = display ? "/api/kiosk/qr" : "/api/auth/qr";
+  const startUrl = `${base}/start${display && displayDeviceId ? `?device=${encodeURIComponent(displayDeviceId)}` : ""}`;
   const [challenge, setChallenge] = useState<Challenge | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -21,7 +22,7 @@ export function useQrChallenge(display = false) {
     setError("");
     setChallenge(null);
     try {
-      const response = await fetch(`${base}/start`, { method: "POST", credentials: "same-origin", cache: "no-store" });
+      const response = await fetch(startUrl, { method: "POST", credentials: "same-origin", cache: "no-store" });
       const data = await response.json().catch(() => null);
       if (!response.ok || !data?.ok) {
         setError(data?.message || "สร้าง QR ไม่สำเร็จ กรุณาลองใหม่");
@@ -35,7 +36,7 @@ export function useQrChallenge(display = false) {
       requesting.current = false;
       setBusy(false);
     }
-  }, [base, challenge]);
+  }, [startUrl, challenge]);
 
   return { display, base, challenge, setChallenge, busy, error, setError, createChallenge };
 }
@@ -65,7 +66,8 @@ export default function QrLogin({ t, qr }: { t: Dictionary["login"]; qr: ReturnT
       if (stopped || polling) return;
       polling = true;
       try {
-        const response = await fetch(`${base}/claim`, { method: "POST", credentials: "same-origin", cache: "no-store" });
+        const claimUrl = `${base}/claim${display ? `?code=${encodeURIComponent(challenge.code)}` : ""}`;
+        const response = await fetch(claimUrl, { method: "POST", credentials: "same-origin", cache: "no-store" });
         const data = await response.json().catch(() => null);
         if (stopped) return;
         if (response.ok && data?.state === "approved" && data.redirectTo) {
@@ -91,7 +93,7 @@ export default function QrLogin({ t, qr }: { t: Dictionary["login"]; qr: ReturnT
     const clock = window.setInterval(tick, 1000);
     const checker = window.setInterval(() => { void poll(); }, 3000);
     return () => { stopped = true; window.clearInterval(clock); window.clearInterval(checker); };
-  }, [base, challenge, setChallenge, setError]);
+  }, [base, challenge, display, setChallenge, setError]);
 
   return <div className="space-y-3">
     <p className="text-sm leading-6 text-muted">{display ? "ใช้กล้องมือถือสแกน QR แล้วกดยืนยันบนมือถือเพื่อเปิดจอนี้" : t.qrIntro}</p>
@@ -122,8 +124,8 @@ export default function QrLogin({ t, qr }: { t: Dictionary["login"]; qr: ReturnT
 }
 
 
-export function DisplayQrLogin({ t }: { t: Dictionary["login"] }) {
-  const qr = useQrChallenge(true);
+export function DisplayQrLogin({ t, deviceId }: { t: Dictionary["login"]; deviceId?: string }) {
+  const qr = useQrChallenge(true, deviceId);
   const { createChallenge } = qr;
   const started = useRef(false);
   useEffect(() => {

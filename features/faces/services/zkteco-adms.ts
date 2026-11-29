@@ -5,7 +5,7 @@ import type { z } from "zod";
 import prisma from "@/lib/prisma";
 import { rateLimit } from "@/lib/rate-limit";
 import { admsKioskAccount, legacyAdmsDevice } from "@/features/faces/services/zkteco-devices";
-import { getAdmsNetworks, normalizeAdmsIp, parseAdmsIpList } from "@/features/faces/services/zkteco-networks";
+import { getAdmsNetworks, normalizeAdmsIp, parseAdmsIpList, readDeviceAdmsIps } from "@/features/faces/services/zkteco-networks";
 import type { AdmsUploadResult } from "@/features/faces/zkteco-upload-result";
 import { processScannerBatch, scannerBatchSchema } from "@/features/faces/services/scanner-sync";
 
@@ -28,14 +28,15 @@ function reply(body: string, status = 200): Response {
   });
 }
 
-async function authorize(request: Request, transport: AdmsTransport): Promise<Response | undefined> {
+async function authorize(request: Request, transport: AdmsTransport): Promise<Response | { ip: string | null; inherited: string[] | null }> {
   if (transport === "gateway") {
     const secret = process.env.ZKTECO_ADMS_SECRET;
     if (!secret || secret.length < 32) return reply("ADMS not configured", 503);
     const expected = Buffer.from(`Bearer ${secret}`);
     const supplied = Buffer.from(request.headers.get("authorization") ?? "");
     if (expected.length !== supplied.length || !timingSafeEqual(expected, supplied)) return reply("Unauthorized", 401);
-    return;
+    // The authorized gateway supplies the actual peer IP, overwriting client headers.
+    return { ip: normalizeAdmsIp(request.headers.get("x-zkteco-scanner-ip") ?? ""), inherited: null };
   }
 
   const host = process.env.ZKTECO_ADMS_TUNNEL_HOST;
@@ -53,16 +54,15 @@ async function authorize(request: Request, transport: AdmsTransport): Promise<Re
   try {
     const { allowedIps, revision } = await getAdmsNetworks();
     const addresses = revision === 0 ? parseAdmsIpList(allowedIps.join(",")) : allowedIps;
-    if (!addresses || (revision === 0 && addresses.length === 0)) return reply("ADMS Tunnel not configured", 503);
-    if (!addresses.includes(ip)) return reply("School network not allowed", 403);
+    return { ip, inherited: addresses && (revision > 0 || addresses.length) ? addresses : null };
   } catch {
     return reply("ADMS network settings unavailable", 503);
   }
 }
 
 async function configuredDevice(request: Request, params: URLSearchParams, transport: AdmsTransport) {
-  const unauthorized = await authorize(request, transport);
-  if (unauthorized) return unauthorized;
+  const ingress = await authorize(request, transport);
+  if (ingress instanceof Response) return ingress;
   const serial = params.get("SN");
   if (!serial || !/^[a-z0-9-]{1,64}$/iu.test(serial)) return reply("Unknown device", 403);
 
@@ -76,8 +76,12 @@ async function configuredDevice(request: Request, params: URLSearchParams, trans
       ],
       removedAt: null, kioskUser: admsKioskAccount,
     },
-    select: { id: true, admsEnabled: true },
+    select: { id: true, admsEnabled: true, admsAllowedIps: true },
   });
+  const deviceIps = readDeviceAdmsIps(device?.admsAllowedIps);
+  const addresses = deviceIps ?? ingress.inherited;
+  if (addresses && (!ingress.ip || !addresses.includes(ingress.ip))) return reply("School network not allowed", 403);
+  if (transport === "tunnel" && !addresses) return reply("ADMS Tunnel not configured", 503);
   return device?.admsEnabled ? { id: device.id, serial } : reply("Unknown or disabled device", 403);
 }
 

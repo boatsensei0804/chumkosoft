@@ -133,7 +133,7 @@ const administrationLinks = [
   { href: "/dashboard/settings/records", label: "บัญชีแอดมิน", description: "เพิ่มบัญชีผู้ดูแลหรือเปลี่ยนสถานะบัญชี" },
   { href: "/dashboard/settings/records?view=trash", label: "ถังขยะ", description: "ตรวจรายการที่ถูกลบและจัดการลบถาวร" },
   { href: "/dashboard/kiosk", label: "จุดสแกนใบหน้า", description: "จัดการเครื่องสแกน บัญชีจุดสแกน และเวลาเข้าโรงเรียน" },
-  { href: "/dashboard/kiosk#zkteco-networks", label: "เครือข่ายที่อนุญาต", description: "เพิ่มหรือลบ Public IP ของเครื่อง ZKTeco" },
+  { href: "/dashboard/kiosk#zkteco", label: "เครือข่ายที่อนุญาต", description: "ตั้ง IP ที่อนุญาตในข้อมูลเครื่อง ZKTeco แต่ละเครื่อง" },
 ];
 
 function AdministrationSection() {

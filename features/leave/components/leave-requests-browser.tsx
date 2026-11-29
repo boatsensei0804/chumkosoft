@@ -68,10 +68,10 @@ export default function LeaveRequestsBrowser({ report, isAdmin, initialFilter }:
 
   return <div className="space-y-5">
     {message && <p role="status" className="rounded-lg bg-brand-soft px-4 py-3 text-sm font-semibold text-ink">{message}</p>}
-    <section id="leave-list" className="scroll-mt-4 overflow-hidden rounded-2xl school-card">
+    <section aria-labelledby="leave-filters-title" className="overflow-hidden rounded-2xl school-card">
       <header className="flex flex-wrap items-start justify-between gap-3 border-b border-line px-4 py-4 sm:px-5">
         <div>
-          <h2 className="text-lg font-bold text-ink-strong">รายการคำขอ</h2>
+          <h2 id="leave-filters-title" className="text-lg font-bold text-ink-strong">ช่วงเวลาและตัวกรอง</h2>
           <p className="mt-1 text-sm text-muted">{report.allDates ? report.term ?? "ภาคเรียนปัจจุบัน" : `คำขอที่ครอบคลุมวันที่ ${thaiDate(report.date)}`}</p>
         </div>
         <nav aria-label="ช่วงเวลาของคำขอ" className="flex flex-wrap gap-1 rounded-xl bg-surface p-1">
@@ -89,7 +89,7 @@ export default function LeaveRequestsBrowser({ report, isAdmin, initialFilter }:
           <Button asChild variant="ghost" className="h-11"><Link href="/dashboard/leave-requests">วันนี้</Link></Button>
         </form>
       </div>
-      <div className="flex flex-wrap items-center gap-2 border-b border-line p-4 sm:px-5">
+      <div className="flex flex-wrap items-center gap-2 p-4 sm:px-5">
         <label className="flex min-h-11 min-w-0 basis-full items-center gap-2 rounded-lg border border-line bg-card px-3 focus-within:outline-2 focus-within:outline-brand md:flex-1 md:basis-48">
           <Search aria-hidden="true" className="size-4 shrink-0 text-faint" />
           <input aria-label="ค้นหาคำขอลา" value={query} onChange={(event) => { setQuery(event.target.value); setPage(1); }} placeholder="ค้นหานักเรียน ห้อง ผู้ปกครอง หรือชื่อ LINE" className="w-full min-w-0 py-2 text-base outline-none! sm:text-sm" />
@@ -100,6 +100,22 @@ export default function LeaveRequestsBrowser({ report, isAdmin, initialFilter }:
           <option value="PENDING">รอพิจารณา</option><option value="APPROVED">อนุมัติแล้ว</option><option value="REJECTED">ไม่อนุมัติ</option><option value="ALL">ทั้งหมด</option>
         </select>
       </div>
+    </section>
+    <section className="space-y-4 rounded-2xl school-card p-4 sm:p-5">
+      <div>
+        <h2 className="text-lg font-bold text-ink-strong">สรุปประจำวันที่ {thaiDate(report.date)}</h2>
+        <p className="mt-1 text-sm text-muted">{report.term ?? "ยังไม่มีภาคเรียนปัจจุบัน"} · นักเรียนทั้งหมดในโรงเรียน {report.totalStudents.toLocaleString("th-TH")} คน</p>
+      </div>
+      <div className="flex flex-wrap items-center gap-3"><LeaveSummaryShare report={report} />{report.term && <a href={`/dashboard/leave-requests/export?${new URLSearchParams({ date: report.date })}`} className="inline-flex min-h-10 items-center justify-center rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-white">ดาวน์โหลด PDF กราฟสรุป</a>}<p className="text-xs text-muted">PDF ใช้วันที่เลือกเดียวกับกราฟ ไม่เปลี่ยนตามตัวกรองรายชื่อ</p></div>
+      {report.teacherScoped && <p className="rounded-lg bg-brand-soft p-3 text-sm text-brand-ink">แสดงเฉพาะคำขอในห้องที่คุณเป็นครูที่ปรึกษา · เปอร์เซ็นต์เทียบกับนักเรียนทั้งโรงเรียน</p>}
+      <LeaveSummaryCharts summary={summary} totalStudents={report.totalStudents} selectedKind={kind} onSelectKind={(value) => { setKind(value); setFilter("ALL"); setPage(1); document.getElementById("leave-list")?.scrollIntoView({ block: "start" }); }} />
+      <p className="text-xs leading-relaxed text-muted">นับวันที่อยู่ในช่วงคำขอ ไม่ใช่วันที่ส่ง · จำนวนนักเรียนและเปอร์เซ็นต์นับคนไม่ซ้ำ รวมรอพิจารณาและอนุมัติ ไม่รวมคำขอที่ไม่อนุมัติหรือลบแล้ว · นักเรียนอาจอยู่ได้หลายประเภท จึงไม่ควรบวกเปอร์เซ็นต์แต่ละประเภท · สรุปไม่เปลี่ยนตามตัวกรองรายชื่อ</p>
+    </section>
+    <section id="leave-list" aria-labelledby="leave-list-title" className="scroll-mt-20 overflow-hidden rounded-2xl school-card">
+      <header className="border-b border-line px-4 py-4 sm:px-5">
+        <h2 id="leave-list-title" className="text-lg font-bold text-ink-strong">รายการคำขอ</h2>
+        <p className="mt-1 text-sm text-muted">พบ {visible.length.toLocaleString("th-TH")} รายการ · <a href="#leave-filters-title" className="font-semibold text-brand-ink underline-offset-2 hover:underline">แก้ตัวกรอง</a></p>
+      </header>
       {visible.length === 0 ? <MascotEmptyState compact pose="schedule" className="m-4" title="ไม่พบคำขอลาหรือขอมาสาย" description="ลองเปลี่ยนวันที่ ห้องเรียน ประเภท หรือสถานะที่เลือก" /> : <div className="divide-y divide-line">{pageItems.map((item) => <article key={item.id} className="flex flex-col gap-2 px-4 py-3 hover:bg-brand-softer sm:flex-row sm:items-center sm:justify-between sm:px-5">
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
@@ -115,16 +131,6 @@ export default function LeaveRequestsBrowser({ report, isAdmin, initialFilter }:
         </button>
       </article>)}</div>}
       <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line p-4 text-sm"><p className="text-muted">พบ {visible.length} คำขอ · หน้า {currentPage}/{pages}</p><div className="flex gap-2"><button type="button" disabled={currentPage <= 1} onClick={() => setPage(currentPage - 1)} className="min-h-11 rounded-lg border border-line px-3 disabled:opacity-40">ก่อนหน้า</button><button type="button" disabled={currentPage >= pages} onClick={() => setPage(currentPage + 1)} className="min-h-11 rounded-lg border border-line px-3 disabled:opacity-40">ถัดไป</button></div></div>
-    </section>
-    <section className="space-y-4 rounded-2xl school-card p-4 sm:p-5">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div><h2 className="text-lg font-bold text-ink-strong">สรุปประจำวันที่ {thaiDate(report.date)}</h2><p className="mt-1 text-sm text-muted">{report.term ?? "ยังไม่มีภาคเรียนปัจจุบัน"} · นักเรียนทั้งหมดในโรงเรียน {report.totalStudents.toLocaleString("th-TH")} คน</p></div>
-
-      </div>
-      <div className="flex flex-wrap items-center gap-3"><LeaveSummaryShare report={report} />{report.term && <a href={`/dashboard/leave-requests/export?${new URLSearchParams({ date: report.date })}`} className="inline-flex min-h-10 items-center justify-center rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-white">ดาวน์โหลด PDF กราฟสรุป</a>}<p className="text-xs text-muted">PDF ใช้วันที่เลือกเดียวกับกราฟ ไม่เปลี่ยนตามตัวกรองรายชื่อ</p></div>
-      {report.teacherScoped && <p className="rounded-lg bg-brand-soft p-3 text-sm text-brand-ink">แสดงเฉพาะคำขอในห้องที่คุณเป็นครูที่ปรึกษา · เปอร์เซ็นต์เทียบกับนักเรียนทั้งโรงเรียน</p>}
-      <LeaveSummaryCharts summary={summary} totalStudents={report.totalStudents} selectedKind={kind} onSelectKind={(value) => { setKind(value); setFilter("ALL"); setPage(1); document.getElementById("leave-list")?.scrollIntoView({ block: "start" }); }} />
-      <p className="text-xs leading-relaxed text-muted">นับวันที่อยู่ในช่วงคำขอ ไม่ใช่วันที่ส่ง · จำนวนนักเรียนและเปอร์เซ็นต์นับคนไม่ซ้ำ รวมรอพิจารณาและอนุมัติ ไม่รวมคำขอที่ไม่อนุมัติหรือลบแล้ว · นักเรียนอาจอยู่ได้หลายประเภท จึงไม่ควรบวกเปอร์เซ็นต์แต่ละประเภท · สรุปไม่เปลี่ยนตามตัวกรองรายชื่อ</p>
     </section>
     <details className="rounded-xl school-card px-4 py-2 text-sm text-muted">
       <summary className="min-h-10 cursor-pointer py-2 font-semibold text-brand-ink">ขั้นตอนแจ้งลาผ่าน LINE สำหรับผู้ปกครอง</summary>

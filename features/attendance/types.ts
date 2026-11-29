@@ -75,6 +75,7 @@ export interface DailyRollCallStudent {
   name: string;
   status: DailyRollCallStatusKey | null;
   faceCheckInAt: string | null;
+  autoAbsence?: boolean;
 }
 
 export interface DailyClassRoster {

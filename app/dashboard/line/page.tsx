@@ -71,7 +71,7 @@ export default async function LinePage({ searchParams }: LinePageProps): Promise
           <p className="mt-1 text-sm text-muted">เชื่อมแล้ว <strong className="font-semibold text-brand-ink">{formatLinkPercentage(lineLinkPercentage(stats.linked, stats.total))}</strong> · {stats.linked}/{stats.total} คนในขอบเขตที่เลือก</p>
         </div>
       </section>
-      <StatStrip
+      <StatStrip distribution={{ label: "สัดส่วนสถานะการเชื่อม LINE", unit: "คน", skipTotal: true, }}
         items={[
           { label: "นักเรียนในรายการ", value: stats.total, hint: "คน", icon: UsersRound, tone: "brand" },
           { label: "มี LINE เชื่อมแล้ว", value: stats.linked, hint: "คน", icon: CircleCheck, tone: "success" },

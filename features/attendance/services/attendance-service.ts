@@ -186,7 +186,7 @@ export async function saveRoster(userId: string, input: SaveAttendanceInput, tea
   const recordedById = await repo.getStaffIdForUser(userId);
 
   await repo.upsertAttendance(
-    { termId: term.id, offeringId: input.offeringId, periodId, date: parsed.date, recordedById },
+    { termId: term.id, offeringId: input.offeringId, periodId, date: parsed.date, recordedById, actorUserId: userId },
     input.entries.map((e) => ({ studentId: e.studentId, status: e.status, note: e.note })),
   );
 

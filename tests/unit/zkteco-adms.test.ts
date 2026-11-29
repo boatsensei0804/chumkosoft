@@ -255,6 +255,34 @@ describe("ZKTeco ADMS receiver", () => {
     expect((await heartbeat("198.51.100.43")).status).toBe(403);
   });
 
+  it("checks each machine's explicit list instead of inheriting the school-wide Tunnel list", async () => {
+    configure();
+    const tunnel = "scanner-0123456789abcdef0123456789abcdef.internal";
+    vi.stubEnv("ZKTECO_ADMS_TUNNEL_HOST", tunnel);
+    vi.stubEnv("ZKTECO_ADMS_ALLOWED_IPS", "198.51.100.42");
+    device.mockResolvedValue({ id: deviceId, admsEnabled: true, admsAllowedIps: ["198.51.100.43"] });
+    const heartbeat = (ip: string) => scannerGet(new Request("http://localhost/iclock/cdata?SN=MB10TEST", {
+      headers: { Host: tunnel, "CF-Connecting-IP": ip },
+    }), context);
+    expect((await heartbeat("198.51.100.42")).status).toBe(403);
+    expect((await heartbeat("198.51.100.43")).status).toBe(200);
+    device.mockResolvedValue({ id: deviceId, admsEnabled: true, admsAllowedIps: [] });
+    expect((await heartbeat("198.51.100.43")).status).toBe(403);
+  });
+
+  it("requires a verified gateway's scanner connection IP for a machine-specific list", async () => {
+    configure();
+    device.mockResolvedValue({ id: deviceId, admsEnabled: true, admsAllowedIps: ["192.168.0.42"] });
+    const url = "http://localhost/api/internal/zkteco-adms/cdata?SN=MB10TEST";
+    const heartbeat = (ip?: string) => GET(new Request(url, { headers: {
+      authorization: `Bearer ${secret}`,
+      ...(ip && { "X-ZKTeco-Scanner-IP": ip }),
+    } }), context);
+    expect((await heartbeat()).status).toBe(403);
+    expect((await heartbeat("192.168.0.43")).status).toBe(403);
+    expect((await heartbeat("192.168.0.42")).status).toBe(200);
+  });
+
   it("acknowledges a registered device's configuration without recording attendance", async () => {
     configure();
     const tunnel = "scanner-0123456789abcdef0123456789abcdef.internal";
@@ -287,7 +315,7 @@ describe("ZKTeco ADMS receiver", () => {
     expect(device).not.toHaveBeenCalled();
   });
 
-  it("blocks requests that lack the Tunnel host or allowed IP before looking up any device", async () => {
+  it("rejects untrusted host and IP headers and checks a verified peer IP against the machine settings", async () => {
     configure();
     const tunnel = "scanner-0123456789abcdef0123456789abcdef.internal";
     vi.stubEnv("ZKTECO_ADMS_TUNNEL_HOST", tunnel);
@@ -302,7 +330,7 @@ describe("ZKTeco ADMS receiver", () => {
       expect(result.status).toBe(403);
     }
     expect(networks).toHaveBeenCalledTimes(1);
-    expect(device).not.toHaveBeenCalled();
+    expect(device).toHaveBeenCalledTimes(1);
   });
 
   it("does not accept face templates or oversized attendance requests", async () => {

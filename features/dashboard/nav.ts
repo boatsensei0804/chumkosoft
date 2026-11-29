@@ -64,7 +64,6 @@ const navGroups: NavGroup[] = [
     icon: ScanFace,
     items: [
       { key: "kiosk", label: "จุดสแกนใบหน้า", href: "/dashboard/kiosk", icon: ScanLine, available: true, roles: ["ADMIN"] },
-      { key: "faces", label: "ข้อมูลใบหน้านักเรียน", href: "/dashboard/faces", icon: ScanFace, available: true, roles: ["ADMIN"] },
     ],
   },
   {

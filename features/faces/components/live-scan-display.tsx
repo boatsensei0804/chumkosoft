@@ -145,7 +145,7 @@ export default function LiveScanDisplay({ deviceId, deviceName, hasDevices }: { 
           <ul className="mt-2 divide-y divide-line">{history.map(row => <li key={row.id} className="flex flex-wrap justify-between gap-3 py-2">
             {row.firstName && <span className="wrap-break-word font-medium">{row.firstName}</span>}<span>{row.direction === "in" ? "เข้าโรงเรียน" : "ออกโรงเรียน"} {row.time && row.time + " น."}</span>
           </li>)}</ul></section>}
-        {connection === "expired" && <a href="/kiosk/login" className="text-brand underline">เข้าสู่จอ Kiosk อีกครั้ง</a>}
+        {connection === "expired" && <a href={deviceId ? `/kiosk/login?device=${encodeURIComponent(deviceId)}` : "/kiosk/login"} className="text-brand underline">เข้าสู่จอแสดงผลอีกครั้ง</a>}
       </section>}
     </main>
   );

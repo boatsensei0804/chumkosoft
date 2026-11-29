@@ -12,7 +12,8 @@ describe("dashboard navigation by role", () => {
     expect(adminGroups[1].label).toBe("งานประจำวัน");
     expect(teacherGroups[1].label).toBe("งานประจำวัน");
     const scannerGroup = adminGroups.find(({ label }) => label === "ระบบสแกนใบหน้า");
-    expect(scannerGroup?.items.map(({ key }) => key)).toEqual(["kiosk", "faces"]);
+    expect(scannerGroup?.items.map(({ key }) => key)).toEqual(["kiosk"]);
+    expect(getCurrentNavItem(adminGroups, "/dashboard/faces")).toBeUndefined();
     expect(teacherGroups.flatMap(({ items }) => items).map(({ key }) => key)).not.toContain("kiosk");
     expect(getCurrentNavItem(teacherGroups, "/dashboard/timetable")?.key).toBe("timetable-teacher");
   });

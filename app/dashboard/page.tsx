@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
+import { Fragment } from "react";
 import Link from "next/link";
-import { ArrowRight, CalendarDays, CalendarX2, ClipboardCheck, GraduationCap, MessageSquare, ScanFace, ScanLine, UsersRound } from "lucide-react";
+import { ArrowRight, CalendarDays, CalendarX2, ChevronLeft, ChevronRight, ClipboardCheck, GraduationCap, MessageSquare, ScanFace, ScanLine, UsersRound } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { getDailyRollCallOverview } from "@/features/attendance/services/daily-roll-call-service";
+import { validReportDate } from "@/features/leave/daily-report";
 import Announcements from "@/features/dashboard/components/announcements";
 import DailySchoolOverview from "@/features/dashboard/components/daily-school-overview";
 import EnrolmentTrend from "@/features/dashboard/components/enrolment-trend";
@@ -25,11 +27,21 @@ import { formatThaiWeekdayLong, thaiGreeting } from "@/utils/thai-date";
 export const metadata: Metadata = { title: "ภาพรวม · chumkosoft" };
 export const dynamic = "force-dynamic";
 
-export default async function DashboardOverviewPage(): Promise<React.ReactNode> {
+function shiftDay(date: string, days: number): string {
+  const value = new Date(`${date}T00:00:00Z`);
+  value.setUTCDate(value.getUTCDate() + days);
+  return value.toISOString().slice(0, 10);
+}
+
+export default async function DashboardOverviewPage({ searchParams }: {
+  searchParams: Promise<{ date?: string; classroom?: string }>;
+}): Promise<React.ReactNode> {
   const now = new Date();
-  const user = await getCurrentUser();
+  const [user, params] = await Promise.all([getCurrentUser(), searchParams]);
   const isAdmin = user.role === "ADMIN";
-  const date = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Bangkok" }).format(now);
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Bangkok" }).format(now);
+  const date = typeof params.date === "string" && validReportDate(params.date) && params.date <= today ? params.date : today;
+  const selectedDay = new Date(`${date}T12:00:00+07:00`);
   const advisorId = isAdmin ? null : user.staffId ?? "__no_staff__";
 
   const [term, rooms, pendingLeave, schedule, registry, announcements] = await Promise.all([
@@ -52,7 +64,13 @@ export default async function DashboardOverviewPage(): Promise<React.ReactNode> 
   ]);
   const greeting = user.firstName ? thaiGreeting(now) + " คุณ" + user.firstName : thaiGreeting(now);
   const hasRooms = Boolean(rooms?.length);
-  const startedRooms = rooms?.filter((room) => room.total > 0) ?? [];
+  const currentRoom = rooms?.find((room) => room.classroomId === params.classroom);
+  const visibleRooms = currentRoom ? [currentRoom] : rooms ?? [];
+  const scope = currentRoom ? `ห้อง ${currentRoom.classroomCode} · ${term}` : isAdmin ? "ทุกห้องในภาคเรียนปัจจุบัน" : "ห้องที่คุณเป็นที่ปรึกษา";
+  const startedRooms = visibleRooms.filter((room) => room.total > 0);
+  const dashboardHref = (day: string) => `/dashboard?${new URLSearchParams({
+    date: day, ...(currentRoom ? { classroom: currentRoom.classroomId } : {}),
+  })}`;
   const remainingRooms = startedRooms.filter((room) => room.unchecked > 0);
   const shortcuts = isAdmin ? [
     { href: "/dashboard/attendance?mode=school", label: "บันทึกเข้า–ออกโรงเรียน", icon: ScanLine },
@@ -78,7 +96,7 @@ export default async function DashboardOverviewPage(): Promise<React.ReactNode> 
           </p>
         </div>
         <Button asChild className="h-11">
-          <Link href={isAdmin ? "/dashboard/attendance?mode=homeroom" : "/dashboard/attendance?mode=class"}>
+          <Link href={isAdmin ? `/dashboard/attendance?${new URLSearchParams({ mode: "homeroom", date, ...(currentRoom ? { classroom: currentRoom.classroomId } : {}) })}` : "/dashboard/attendance?mode=class"}>
             <ClipboardCheck aria-hidden="true" />
             {isAdmin ? "เปิดเช็คชื่อประจำห้อง" : "เช็คชื่อรายคาบ"}
           </Link>
@@ -87,11 +105,44 @@ export default async function DashboardOverviewPage(): Promise<React.ReactNode> 
 
       <div className="grid min-w-0 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(250px,0.44fr)]">
         <div className="min-w-0 space-y-5">
-          {schedule && <TodaySchedule date={date} {...schedule} />}
-          {(isAdmin || hasRooms) && <DailySchoolOverview rooms={rooms ?? []} date={date} scoped={!isAdmin} />}
+          {(isAdmin || hasRooms) && (
+            <Fragment key={`${date}:${currentRoom?.classroomId ?? ""}`}>
+              <form method="get" action="/dashboard" aria-label="กรองภาพรวมการมาเรียน" className="flex flex-wrap items-end gap-3 rounded-2xl border border-line bg-card p-3.5 sm:p-4">
+                <div className="min-w-0">
+                  <label htmlFor="dashboard-date" className="mb-1 block text-xs font-semibold text-muted">วันที่เช็กชื่อ</label>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <Button asChild variant="outline" size="icon" className="size-11">
+                      <Link href={dashboardHref(shiftDay(date, -1))} aria-label="วันก่อนหน้า"><ChevronLeft aria-hidden="true" /></Link>
+                    </Button>
+                    <input id="dashboard-date" name="date" type="date" defaultValue={date} max={today} required className="h-11 max-w-full rounded-lg border border-line bg-surface px-2 text-base text-ink sm:text-sm" />
+                    {date === today ? (
+                      <Button type="button" variant="outline" size="icon" className="size-11" aria-label="วันถัดไป" disabled><ChevronRight aria-hidden="true" /></Button>
+                    ) : (
+                      <Button asChild variant="outline" size="icon" className="size-11">
+                        <Link href={dashboardHref(shiftDay(date, 1))} aria-label="วันถัดไป"><ChevronRight aria-hidden="true" /></Link>
+                      </Button>
+                    )}
+                  </div>
+                </div>
+                {hasRooms && (
+                  <label className="min-w-28 flex-1 text-xs font-semibold text-muted">
+                    ห้องเรียน
+                    <select name="classroom" defaultValue={currentRoom?.classroomId ?? ""} className="mt-1 block h-11 w-full min-w-0 rounded-lg border border-line bg-surface px-2 text-base text-ink sm:text-sm">
+                      <option value="">ทุกห้องในขอบเขต</option>
+                      {rooms?.map((room) => <option value={room.classroomId} key={room.classroomId}>{room.classroomCode}</option>)}
+                    </select>
+                  </label>
+                )}
+                <Button type="submit" variant="secondary" className="h-11">ดูสรุป</Button>
+                {date !== today && <Button asChild variant="ghost" className="h-11"><Link href={dashboardHref(today)}>วันนี้</Link></Button>}
+              </form>
+              <DailySchoolOverview rooms={visibleRooms} date={date} classroomId={currentRoom?.classroomId} scope={`${formatThaiWeekdayLong(selectedDay)} · ${scope}`} />
+            </Fragment>
+          )}
+          {schedule && <TodaySchedule date={today} {...schedule} />}
         </div>
         <div className="min-w-0 space-y-5">
-          <SectionCard title="งานที่ต้องทำ" bodyClassName="p-0">
+          <SectionCard title="งานที่ต้องทำ" caption={date === today ? undefined : `สรุปห้องวันที่ ${formatThaiWeekdayLong(selectedDay)}`} bodyClassName="p-0">
             <ul className="divide-y divide-line">
               <li>
                 <Link href="/dashboard/leave-requests?view=all&status=pending#leave-list" className="group flex min-h-14 items-center gap-3 px-4 py-3 text-sm font-semibold hover:bg-brand-softer focus-visible:-outline-offset-2 sm:px-5">

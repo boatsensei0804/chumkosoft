@@ -12,7 +12,7 @@ import prisma from "@/lib/prisma";
 import { requireRoles } from "@/lib/dal";
 import { legacyAdmsDevice } from "@/features/faces/services/zkteco-devices";
 import { getScanSetting } from "@/features/kiosk/repositories/kiosk-repository";
-import { removeScannerDevice, saveScannerDevice, saveScannerTime, setScannerDisplayOverride } from "./actions";
+import { openScannerDisplay, removeScannerDevice, saveScannerDevice, saveScannerTime, setScannerDisplayOverride } from "./actions";
 
 export const metadata: Metadata = { title: "จัดการเครื่องสแกน · chumkosoft" };
 export const dynamic = "force-dynamic";
@@ -53,7 +53,6 @@ export default async function ScannerDevicesPage() {
         <PageHeader pose="scan" title="จัดการอุปกรณ์สแกน" subtitle="ดูสถานะและตั้งค่าเครื่องสแกนของโรงเรียน" actions={<>
           <Button asChild><Link href="/kiosk/login">เข้าสู่จอ Kiosk</Link></Button>
           {user.role === "ADMIN" && <>
-            <Button asChild variant="outline"><Link href="/dashboard/kiosk">จัดการบัญชีจุดสแกน</Link></Button>
             <Button asChild variant="outline"><Link href="/dashboard/kiosk#zkteco">จัดการเครื่อง ZKTeco</Link></Button>
           </>}
         </>} />
@@ -86,7 +85,7 @@ export default async function ScannerDevicesPage() {
                   </div>
                   <div><p className="mb-1 text-xs text-muted">โหมดจอ Kiosk</p><p className="text-sm font-semibold">{displayMode}</p></div>
                 </div>
-                <details className="mt-3 rounded-xl border border-line bg-surface/60">
+                <details id={`display-${device.id}`} className="mt-3 scroll-mt-6 rounded-xl border border-line bg-surface/60">
                   <summary className="min-h-11 cursor-pointer px-3 py-2.5 text-sm font-semibold text-brand-ink">การตั้งค่าและควบคุมจอ</summary>
                   <div className="border-t border-line px-3 pb-3">
                     <p className="mt-3 wrap-anywhere text-sm text-muted">บัญชีจุดสแกน {device.kioskUser.email}{!adms && connection === "ออนไลน์" ? ` · กล้อง${device.cameraActive ? "ทำงาน" : "หยุด"} · ${device.screenActive === null ? "ยังไม่รายงานสถานะจอ" : device.screenActive ? "จอเปิดอยู่" : "จอพักอยู่"}` : ""}</p>
@@ -116,6 +115,15 @@ export default async function ScannerDevicesPage() {
                     <button name="mode" value="ON" className="rounded-lg border border-line min-h-11 bg-white px-3 py-2 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-brand">เปิดจอ</button>
                     <button name="mode" value="OFF" className="rounded-lg border border-line min-h-11 bg-white px-3 py-2 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-brand">พักจอ</button>
                   </form>
+                  {device.kioskUser.role === "KIOSK" && device.kioskUser.isActive && !device.kioskUser.isDeleted && (
+                    <div className="mt-3 flex flex-wrap gap-2">
+                      <form action={openScannerDisplay}>
+                        <input type="hidden" name="deviceId" value={device.id} />
+                        <Button type="submit" className="h-11">เปิดจอของเครื่องนี้</Button>
+                      </form>
+                      <Button asChild variant="outline" className="h-11"><Link href={`/kiosk/login?device=${device.id}`} target="_blank" rel="noopener">ลิงก์เข้าสู่จอนี้</Link></Button>
+                    </div>
+                  )}
                 </div>
                   </div>
                 </details>

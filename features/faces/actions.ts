@@ -72,9 +72,13 @@ export async function deleteFaceTemplateAction(id: string): Promise<ActionResult
 export async function setFaceConsentAction(studentId: string, consent: boolean): Promise<ActionResult> {
   return runAction(async () => {
     const user = await requireRoles(["ADMIN"]);
+    if (typeof studentId !== "string" || !studentId.trim() || typeof consent !== "boolean") {
+      return { ok: false, message: "ข้อมูลความยินยอมไม่ถูกต้อง" };
+    }
     const result = await setFaceConsent(studentId, consent, user.id);
     if (result.ok) {
       revalidatePath(FACES_PATH);
+      revalidatePath(`/dashboard/students/${encodeURIComponent(studentId)}`);
     }
     return result;
   });

@@ -11,6 +11,7 @@ import { STAFF_ROLES } from "@/features/auth/roles";
 import { requireRoles } from "@/lib/dal";
 import { formatBangkokTime, formatThaiDate as formatThaiShortDate } from "@/utils/thai-date";
 import { getStudentDetail } from "@/services/student-service";
+import StudentFaceConsent from "@/features/students/components/student-face-consent";
 
 export const metadata: Metadata = {
   title: "ข้อมูลนักเรียน · chumkosoft",
@@ -127,6 +128,19 @@ export default async function StudentDetailPage({ params, inDialog = false }: St
         </div>
         <div className="flex items-center gap-3"><StatusChip status={s.status} /><Mascot pose="students" size={76} decorative className="hidden lg:block" /></div>
       </section>
+
+      {user.role === "ADMIN" && (
+        <div id="face-consent" className="scroll-mt-24">
+          <SectionCard title="ความยินยอมข้อมูลใบหน้า" caption="บันทึกสถานะความยินยอมของผู้ปกครองสำหรับการสแกนใบหน้า">
+            <StudentFaceConsent
+              studentId={s.id}
+              studentName={fullName}
+              granted={s.faceConsent}
+              recordedAt={s.faceConsentAt ? formatThaiShortDate(new Date(s.faceConsentAt)) : null}
+            />
+          </SectionCard>
+        </div>
+      )}
 
       <SectionCard title="ประวัติสแกนเข้าโรงเรียน" bodyClassName="p-0">
         {faceCheckIns.length > 0 ? (

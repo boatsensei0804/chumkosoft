@@ -1,6 +1,7 @@
 import "server-only";
 
 import { lockLateBehaviorDay, refundApprovedLatePoints } from "@/features/behavior/services/late-points";
+import { lockAbsenceRound, refundConfirmedAbsences } from "@/features/behavior/services/absence-records";
 import { requestTitle, validArrivalTime } from "@/features/leave/request-kind";
 import prisma from "@/lib/prisma";
 import { leaveCard } from "@/features/leave/leave-card";
@@ -29,6 +30,7 @@ export async function reviewLeaveRequest(id: string, decision: "APPROVED" | "REJ
   const result = await prisma.$transaction(async (tx) => {
     if (request.kind === "LATE" && decision === "APPROVED") await lockLateBehaviorDay(tx, request.termId, request.studentId, request.startDate);
     if (decision === "APPROVED" && request.kind !== "LATE") {
+      for (const date of dates) await lockAbsenceRound(tx, request.termId, date);
       const [entries, rollCalls] = await Promise.all([
         tx.schoolEntry.findMany({ where: { studentId: request.studentId, date: { gte: request.startDate, lte: request.endDate }, checkInAt: { not: null }, isDeleted: false }, select: { date: true } }),
         tx.dailyAttendance.findMany({ where: { studentId: request.studentId, termId: request.termId, date: { gte: request.startDate, lte: request.endDate }, status: { in: ["PRESENT", "LATE"] }, isDeleted: false }, select: { date: true } }),
@@ -46,8 +48,9 @@ export async function reviewLeaveRequest(id: string, decision: "APPROVED" | "REJ
           create: { termId: request.termId, studentId: request.studentId, classroomId: request.classroomId, date,
             status: request.kind === "SICK" ? "SICK_LEAVE" : "PERSONAL_LEAVE", note: request.reason, recordedById: user.staffId },
           update: { status: request.kind === "SICK" ? "SICK_LEAVE" : "PERSONAL_LEAVE", note: request.reason,
-            recordedById: user.staffId, isDeleted: false, deletedAt: null },
+            recordedById: user.staffId, autoAbsence: false, isDeleted: false, deletedAt: null },
         });
+        await refundConfirmedAbsences(tx, request.termId, date, [request.studentId], "คืนคะแนนหลังอนุมัติใบลา", user.id);
       }
     }
     if (decision === "APPROVED" && request.kind === "LATE") await refundApprovedLatePoints(tx, request.termId, request.studentId, request.startDate, user.id);

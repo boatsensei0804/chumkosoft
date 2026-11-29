@@ -117,6 +117,7 @@ export async function getStudentDetail(id: string): Promise<StudentDetail | null
   return {
     ...toSummary(s),
     faceConsent: s.faceConsent,
+    faceConsentAt: s.faceConsentAt?.toISOString() ?? null,
     guardians: s.guardians.map((g) => ({
       id: g.id,
       fullName: g.fullName,

@@ -1,14 +1,28 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useActionState, useRef, useState, useTransition } from "react";
-import { Activity, ChevronDown, Plus, RefreshCw } from "lucide-react";
+import { useRef, useState, useTransition, type FormEvent } from "react";
+import { ChevronDown, Monitor, Plus, RefreshCw, ScanLine, Settings2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 import type { AdmsUploadResult } from "@/features/faces/zkteco-upload-result";
 import { idleAction } from "@/types/form";
 import { manageAdmsDevice } from "./actions";
+import { openScannerDisplay } from "../actions";
+
+type ScanRecord = {
+  id: string;
+  studentCode: string | null;
+  studentName: string | null;
+  capturedAt: Date;
+  receivedAt: Date;
+  direction: "in" | "out";
+  duplicate: boolean;
+};
 
 type Device = {
   id: string;
@@ -17,16 +31,20 @@ type Device = {
   serial: string;
   enabled: boolean;
   kioskUserId: string;
-  kioskEmail: string;
   kioskActive: boolean;
+  allowedIps: string[] | null;
   lastSeen: Date | null;
   lastSync: Date | null;
   lastUpload: Date | null;
   lastUploadResult: AdmsUploadResult | null;
+  records: ScanRecord[];
 };
+
+type DisplayAccount = { id: string; email: string };
 
 const format = new Intl.DateTimeFormat("th-TH", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Bangkok" });
 const timestamp = (date: Date | null) => date ? format.format(date) : "—";
+const selectClass = "h-11 w-full min-w-0 rounded-lg border border-input bg-card px-3 text-sm";
 
 const uploadLabels = {
   synced: "รับบันทึกเข้า–ออกโรงเรียนแล้ว",
@@ -43,132 +61,249 @@ const uploadLabels = {
 
 function status(device: Device, now: number) {
   if (!device.enabled) return { label: "หยุดรับบันทึก", className: "bg-surface text-muted" };
-  if (!device.kioskActive) return { label: "บัญชีจุดสแกนไม่พร้อม", className: "bg-amber-50 text-amber-800" };
+  if (!device.kioskActive) return { label: "สิทธิ์เปิดจอไม่พร้อม", className: "bg-warning-soft text-warning" };
   if (!device.lastSeen) return { label: "รอเครื่องติดต่อ", className: "bg-surface text-muted" };
-  if (now - device.lastSeen.getTime() > 120_000) return { label: "ออฟไลน์", className: "bg-amber-50 text-amber-800" };
-  return { label: "ออนไลน์", className: "bg-emerald-50 text-emerald-800" };
+  if (now - device.lastSeen.getTime() > 120_000) return { label: "ออฟไลน์", className: "bg-warning-soft text-warning" };
+  return { label: "ออนไลน์", className: "bg-success-soft text-success" };
 }
 
-export default function ZktecoRegistry({ devices, kiosks, now }: { devices: Device[]; kiosks: { id: string; email: string }[]; now: number }) {
-  const [state, action, pending] = useActionState(manageAdmsDevice, idleAction);
-  const [editingId, setEditingId] = useState<string>();
+export default function ZktecoRegistry({ devices, kiosks, inheritedIps, now }: {
+  devices: Device[];
+  kiosks: DisplayAccount[];
+  inheritedIps: string[];
+  now: number;
+}) {
+  const [statusMessage, setStatusMessage] = useState<typeof idleAction | null>(null);
+  const [editor, setEditor] = useState<Device | "new" | null>(null);
   const [refreshing, startRefresh] = useTransition();
-  const deviceForm = useRef<HTMLDetailsElement>(null);
-  const editing = devices.find(({ id }) => id === editingId);
+  const [updating, startUpdate] = useTransition();
+  const trigger = useRef<HTMLButtonElement>(null);
   const router = useRouter();
 
-  function openDeviceForm(id?: string) {
-    setEditingId(id);
-    if (deviceForm.current) deviceForm.current.open = true;
+  function update(form: FormData) {
+    startUpdate(async () => setStatusMessage(await manageAdmsDevice(idleAction, form)));
   }
 
-  return <div id="zkteco" tabIndex={-1} className="min-w-0 scroll-mt-24 space-y-4">
-    {state.message && <p role={state.ok ? "status" : "alert"}
-      className={`rounded-xl border px-4 py-3 text-sm ${state.ok ? "border-emerald-200 bg-emerald-50 text-emerald-900" : "border-red-200 bg-red-50 text-red-900"}`}>{state.message}</p>}
-    <section aria-labelledby="scanner-registry-heading" className="rounded-xl border border-line bg-card">
-      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-4 py-3.5 sm:px-5">
+  return (
+    <section id="zkteco" className="min-w-0 scroll-mt-24 space-y-4" aria-labelledby="scanner-registry-heading">
+      <header className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-card px-4 py-4 shadow-school-panel sm:px-5">
         <div>
-          <h2 id="scanner-registry-heading" className="font-bold text-ink-strong">เครื่องสแกน ZKTeco</h2>
-          <p className="mt-0.5 text-xs text-muted">ลงทะเบียนแล้ว {devices.length} เครื่อง</p>
-          <p className="mt-1.5 text-sm text-muted">ตั้ง User ID บนเครื่องตามรหัสนักเรียน เช่น 68-0421 ใช้ 680421</p>
+          <h2 id="scanner-registry-heading" className="text-lg font-bold text-ink-strong">เครื่องสแกน ZKTeco</h2>
+          <p className="mt-1 text-sm text-muted">ลงทะเบียนแล้ว {devices.length} เครื่อง · ใช้รหัสนักเรียนแบบไม่มีขีดเป็น User ID</p>
         </div>
         <div className="flex flex-wrap gap-2">
           {devices.length > 0 && (
-            <Button type="button" variant="outline" className="min-h-10" disabled={refreshing} onClick={() => startRefresh(() => router.refresh())}>
+            <Button type="button" variant="outline" className="h-11" disabled={refreshing} onClick={() => startRefresh(() => router.refresh())}>
               <RefreshCw aria-hidden="true" className={refreshing ? "motion-safe:animate-spin" : undefined} />
               {refreshing ? "กำลังรีเฟรช…" : "รีเฟรชสถานะ"}
             </Button>
           )}
-          <Button asChild className="min-h-10">
-            <a href="#device-form" onClick={() => openDeviceForm()}><Plus aria-hidden="true" /> ลงทะเบียนเครื่อง</a>
+          <Button type="button" className="h-11" onClick={(event) => { trigger.current = event.currentTarget; setEditor("new"); }}>
+            <Plus aria-hidden="true" /> เพิ่มเครื่อง
           </Button>
         </div>
       </header>
-      {devices.length ? <ul className="divide-y divide-line">{devices.map((device) => {
-        const current = status(device, now);
-        const upload = device.lastUploadResult;
-        const uploadMessage = upload ? uploadLabels[upload.outcome] : "ได้รับข้อมูลจากเครื่องแล้ว";
-        return <li key={device.id} id={`scanner-${device.id}`} tabIndex={-1} className="space-y-4 px-4 py-4 sm:px-5">
-          <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
-            <div className="min-w-0 flex-1 basis-40">
-              <h3 className="break-words text-base font-bold text-ink-strong">{device.name}</h3>
-              <p className="break-words text-sm text-muted">{device.location || "ยังไม่ระบุจุดติดตั้ง"} · Serial {device.serial}</p>
-            </div>
-            <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold ${current.className}`}>
-              <span className="size-1.5 rounded-full bg-current" aria-hidden="true" />{current.label}
-            </span>
-          </div>
-          <dl className="rounded-lg bg-surface px-3.5 py-3 text-sm">
-            <dt className="flex items-center gap-2 text-xs font-semibold text-brand-ink">
-              <Activity className="size-3.5 shrink-0" aria-hidden="true" /> ผลรับบันทึกล่าสุด
-            </dt>
-            <dd className="mt-1 font-semibold text-ink-strong">
-              {device.lastUpload ? uploadMessage : "ยังไม่พบการส่งบันทึก"}
-            </dd>
-            {device.lastUpload && (
-              <dd className="mt-1 text-xs text-muted">
-                <time dateTime={device.lastUpload.toISOString()}>{timestamp(device.lastUpload)}</time>
-                {upload?.outcome === "status_or_verification" &&
-                  <span> · Status {upload.status ?? "—"}, Verify {upload.verification ?? "—"}</span>}
-              </dd>
-            )}
-          </dl>
-          <dl className="grid grid-cols-2 gap-3 text-sm">
-            <div><dt className="text-xs text-muted">ติดต่อครั้งล่าสุด</dt><dd className="mt-0.5 tabular-nums">{timestamp(device.lastSeen)}</dd></div>
-            <div><dt className="text-xs text-muted">ซิงก์บันทึกล่าสุด</dt><dd className="mt-0.5 tabular-nums">{timestamp(device.lastSync)}</dd></div>
-          </dl>
-          <details className="group">
-            <summary className="flex min-h-9 cursor-pointer list-none items-center gap-1.5 rounded-md text-sm font-semibold text-brand-ink [&::-webkit-details-marker]:hidden">
-              <ChevronDown className="size-4 transition-transform group-open:rotate-180" aria-hidden="true" /> บัญชีจุดสแกน
-            </summary>
-            <dl className="grid gap-2 py-2 text-sm sm:grid-cols-2">
-              <div className="min-w-0"><dt className="text-xs text-muted">อีเมลบัญชี</dt><dd className="break-all">{device.kioskEmail}</dd></div>
-            </dl>
-          </details>
-          <div className="flex flex-wrap gap-2 border-t border-line pt-3">
-            <Button asChild variant="outline" size="sm" className="min-h-10"><a href="#device-form" onClick={() => openDeviceForm(device.id)}>แก้ไขเครื่อง</a></Button>
-            <form action={action}>
-              <input type="hidden" name="id" value={device.id} />
-              <input type="hidden" name="operation" value={device.enabled ? "disable" : "enable"} />
-              <Button type="submit" variant="outline" size="sm" className="min-h-10" disabled={pending}>{device.enabled ? "หยุดรับบันทึก" : "เปิดรับบันทึก"}</Button>
-            </form>
-          </div>
-        </li>;
-      })}</ul> : <p className="p-5 text-sm text-muted">ยังไม่มีเครื่อง ZKTeco ที่ลงทะเบียน</p>}
+
+      {statusMessage?.message && (
+        <p role={statusMessage.ok ? "status" : "alert"} className={`rounded-xl px-4 py-3 text-sm ${statusMessage.ok ? "bg-success-soft text-success" : "bg-danger-soft text-danger"}`}>
+          {statusMessage.message}
+        </p>
+      )}
+
+      {devices.length ? (
+        <ul className="space-y-4">
+          {devices.map((device) => {
+            const current = status(device, now);
+            return (
+              <li key={device.id} id={`scanner-${device.id}`} tabIndex={-1} className="scroll-mt-24 space-y-4 rounded-2xl border border-line bg-card p-4 shadow-school-panel sm:p-5">
+                <header className="flex flex-wrap items-start gap-3">
+                  <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-brand-soft text-brand-ink"><ScanLine className="size-5" aria-hidden="true" /></span>
+                  <div className="min-w-0 flex-1 basis-32">
+                    <h3 className="wrap-anywhere text-base font-bold text-ink-strong">{device.name}</h3>
+                    <p className="wrap-anywhere text-sm text-muted">{device.location || "ยังไม่ระบุจุดติดตั้ง"} · Serial {device.serial}</p>
+                  </div>
+                  <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${current.className}`}>{current.label}</span>
+                </header>
+
+                <dl className="grid gap-3 rounded-xl bg-surface px-4 py-3 text-sm sm:grid-cols-2">
+                  <div><dt className="text-xs text-muted">ติดต่อครั้งล่าสุด</dt><dd className="mt-1 tabular-nums">{timestamp(device.lastSeen)}</dd></div>
+                  <div><dt className="text-xs text-muted">ซิงก์บันทึกล่าสุด</dt><dd className="mt-1 tabular-nums">{timestamp(device.lastSync)}</dd></div>
+                  <div className="min-w-0 sm:col-span-2">
+                    <dt className="text-xs text-muted">เครือข่ายที่อนุญาต</dt>
+                    <dd className="mt-1 wrap-anywhere">{device.allowedIps === null ? "ใช้ค่าเดิมของโรงเรียน" : device.allowedIps.join(" · ") || "ไม่มีเครือข่ายที่อนุญาต"}</dd>
+                  </div>
+                </dl>
+
+                <ScanRecords device={device} />
+
+                <div className="flex flex-wrap gap-2">
+                  {device.kioskActive && (
+                    <form action={openScannerDisplay}>
+                      <input type="hidden" name="deviceId" value={device.id} />
+                      <Button type="submit" className="h-11"><Monitor aria-hidden="true" /> เปิดจอของเครื่องนี้</Button>
+                    </form>
+                  )}
+                  {device.kioskActive && (
+                    <Button asChild variant="outline" className="h-11"><Link href={`/kiosk/login?device=${device.id}`} target="_blank" rel="noopener">ลิงก์เข้าสู่จอนี้</Link></Button>
+                  )}
+                  <Button type="button" variant="outline" className="h-11" onClick={(event) => { trigger.current = event.currentTarget; setEditor(device); }}>
+                    <Settings2 aria-hidden="true" /> ตั้งค่าเครื่อง
+                  </Button>
+                  <form action={update}>
+                    <input type="hidden" name="id" value={device.id} />
+                    <input type="hidden" name="operation" value={device.enabled ? "disable" : "enable"} />
+                    <Button type="submit" variant="outline" className="h-11" disabled={updating}>{device.enabled ? "หยุดรับบันทึก" : "เปิดรับบันทึก"}</Button>
+                  </form>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      ) : <p className="rounded-2xl border border-line bg-card p-5 text-sm text-muted">ยังไม่มีเครื่อง ZKTeco ที่ลงทะเบียน</p>}
+
+      {editor !== null && (
+        <DeviceEditor
+          device={editor === "new" ? undefined : editor}
+          accounts={kiosks}
+          inheritedIps={inheritedIps}
+          onClose={() => setEditor(null)}
+          onSave={(result) => { setStatusMessage(result); setEditor(null); }}
+          restoreFocus={() => trigger.current?.focus()}
+        />
+      )}
     </section>
-    <details id="device-form" ref={deviceForm} open={devices.length === 0 || undefined} className="group scroll-mt-24 rounded-xl border border-line bg-card">
-      <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 rounded-xl px-4 py-3 font-bold text-ink-strong hover:bg-surface sm:px-5 [&::-webkit-details-marker]:hidden">
-        <span className="break-words">{editing ? `แก้ไข ${editing.name}` : "ฟอร์มลงทะเบียนเครื่อง"}</span>
-        <ChevronDown className="size-4 shrink-0 text-muted transition-transform group-open:rotate-180" aria-hidden="true" />
+  );
+}
+
+function ScanRecords({ device }: { device: Device }) {
+  const upload = device.lastUploadResult;
+  const uploadMessage = device.lastUpload ? upload ? uploadLabels[upload.outcome] : "ได้รับข้อมูลจากเครื่องแล้ว" : "ยังไม่พบการส่งบันทึก";
+  return (
+    <details className="group overflow-hidden rounded-xl border border-line">
+      <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 bg-surface px-4 py-3 focus-visible:-outline-offset-2 [&::-webkit-details-marker]:hidden">
+        <span className="min-w-0">
+          <span className="block text-sm font-semibold text-ink-strong">ผลรับบันทึกล่าสุด</span>
+          <span className="mt-0.5 block text-xs text-muted">{uploadMessage}{device.lastUpload && ` · ${timestamp(device.lastUpload)}`}</span>
+        </span>
+        <ChevronDown className="size-4 shrink-0 text-brand motion-safe:transition-transform group-open:rotate-180" aria-hidden="true" />
       </summary>
-      <div className="border-t border-line p-4 sm:p-5">
-        {kiosks.length ? <form key={editing?.id ?? "new"} action={action} className="space-y-4">
+      {upload?.outcome === "status_or_verification" && <p className="border-t border-line px-4 py-2 text-xs text-muted">Status {upload.status ?? "—"} · Verify {upload.verification ?? "—"}</p>}
+      {device.records.length ? (
+        <div tabIndex={0} role="region" aria-label={`ตารางบันทึกเข้า–ออก ${device.name}`} className="max-h-72 overflow-auto border-t border-line focus-visible:-outline-offset-2">
+          <table className="w-full min-w-[36rem] border-collapse text-left text-sm">
+            <caption className="sr-only">รายการเข้า–ออกล่าสุดจาก {device.name} สูงสุด 20 รายการ</caption>
+            <thead className="sticky top-0 bg-surface-2 text-muted">
+              <tr>
+                {["เวลาสแกน", "นักเรียน", "ประเภท", "ผลรับบันทึก", "เวลาที่ระบบรับ"].map((name) => (
+                  <th key={name} scope="col" className="px-3 py-2 font-semibold">{name}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-line">
+              {device.records.map((record) => (
+                <tr key={record.id}>
+                  <td className="px-3 py-2 whitespace-nowrap"><time dateTime={record.capturedAt.toISOString()}>{timestamp(record.capturedAt)}</time></td>
+                  <td className="px-3 py-2">
+                    <span className="block wrap-anywhere font-medium">{record.studentName ?? "ไม่พบข้อมูลนักเรียนปัจจุบัน"}</span>
+                    {record.studentCode && <span className="block text-xs text-muted">{record.studentCode}</span>}
+                  </td>
+                  <td className="px-3 py-2 whitespace-nowrap">{record.direction === "in" ? "เข้าโรงเรียน" : "ออกโรงเรียน"}</td>
+                  <td className="px-3 py-2 whitespace-nowrap">{record.duplicate ? "มีบันทึกแล้ว" : "บันทึกสำเร็จ"}</td>
+                  <td className="px-3 py-2 whitespace-nowrap"><time dateTime={record.receivedAt.toISOString()}>{timestamp(record.receivedAt)}</time></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : <p className="border-t border-line px-4 py-4 text-sm text-muted">ยังไม่มีรายการเข้า–ออกจากเครื่องนี้</p>}
+    </details>
+  );
+}
+
+function DeviceEditor({ device, accounts, inheritedIps, onClose, onSave, restoreFocus }: {
+  device?: Device;
+  accounts: DisplayAccount[];
+  inheritedIps: string[];
+  onClose: () => void;
+  onSave: (result: typeof idleAction) => void;
+  restoreFocus: () => void;
+}) {
+  const [networkMode, setNetworkMode] = useState(device?.allowedIps ? "custom" : "inherit");
+  const initialAccount = accounts.find(({ id }) => id === device?.kioskUserId)?.id ?? (accounts.length ? "" : "create");
+  const [accountId, setAccountId] = useState(initialAccount);
+  const [message, setMessage] = useState("");
+  const [pending, startTransition] = useTransition();
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    startTransition(async () => {
+      const result = await manageAdmsDevice(idleAction, form);
+      if (result.ok) onSave(result);
+      else setMessage(result.message ?? "บันทึกเครื่องไม่สำเร็จ กรุณาตรวจข้อมูลอีกครั้ง");
+    });
+  }
+
+  return (
+    <Dialog open onOpenChange={(open) => { if (!open && !pending) onClose(); }}>
+      <DialogContent className="sm:max-w-xl" onCloseAutoFocus={(event) => { event.preventDefault(); restoreFocus(); }}>
+        <DialogHeader>
+          <DialogTitle className="wrap-anywhere">{device ? `ตั้งค่า ${device.name}` : "เพิ่มเครื่องสแกน ZKTeco"}</DialogTitle>
+          <DialogDescription>กรอกข้อมูลเครื่อง เครือข่ายที่ใช้รับบันทึก และสิทธิ์สำหรับจอแสดงผล</DialogDescription>
+        </DialogHeader>
+        <form onSubmit={submit} className="space-y-4">
           <input type="hidden" name="operation" value="save" />
-          {editing && <input type="hidden" name="id" value={editing.id} />}
-          <div className="grid gap-3 sm:grid-cols-2">
+          {device && <input type="hidden" name="id" value={device.id} />}
+          <fieldset disabled={pending} className="grid min-w-0 gap-3 sm:grid-cols-2">
             <div className="space-y-1"><Label htmlFor="adms-name">ชื่อเครื่อง</Label>
-              <Input id="adms-name" name="name" maxLength={80} defaultValue={editing?.name} placeholder="MB10-VL ประตูหน้า" required />
+              <Input id="adms-name" name="name" className="h-11" maxLength={80} defaultValue={device?.name} placeholder="MB10-VL ประตูหน้า" required />
             </div>
             <div className="space-y-1"><Label htmlFor="adms-location">จุดติดตั้ง</Label>
-              <Input id="adms-location" name="location" maxLength={100} defaultValue={editing?.location} placeholder="ประตูโรงเรียน" required />
+              <Input id="adms-location" name="location" className="h-11" maxLength={100} defaultValue={device?.location} placeholder="ประตูโรงเรียน" required />
             </div>
             <div className="space-y-1"><Label htmlFor="adms-serial">เลข Serial</Label>
-              <Input id="adms-serial" name="serial" pattern="[A-Za-z0-9\-]{1,64}" maxLength={64} defaultValue={editing?.serial} readOnly={Boolean(editing)} required />
+              <Input id="adms-serial" name="serial" className="h-11" pattern={String.raw`[A-Za-z0-9\-]{1,64}`} maxLength={64} defaultValue={device?.serial} readOnly={Boolean(device)} required />
             </div>
-            <div className="space-y-1"><Label htmlFor="adms-kiosk">บัญชีจุดสแกน</Label>
-              <select id="adms-kiosk" name="kioskUserId" defaultValue={kiosks.some(({ id }) => id === editing?.kioskUserId) ? editing?.kioskUserId : ""}
-                className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm" required>
-                <option value="">เลือกบัญชีจุดสแกน</option>
-                {kiosks.map(({ id, email }) => <option value={id} key={id}>{email}</option>)}
+            <div className="space-y-1">
+              <Label htmlFor="adms-kiosk">สิทธิ์เปิดจอแสดงผล</Label>
+              <select id="adms-kiosk" name="kioskUserId" value={accountId} onChange={(event) => setAccountId(event.target.value)} className={selectClass} required>
+                <option value="">เลือกบัญชีสำหรับเปิดจอ</option>
+                {accounts.map(({ id, email }) => <option value={id} key={id}>{email}</option>)}
+                <option value="create">สร้างบัญชีใหม่สำหรับเครื่องนี้</option>
               </select>
             </div>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <Button type="submit" disabled={pending}>{pending ? "กำลังบันทึก…" : editing ? "บันทึกการแก้ไข" : "ลงทะเบียนเครื่อง"}</Button>
-            {editing && <Button type="button" variant="outline" onClick={() => setEditingId(undefined)}>ยกเลิกแก้ไข</Button>}
-          </div>
-        </form> : <p className="text-sm text-muted">สร้างหรือเปิดใช้งานบัญชีจุดสแกนก่อนลงทะเบียนเครื่อง <a href="#kiosk-accounts" className="font-semibold text-brand-ink underline">จัดการบัญชีจุดสแกน</a></p>}
-      </div>
-    </details>
-  </div>;
+            {accountId === "create" && (
+              <>
+                <div className="space-y-1"><Label htmlFor="adms-kiosk-email">อีเมลสำหรับเปิดจอ</Label>
+                  <Input id="adms-kiosk-email" name="kioskEmail" type="email" className="h-11" maxLength={150} autoComplete="off" required />
+                </div>
+                <div className="space-y-1"><Label htmlFor="adms-kiosk-password">รหัสผ่านสำหรับเปิดจอ</Label>
+                  <Input id="adms-kiosk-password" name="kioskPassword" type="password" className="h-11" minLength={8} maxLength={100} autoComplete="new-password" required />
+                </div>
+              </>
+            )}
+            <div className="space-y-2 sm:col-span-2">
+              <Label htmlFor="adms-network-mode">เครือข่ายที่อนุญาตสำหรับ ZKTeco</Label>
+              <select id="adms-network-mode" name="networkMode" value={networkMode} onChange={(event) => setNetworkMode(event.target.value)} className={selectClass}>
+                <option value="inherit">ใช้ค่าเดิมของโรงเรียน</option>
+                <option value="custom">ระบุ IP เฉพาะเครื่องนี้</option>
+              </select>
+              {networkMode === "custom" ? (
+                <>
+                  <Label htmlFor="adms-ips">IP ที่อนุญาต</Label>
+                  <Textarea id="adms-ips" name="allowedIpsText" rows={3} maxLength={8000} defaultValue={(device?.allowedIps ?? inheritedIps).join("\n")} required />
+                  <p className="text-xs text-muted">ใส่ทีละบรรทัด ใช้ Public IP สำหรับ Tunnel หรือ IP เครื่องสแกนสำหรับ LAN Gateway</p>
+                </>
+              ) : <p className="wrap-anywhere text-xs text-muted">{inheritedIps.length ? inheritedIps.join(" · ") : "โรงเรียนยังไม่มีรายการ IP สำหรับ Tunnel"}</p>}
+            </div>
+          </fieldset>
+          {message && <p role="alert" className="text-sm text-danger">{message}</p>}
+          <DialogFooter>
+            <Button type="button" variant="outline" disabled={pending} onClick={onClose}>ยกเลิก</Button>
+            <Button type="submit" disabled={pending}>{pending ? "กำลังบันทึก…" : device ? "บันทึกการตั้งค่า" : "เพิ่มเครื่อง"}</Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
 }

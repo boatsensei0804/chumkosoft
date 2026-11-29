@@ -2,11 +2,13 @@
 import { createHash } from "node:crypto";
 import { redirect, unstable_rethrow } from "next/navigation";
 import { headers } from "next/headers";
+import { z } from "zod";
 import { createSession, deleteSession, clearDisplaySession } from "@/lib/session";
 import { authenticate } from "@/features/auth/services/auth-service";
 import { loginSchema } from "@/features/auth/schemas/login-schema";
 import { homePathForRole } from "@/features/auth/roles";
 import { rateLimit } from "@/lib/rate-limit";
+import prisma from "@/lib/prisma";
 
 const LOGIN_MAX_ATTEMPTS = 8;
 const LOGIN_WINDOW_SECONDS = 60;
@@ -79,8 +81,16 @@ export async function loginAction(
       };
     }
 
-    if (display || user.role === "KIOSK") await createSession(user.id, user.role, true);
-    if (display) redirect("/scan");
+    const rawDisplayDevice = display ? formData.get("displayDeviceId") : null;
+    const displayDeviceId = rawDisplayDevice ? z.uuid().safeParse(rawDisplayDevice).data : undefined;
+    if (rawDisplayDevice) {
+      const device = displayDeviceId && await prisma.scannerDevice.findFirst({
+        where: { id: displayDeviceId, removedAt: null, kioskUserId: user.id }, select: { id: true },
+      });
+      if (!device) return { error: "บัญชีนี้เปิดจอของเครื่องที่เลือกไม่ได้", identifier: parsed.data.identifier };
+    }
+    if (display || user.role === "KIOSK") await createSession(user.id, user.role, true, displayDeviceId);
+    if (display) redirect(displayDeviceId ? `/scan?device=${displayDeviceId}` : "/scan");
     await createSession(user.id, user.role);
     redirect(homePathForRole(user.role));
   } catch (error) {

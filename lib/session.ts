@@ -16,6 +16,7 @@ const SESSION_DURATION_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
 export interface SessionPayload {
   userId: string;
   role: Role;
+  displayDeviceId?: string;
   /** ISO timestamp; mirrors the cookie expiry for optimistic checks. */
   expiresAt: string;
 }
@@ -29,7 +30,10 @@ function getSigningKey(): Uint8Array {
 }
 
 export async function encryptSession(payload: SessionPayload, display = false): Promise<string> {
-  return new SignJWT({ ...(display && { audience: "kiosk-display" }), userId: payload.userId, role: payload.role, expiresAt: payload.expiresAt })
+  return new SignJWT({
+    ...(display && { audience: "kiosk-display", ...(payload.displayDeviceId && { displayDeviceId: payload.displayDeviceId }) }),
+    userId: payload.userId, role: payload.role, expiresAt: payload.expiresAt,
+  })
     .setProtectedHeader({ alg: "HS256" })
     .setIssuedAt()
     .setExpirationTime("7d")
@@ -46,6 +50,7 @@ export async function decryptSession(token: string | undefined, display = false)
       return {
         userId: payload.userId,
         role: payload.role as Role,
+        ...(display && typeof payload.displayDeviceId === "string" && { displayDeviceId: payload.displayDeviceId }),
         expiresAt: typeof payload.expiresAt === "string" ? payload.expiresAt : "",
       };
     }
@@ -56,9 +61,9 @@ export async function decryptSession(token: string | undefined, display = false)
 }
 
 /** Issues a fresh session cookie for the given user. */
-export async function createSession(userId: string, role: Role, display = false): Promise<void> {
+export async function createSession(userId: string, role: Role, display = false, displayDeviceId?: string): Promise<void> {
   const expiresAt = new Date(Date.now() + SESSION_DURATION_MS);
-  const token = await encryptSession({ userId, role, expiresAt: expiresAt.toISOString() }, display);
+  const token = await encryptSession({ userId, role, expiresAt: expiresAt.toISOString(), displayDeviceId }, display);
   const cookieStore = await cookies();
   cookieStore.set(display ? "kiosk-display" : SESSION_COOKIE, token, {
     httpOnly: true,

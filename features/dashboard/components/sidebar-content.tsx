@@ -5,7 +5,6 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import SidebarNav from "./sidebar-nav";
 import BrandMark from "./brand-mark";
-import Mascot from "@/components/ui/mascot";
 import { getCurrentNavItem, getNavGroups } from "../nav";
 import { cn } from "@/lib/utils";
 import type { CurrentUser } from "@/lib/dal";
@@ -24,7 +23,7 @@ export default function SidebarContent({ user, onNavigate, compact = false }: Si
   return (
     <div className="flex h-full flex-col bg-nav-surface text-nav-ink [&_a:focus-visible]:outline-sky-accent [&_summary:focus-visible]:outline-sky-accent">
       <Link href="/dashboard" onClick={onNavigate} aria-label="Chumkosoft ภาพรวม" className={cn("flex h-17 shrink-0 items-center border-b border-nav-line focus-visible:-outline-offset-4", compact ? "mx-2 justify-center" : "mx-4")}>
-        {compact ? <Mascot pose="welcome" size={38} decorative /> : <BrandMark inverse />}
+        <BrandMark inverse compact={compact} />
       </Link>
 
       <nav aria-label="เมนูหลัก" className={cn("flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto overscroll-contain py-4 [scrollbar-width:thin]", compact ? "px-2" : "px-3")}>

@@ -7,7 +7,7 @@ import { getDisplaySession } from "@/lib/session";
 import type { LiveScan } from "@/features/faces/live-scan";
 
 const displayTimeMs = 15_000;
-type Viewer = { id: string; role: Role };
+type Viewer = { id: string; role: Role; displayDeviceId?: string };
 
 function deviceScope(viewer: Viewer): Prisma.ScannerDeviceWhereInput {
   return {
@@ -18,7 +18,7 @@ function deviceScope(viewer: Viewer): Prisma.ScannerDeviceWhereInput {
 
 export function listLiveScanDevices(viewer: Viewer) {
   return prisma.scannerDevice.findMany({
-    where: deviceScope(viewer),
+    where: { ...deviceScope(viewer), ...(viewer.displayDeviceId && { id: viewer.displayDeviceId }) },
     select: { id: true, name: true },
     orderBy: [{ name: "asc" }, { id: "asc" }],
   });
@@ -27,19 +27,21 @@ export function listLiveScanDevices(viewer: Viewer) {
 export async function getDisplayViewer() {
   const session = await getDisplaySession();
   if (!session) return null;
-  return prisma.user.findFirst({
+  const user = await prisma.user.findFirst({
     where: { id: session.userId, role: "KIOSK", isActive: true, isDeleted: false },
     select: { id: true, role: true },
   });
+  return user ? { ...user, displayDeviceId: session.displayDeviceId } : null;
 }
 
 export async function getLiveScan(viewer: Viewer, deviceId: string | null) {
+  const empty = { scan: null, history: [], paused: true };
+  if (viewer.displayDeviceId && viewer.displayDeviceId !== deviceId) return empty;
   const device = deviceId && await prisma.scannerDevice.findFirst({
     where: { ...deviceScope(viewer), id: deviceId },
     select: { displayOverride: true, displayScheduleEnabled: true, displayOnTime: true, displayOffTime: true,
       showStudentName: true, showScanTime: true, showScanHistory: true },
   });
-  const empty = { scan: null, history: [], paused: true };
   if (!device) return empty;
   const now = new Date();
   const time = formatBangkokTime(now);

@@ -27,6 +27,22 @@ describe("dedicated kiosk display", () => {
     expect(device.mock.calls.at(-1)?.[0].where).toMatchObject({ kioskUserId: viewer.id, removedAt: null });
     expect(events).not.toHaveBeenCalled();
   });
+  it("keeps a dedicated display token pinned to its original device", async () => {
+    const deviceId = "1fcadb26-361f-4c77-9dde-759cb13d861f";
+    vi.stubEnv("SESSION_SECRET", "separate-display-and-dashboard-session-test-key");
+    try {
+      const payload = { userId: viewer.id, role: viewer.role, expiresAt: new Date().toISOString(), displayDeviceId: deviceId };
+      const token = await encryptSession(payload, true);
+      expect(await decryptSession(token, true)).toEqual(payload);
+      device.mockClear();
+      const boundViewer = { ...viewer, displayDeviceId: deviceId };
+      expect(await getLiveScan(boundViewer, "bcef2286-8c85-40a1-87cf-ffdef46f318e")).toEqual({ paused: true, scan: null, history: [] });
+      expect(device).not.toHaveBeenCalled();
+      device.mockResolvedValue({ displayOverride: "OFF" });
+      expect(await getLiveScan(boundViewer, deviceId)).toEqual({ paused: true, scan: null, history: [] });
+      expect(device.mock.calls.at(-1)?.[0].where).toMatchObject({ id: deviceId, kioskUserId: viewer.id, removedAt: null });
+    } finally { vi.unstubAllEnvs(); }
+  });
   it("omits hidden names and times from current and previous scan responses", async () => {
     device.mockResolvedValue({ displayOverride: "ON", showStudentName: false, showScanTime: false, showScanHistory: true });
     const now = new Date();

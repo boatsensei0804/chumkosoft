@@ -2,10 +2,17 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Prisma } from "@prisma/client";
 import { syncLateBehaviorPoints, refundApprovedLatePoints } from "@/features/behavior/services/late-points";
 
-const mocks = { $executeRaw: vi.fn(), behaviorPointEntry: { findUnique: vi.fn(), upsert: vi.fn(), updateMany: vi.fn() }, leaveRequest: { findFirst: vi.fn() }, auditLog: { create: vi.fn() } };
+const mocks = { $executeRaw: vi.fn(), behaviorPointEntry: { findUnique: vi.fn(), upsert: vi.fn(), updateMany: vi.fn() }, dailyAttendance: { updateMany: vi.fn() }, leaveRequest: { findFirst: vi.fn() }, auditLog: { create: vi.fn() } };
 const tx = mocks as unknown as Prisma.TransactionClient;
 const day = new Date("2026-11-16T00:00:00Z");
-beforeEach(() => { vi.clearAllMocks(); mocks.$executeRaw.mockResolvedValue(1); mocks.behaviorPointEntry.findUnique.mockResolvedValue(null); mocks.leaveRequest.findFirst.mockResolvedValue(null); mocks.behaviorPointEntry.updateMany.mockResolvedValue({ count: 1 }); });
+beforeEach(() => {
+  vi.resetAllMocks();
+  mocks.$executeRaw.mockResolvedValue(1);
+  mocks.behaviorPointEntry.findUnique.mockResolvedValue(null);
+  mocks.leaveRequest.findFirst.mockResolvedValue(null);
+  mocks.behaviorPointEntry.updateMany.mockImplementation(async ({ where }: { where: { source: string } }) =>
+    ({ count: where.source === "LATE_ENTRY" ? 1 : 0 }));
+});
 describe("automatic late points with approved permissions", () => {
   it("deducts ten for a late arrival without an approved permission", async () => {
     await syncLateBehaviorPoints(tx, "term", "child", day, true);
@@ -35,6 +42,18 @@ describe("automatic late points with approved permissions", () => {
     await syncLateBehaviorPoints(tx, "term", "child", day, false);
     expect(mocks.leaveRequest.findFirst).not.toHaveBeenCalled();
     expect(mocks.behaviorPointEntry.upsert).toHaveBeenCalledWith(expect.objectContaining({ update: expect.objectContaining({ delta: 0 }) }));
+  });
+  it("refunds an automatic absence when an arrival is recorded late by the scanner", async () => {
+    mocks.behaviorPointEntry.updateMany.mockResolvedValue({ count: 1 });
+    await syncLateBehaviorPoints(tx, "term", "child", day, false);
+    expect(mocks.behaviorPointEntry.updateMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: { source: "ABSENCE_ENTRY", sourceKey: { in: ["absence:term:child:2026-11-16"] }, delta: { lt: 0 } },
+      data: expect.objectContaining({ delta: 0 }),
+    }));
+    expect(mocks.dailyAttendance.updateMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: { termId: "term", date: day, studentId: { in: ["child"] }, autoAbsence: true, isDeleted: false },
+      data: expect.objectContaining({ isDeleted: true }),
+    }));
   });
   it("refunds only the automatic adjustment for the exact child, term, and day", async () => {
     await refundApprovedLatePoints(tx, "term", "child", day, "teacher");

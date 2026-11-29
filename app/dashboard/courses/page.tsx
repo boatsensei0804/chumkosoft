@@ -36,7 +36,7 @@ export default async function CoursesPage({ searchParams }: CoursesPageProps): P
         actions={user.role === "ADMIN" && <Link href="/dashboard/classrooms" className="inline-flex min-h-10 items-center rounded-xl border border-line bg-white px-3 text-sm font-semibold text-brand-ink">เปิดสอนรายวิชาให้ห้องเรียน</Link>}
         subtitle={`หลักสูตรทั้งหมด ${stats.total.toLocaleString("th-TH")} วิชา · ${termLabel}`}
       />
-      {stats.total > 0 && <StatStrip
+      {stats.total > 0 && <StatStrip distribution={{ label: "สัดส่วนรายวิชาที่เปิดสอน", unit: "วิชา", skipTotal: true, }}
         items={[
           { label: "รายวิชาทั้งหมด", value: stats.total, hint: "วิชา", icon: BookOpen, tone: "brand" },
           { label: "เปิดสอนแล้ว", value: stats.open, hint: "วิชา", icon: CircleCheck, tone: "success" },

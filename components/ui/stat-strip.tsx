@@ -1,5 +1,6 @@
 import type { LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
+import StatusDistribution from "./status-distribution";
 
 export type StatTone = "default" | "brand" | "success" | "warning" | "danger";
 
@@ -38,8 +39,18 @@ function formatValue(value: string | number): string {
  * language of the dashboard's SummaryFigures but lighter (no deltas). Renders
  * nothing when there are no items.
  */
-export default function StatStrip({ items, className }: { items: StatItem[]; className?: string }): React.ReactNode {
+export default function StatStrip({ items, className, distribution }: {
+  items: StatItem[];
+  className?: string;
+  distribution?: { label: string; unit: string; skipTotal?: boolean };
+}): React.ReactNode {
   if (items.length === 0) return null;
+  // Opt in only for counts that describe disjoint parts of the same population.
+  const segments = distribution && items.slice(distribution.skipTotal ? 1 : 0).flatMap((item) => (
+    typeof item.value === "number" && Number.isFinite(item.value) && item.value >= 0
+      ? [{ label: item.label, value: item.value, tone: !item.tone || item.tone === "default" ? "slate" as const : item.tone }]
+      : []
+  ));
   return (
     <section
       aria-label="สรุปสถานะข้อมูล"
@@ -49,7 +60,7 @@ export default function StatStrip({ items, className }: { items: StatItem[]; cla
         const tone = item.tone ?? "default";
         const Icon = item.icon;
         return (
-          <div key={item.label} className="relative flex min-w-0 flex-col gap-2 overflow-hidden rounded-2xl school-card bg-linear-to-br from-school-panel to-school-panel-tint p-3 sm:p-4">
+          <div key={item.label} className="relative flex min-w-0 flex-col gap-2 overflow-hidden rounded-2xl school-card p-3 sm:p-4">
             <div className="flex items-center gap-2">
               {Icon && (
                 <span className={cn("grid size-8 shrink-0 place-items-center rounded-xl", toneChip[tone])} aria-hidden="true">
@@ -65,6 +76,9 @@ export default function StatStrip({ items, className }: { items: StatItem[]; cla
           </div>
         );
       })}
+      {distribution && segments && segments.length > 1 && (
+        <StatusDistribution label={distribution.label} unit={distribution.unit} items={segments} className="col-span-full rounded-xl border border-line bg-card px-4 py-3" />
+      )}
     </section>
   );
 }

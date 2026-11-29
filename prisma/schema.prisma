@@ -106,6 +106,7 @@ enum LeaveRequestStatus {
 enum BehaviorPointSource {
   MANUAL
   LATE_ENTRY
+  ABSENCE_ENTRY
 }
 
 // ---------------------------------------------------------------------------
@@ -607,6 +608,7 @@ model DailyAttendance {
   note         String?
   recordedById String?
   recordedBy   Staff?                @relation("DailyAttendanceRecorder", fields: [recordedById], references: [id])
+  autoAbsence  Boolean               @default(false)
 
   isDeleted Boolean   @default(false)
   deletedAt DateTime?
@@ -794,6 +796,26 @@ model BehaviorPointEntry {
   @@index([termId, studentId, createdAt])
 }
 
+model BehaviorAbsenceRule {
+  id            Int      @id @default(1)
+  enabled       Boolean  @default(false)
+  points        Int      @default(10)
+  cutoffTime    String   @default("15:00")
+  excludedDates String[] @default([])
+  effectiveFrom DateTime @db.Date
+  updatedAt     DateTime @updatedAt
+}
+
+model BehaviorAbsenceRound {
+  termId      String
+  date        DateTime  @db.Date
+  checkedAt   DateTime
+  completedAt DateTime?
+  deductions  Int       @default(0)
+
+  @@id([termId, date])
+}
+
 model AdvisorDigestSetting {
   id        Int      @id @default(1)
   sendTime  String   @default("09:00")
@@ -827,6 +849,7 @@ model ScannerDevice {
   showScanHistory Boolean @default(true)
   admsSerial               String?  @unique
   admsLocation             String?
+  admsAllowedIps           Json?
   admsEnabled              Boolean  @default(true)
   admsLastSeenAt           DateTime?
   admsLastSyncAt           DateTime?
@@ -864,6 +887,7 @@ model ScannerSyncEvent {
   createdAt  DateTime      @default(now())
 
   @@index([deviceId, capturedAt])
+  @@index([deviceId, createdAt, eventId])
 }
 
 model EmergencyIncident {

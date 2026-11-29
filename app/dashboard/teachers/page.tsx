@@ -50,7 +50,7 @@ export default async function TeachersPage({ searchParams }: TeachersPageProps):
         actions={currentUser.role === "ADMIN" && <Link href="/dashboard/line/teachers" className="inline-flex min-h-10 items-center rounded-xl border border-line bg-white px-3 text-sm font-semibold text-brand-ink">ดูสถานะบัญชีเว็บและ LINE</Link>}
         subtitle={`บุคลากรทางการศึกษาทั้งหมด ${stats.total.toLocaleString("th-TH")} คน · ${termLabel}`}
       />
-      {stats.total > 0 && <StatStrip
+      {stats.total > 0 && <StatStrip distribution={{ label: "สัดส่วนประเภทบุคลากร", unit: "คน", skipTotal: true, }}
         items={[
           { label: "บุคลากรทั้งหมด", value: stats.total, hint: "คน", icon: Users, tone: "brand" },
           { label: "ครูผู้สอน", value: stats.teachers, hint: "คน", icon: GraduationCap, tone: "success" },
