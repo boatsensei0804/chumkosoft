@@ -6,6 +6,7 @@ import { ArrowRight, Bell, CalendarDays, ShieldCheck } from "lucide-react";
 import PageHeader from "@/features/dashboard/components/page-header";
 import SectionCard from "@/features/dashboard/components/section-card";
 import EditorDialog from "@/features/dashboard/components/editor-dialog";
+import AdminRecordsWorkspace, { type AdminRecordsFilters } from "@/features/settings/components/admin-records-workspace";
 import AcademicSettings from "@/features/settings/components/academic-settings";
 import PeriodSettings from "@/features/settings/components/period-settings";
 import { getAcademicSettings, getPeriodSettings } from "@/features/settings/services/settings-service";
@@ -18,12 +19,13 @@ export const dynamic = "force-dynamic";
 const sections = [
   { id: "academic", label: "ปีการศึกษาและคาบเรียน", icon: CalendarDays },
   { id: "notifications", label: "การแจ้งเตือน LINE", icon: Bell },
-  { id: "administration", label: "บัญชี ถังขยะ และอุปกรณ์", icon: ShieldCheck },
+  { id: "administration", label: "บัญชีแอดมินและถังขยะ", icon: ShieldCheck },
 ] as const;
 
-export default async function SettingsPage({ searchParams }: { searchParams: Promise<{ section?: string }> }) {
-  await requireRoles(["ADMIN"]);
-  const { section } = await searchParams;
+export default async function SettingsPage({ searchParams }: { searchParams: Promise<AdminRecordsFilters & { section?: string }> }) {
+  const actor = await requireRoles(["ADMIN"]);
+  const params = await searchParams;
+  const { section } = params;
   if (section === "notifications") redirect(lineWorkspaceHref("notifications"));
   const selected = sections.find(({ id }) => id === section)?.id ?? "academic";
 
@@ -44,7 +46,10 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
         </nav>
         <div className="min-w-0">
         {selected === "academic" && <AcademicSection />}
-        {selected === "administration" && <AdministrationSection />}
+        {selected === "administration" && <div className="space-y-5">
+          <AdminRecordsWorkspace actorId={actor.id} params={params} />
+          <AdministrationSection />
+        </div>}
         </div>
       </div>
     </>
@@ -79,8 +84,6 @@ async function AcademicSection() {
 }
 
 const administrationLinks = [
-  { href: "/dashboard/settings/records", label: "บัญชีแอดมิน", description: "เพิ่มบัญชีผู้ดูแลหรือเปลี่ยนสถานะบัญชี" },
-  { href: "/dashboard/settings/records?view=trash", label: "ถังขยะ", description: "ตรวจรายการที่ถูกลบและจัดการลบถาวร" },
   { href: "/dashboard/kiosk", label: "จุดสแกนใบหน้า", description: "จัดการเครื่องสแกน บัญชีจุดสแกน และเวลาเข้าโรงเรียน" },
   { href: "/dashboard/kiosk#zkteco", label: "เครือข่ายที่อนุญาต", description: "ตั้ง IP ที่อนุญาตในข้อมูลเครื่อง ZKTeco แต่ละเครื่อง" },
 ];

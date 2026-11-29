@@ -6,10 +6,16 @@ export const trashKinds = {
   slot: "คาบในตารางสอน",
   student: "นักเรียน",
   staff: "ครูและบุคลากร",
+  guardian: "ผู้ปกครอง",
+  enrollment: "การลงทะเบียนเรียน",
+  period: "คาบเรียน",
+  term: "ภาคเรียน",
+  year: "ปีการศึกษา",
   admin: "บัญชีแอดมิน",
 } as const;
 
 export type TrashKind = keyof typeof trashKinds;
+export type TrashScope = TrashKind | "all";
 export type AdminChange = "enable" | "disable" | "archive" | "restore";
 
 export type ArchivedRecord = { id: string; label: string; deletedAt: Date | null };
@@ -33,4 +39,11 @@ export function parseArchiveParent(value: unknown, childKind: TrashKind): Archiv
     return { kind, id: match[2] };
   }
   return undefined;
+}
+
+export function trashHref(kind: TrashKind, parent?: string, page?: number): string {
+  const params = new URLSearchParams({ section: "administration", kind });
+  if (parent) params.set("parent", parent);
+  if (page && page > 1) params.set("page", String(page));
+  return `/dashboard/settings?${params}#trash`;
 }

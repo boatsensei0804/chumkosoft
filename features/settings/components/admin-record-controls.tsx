@@ -9,9 +9,9 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { idleAction, type ActionResult } from "@/types/form";
-import type { AdminChange, TrashKind } from "../admin-records";
-import type { PurgeResult } from "../services/admin-records-service";
-import { changeAdminAction, purgeRecordAction, saveAdminAction } from "../admin-records-actions";
+import { trashHref, trashKinds, type AdminChange, type TrashKind, type TrashScope } from "../admin-records";
+import type { BulkTrashResult, PurgeResult } from "../services/admin-records-service";
+import { changeAdminAction, purgeRecordAction, purgeTrashAction, saveAdminAction } from "../admin-records-actions";
 
 type RecordOperation = { change: AdminChange } | { purge: TrashKind };
 
@@ -33,7 +33,7 @@ export function RecordActionButton({ operation, id, item }: { operation: RecordO
   const message = includingRelated
     ? "enrollments" in includingRelated
       ? `ลบ “${item}” พร้อม${[
-        includingRelated.enrollments > 0 && `ประวัติลงทะเบียนเรียน ${includingRelated.enrollments} รายการ`,
+        includingRelated.enrollments > 0 && `การลงทะเบียนเรียนในถังขยะ ${includingRelated.enrollments} รายการ`,
         includingRelated.guardians > 0 && `ข้อมูลผู้ปกครองในถังขยะ ${includingRelated.guardians} รายการ`,
       ].filter(Boolean).join(" และ")} ทั้งชุดจะกู้คืนไม่ได้`
       : `ลบ “${item}” พร้อมรายการเปิดสอน ${includingRelated.offerings} รายการและคาบสอน ${includingRelated.slots} คาบในถังขยะ ทั้งชุดจะกู้คืนไม่ได้`
@@ -72,7 +72,7 @@ export function RecordActionButton({ operation, id, item }: { operation: RecordO
               {archived !== undefined && <> · ยังอยู่นอกถังขยะ {(count - archived).toLocaleString("th-TH")} รายการ</>}
               {trashKind && (archived ?? 0) > 0 && (
                 <Link className="ml-2 inline-block font-semibold underline underline-offset-2"
-                  href={`/dashboard/settings/records?view=trash&kind=${trashKind}&parent=${encodeURIComponent(`${operation.purge}:${id}`)}`}>
+                  href={trashHref(trashKind, `${operation.purge}:${id}`)}>
                   ดูในถังขยะ {archived?.toLocaleString("th-TH")} รายการ
                 </Link>
               )}
@@ -86,6 +86,54 @@ export function RecordActionButton({ operation, id, item }: { operation: RecordO
       </div>
     )}
   </>;
+}
+
+export function BulkTrashButton({ scope }: { scope: TrashScope }): React.ReactNode {
+  const [open, setOpen] = useState(false);
+  const [result, setResult] = useState<BulkTrashResult | null>(null);
+  const [pending, startTransition] = useTransition();
+  const label = scope === "all" ? "ล้างถังขยะ" : "ลบทั้งหมวด";
+  const title = scope === "all" ? "ล้างถังขยะทุกหมวด" : `ลบทั้งหมวด ${trashKinds[scope]}`;
+  const preview = result?.preview;
+
+  function submit(token?: string) {
+    startTransition(async () => {
+      try {
+        setResult(await purgeTrashAction(scope, token));
+      } catch {
+        setResult({ ok: false, message: "ไม่ได้รับผลการดำเนินการ กรุณาโหลดหน้าใหม่เพื่อตรวจสอบ" });
+      }
+    });
+  }
+
+  return <Dialog open={open} onOpenChange={(next) => {
+    if (pending) return;
+    setOpen(next);
+    if (next) {
+      setResult(null);
+      submit();
+    }
+  }}>
+    <DialogTrigger asChild><Button variant="outline" className="min-h-11 text-destructive">{label}</Button></DialogTrigger>
+    <DialogContent showCloseButton={false}>
+      <DialogHeader>
+        <DialogTitle>{title}</DialogTitle>
+        <DialogDescription>รายการที่ลบแล้วจะกู้คืนไม่ได้ ระบบจะเก็บรายการที่ยังเชื่อมกับข้อมูลที่ต้องรักษาไว้</DialogDescription>
+      </DialogHeader>
+      {preview && <ul className="grid gap-2 rounded-xl bg-surface p-3 text-sm">
+        {preview.groups.map(({ kind, count }) => (
+          <li key={kind} className="flex justify-between gap-4"><span>{trashKinds[kind]}</span><span className="shrink-0 tabular-nums">{count.toLocaleString("th-TH")} รายการ</span></li>
+        ))}
+      </ul>}
+      <div role="status" className={result?.ok ? "text-sm font-semibold text-ink" : "text-sm text-muted"}>
+        {pending ? (preview ? "กำลังลบรายการ…" : "กำลังตรวจสอบถังขยะ…") : result?.message}
+      </div>
+      <DialogFooter>
+        <Button type="button" variant="outline" disabled={pending} onClick={() => setOpen(false)}>{preview ? "ยกเลิก" : "ปิด"}</Button>
+        {preview && <Button type="button" variant="destructive" disabled={pending} onClick={() => submit(preview.token)}>ยืนยันลบถาวร</Button>}
+      </DialogFooter>
+    </DialogContent>
+  </Dialog>;
 }
 
 export function AdminAccountDialog({ account }: { account?: { id: string; email: string } }): React.ReactNode {

@@ -16,7 +16,6 @@ import {
   Settings,
   UserCheck,
   Users,
-  UsersRound,
   type LucideIcon,
 } from "lucide-react";
 import type { Role } from "@prisma/client";
@@ -77,7 +76,6 @@ const navGroups: NavGroup[] = [
     icon: Settings,
     items: [
       { key: "settings", label: "ตั้งค่าระบบ", href: "/dashboard/settings", icon: Settings, available: true, roles: ["ADMIN"] },
-      { key: "records", label: "บัญชีแอดมินและถังขยะ", href: "/dashboard/settings/records", icon: UsersRound, available: true, roles: ["ADMIN"] },
     ],
   },
 ];

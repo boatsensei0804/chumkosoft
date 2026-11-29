@@ -6,7 +6,7 @@ import prisma from "@/lib/prisma";
 import { hashPassword } from "@/lib/password";
 import type { ActionResult } from "@/types/form";
 import { parseArchiveParent } from "../admin-records";
-import type { AdminChange, ArchivedRecord, ArchiveParent, RelatedTrash, TrashKind, TrashReference } from "../admin-records";
+import type { AdminChange, ArchivedRecord, ArchiveParent, RelatedTrash, TrashKind, TrashScope, TrashReference } from "../admin-records";
 
 const deleted = { isDeleted: true } as const;
 const admin = { role: "ADMIN" as const };
@@ -72,6 +72,15 @@ export async function listArchivedRecords(kind: TrashKind, page: number, parent?
       .map(({ id, deletedAt, ...person }) => ({ id, deletedAt, label: `${originalCode(person.studentCode, id)} · ${name(person)}` }));
     case "staff": return (await prisma.staff.findMany({ ...query, select: { ...row, staffCode: true, firstName: true, lastName: true } }))
       .map(({ id, deletedAt, ...person }) => ({ id, deletedAt, label: `${originalCode(person.staffCode, id)} · ${name(person)}` }));
+    case "guardian": return (await prisma.guardian.findMany({ ...query, select: { ...row, fullName: true, student: { select: { studentCode: true } } } }))
+      .map(({ fullName, student, ...record }) => ({ ...record, label: `${fullName} · ${student.studentCode}` }));
+    case "enrollment": return (await prisma.enrollment.findMany({ ...query, select: { ...row, student: { select: { firstName: true, lastName: true } }, term: { select: { name: true } } } }))
+      .map(({ student, term, ...record }) => ({ ...record, label: `${name(student)} · ${term.name}` }));
+    case "period": return await prisma.period.findMany({ ...query, select: { ...row, label: true } });
+    case "term": return (await prisma.term.findMany({ ...query, select: { ...row, name: true } }))
+      .map(({ name, ...record }) => ({ ...record, label: name }));
+    case "year": return (await prisma.academicYear.findMany({ ...query, select: { ...row, name: true } }))
+      .map(({ name, ...record }) => ({ ...record, label: name }));
     case "admin": return (await prisma.user.findMany({ ...query, where: { ...deleted, ...admin }, select: { ...row, email: true } }))
       .map(({ email, ...record }) => ({ ...record, label: email }));
   }
@@ -80,7 +89,7 @@ export async function listArchivedRecords(kind: TrashKind, page: number, parent?
 const slotDays = { MON: "จันทร์", TUE: "อังคาร", WED: "พุธ", THU: "พฤหัสบดี", FRI: "ศุกร์", SAT: "เสาร์", SUN: "อาทิตย์" };
 const tableByKind: Record<TrashKind, string> = {
   course: "Course", room: "Room", classroom: "Classroom", offering: "CourseOffering", slot: "TimetableSlot",
-  student: "Student", staff: "Staff", admin: "User",
+  student: "Student", staff: "Staff", admin: "User", guardian: "Guardian", enrollment: "Enrollment", period: "Period", term: "Term", year: "AcademicYear",
 };
 
 async function lockAdminAccounts(tx: Prisma.TransactionClient, actorId: string) {
@@ -88,7 +97,7 @@ async function lockAdminAccounts(tx: Prisma.TransactionClient, actorId: string) 
   return tx.user.findFirst({ where: { ...activeAdmin, id: actorId }, select: { id: true } });
 }
 
-async function purgeRow(tx: Prisma.TransactionClient, kind: TrashKind, id: string) {
+async function purgeRows(tx: Prisma.TransactionClient, kind: TrashKind, id: string | { in: string[] }) {
   const where = { ...deleted, id };
   switch (kind) {
     case "course": return tx.course.deleteMany({ where: { ...where, offerings: { none: {} } } });
@@ -109,6 +118,17 @@ async function purgeRow(tx: Prisma.TransactionClient, kind: TrashKind, id: strin
       ...where, user: { is: null }, advisories: { none: {} }, offerings: { none: {} }, timetableSlots: { none: {} },
       recordedAttendance: { none: {} }, recordedDailyAttendance: { none: {} },
     } });
+    case "guardian": return tx.guardian.deleteMany({ where: { ...where, userId: null, lineUserId: null, lineLinkCode: null } });
+    case "enrollment": return tx.enrollment.deleteMany({ where });
+    case "period": return tx.period.deleteMany({ where: { ...where, timetableSlots: { none: {} }, classAttendances: { none: {} } } });
+    case "term": return tx.term.deleteMany({ where: {
+      ...where, isActive: false, derivedTerms: { none: {} }, offerings: { none: {} }, timetableSlots: { none: {} },
+      enrollments: { none: {} }, classAttendances: { none: {} }, dailyAttendances: { none: {} },
+      schoolEntries: { none: {} }, leaveRequests: { none: {} }, behaviorPoints: { none: {} },
+    } });
+    case "year": return tx.academicYear.deleteMany({ where: {
+      ...where, isActive: false, terms: { none: {} }, classrooms: { none: {} }, enrollments: { none: {} },
+    } });
     case "admin": return tx.user.deleteMany({ where: {
       ...where, ...admin, staffId: null, studentId: null, guardianLinks: { none: {} }, scannerDevices: { none: {} }, reportedEmergencyIncidents: { none: {} },
       acknowledgedEmergencyIncidents: { none: {} }, resolvedEmergencyIncidents: { none: {} },
@@ -117,6 +137,8 @@ async function purgeRow(tx: Prisma.TransactionClient, kind: TrashKind, id: strin
 }
 
 const referenceLabels: Record<string, string> = {
+  terms: "ภาคเรียน", classrooms: "ห้องเรียน", derivedTerms: "ภาคเรียนที่คัดลอกจากรายการนี้",
+  lineLink: "รหัสหรือบัญชี LINE ผู้ปกครอง", active: "กำลังใช้งาน",
   offerings: "รายวิชาที่เปิดสอน", timetableSlots: "คาบในตารางสอน",
   enrollments: "ประวัติการลงทะเบียนเรียน", dailyAttendances: "บันทึกเช็กชื่อประจำห้อง",
   leaveRequests: "คำขอลาและขอมาสาย", classAttendances: "บันทึกเช็กชื่อรายวิชา", user: "บัญชีผู้ใช้",
@@ -153,6 +175,25 @@ async function referenceCounts(tx: Prisma.TransactionClient, kind: TrashKind, id
         advisories: true, offerings: true, timetableSlots: true, recordedAttendance: true, recordedDailyAttendance: true,
       } } } });
       return { ...record?._count, user: Number(Boolean(record?.user)) };
+    }
+    case "guardian": {
+      const record = await tx.guardian.findUnique({ where, select: { userId: true, lineUserId: true, lineLinkCode: true } });
+      return { user: Number(Boolean(record?.userId)), lineLink: Number(Boolean(record?.lineUserId || record?.lineLinkCode)) };
+    }
+    case "enrollment": return {};
+    case "period": return (await tx.period.findUnique({ where, select: { _count: { select: { timetableSlots: true, classAttendances: true } } } }))?._count ?? {};
+    case "term": {
+      const record = await tx.term.findUnique({ where, select: { isActive: true, _count: { select: {
+        derivedTerms: true, offerings: true, timetableSlots: true, enrollments: true, classAttendances: true,
+        dailyAttendances: true, schoolEntries: true, leaveRequests: true, behaviorPoints: true,
+      } } } });
+      return { ...record?._count, active: Number(Boolean(record?.isActive)) };
+    }
+    case "year": {
+      const record = await tx.academicYear.findUnique({ where, select: { isActive: true, _count: { select: {
+        terms: true, classrooms: true, enrollments: true,
+      } } } });
+      return { ...record?._count, active: Number(Boolean(record?.isActive)) };
     }
     case "admin": {
       const record = await tx.user.findFirst({ where: { ...where, ...admin }, select: { staffId: true, studentId: true, _count: { select: {
@@ -207,8 +248,9 @@ async function planStudentPurge(tx: Prisma.TransactionClient, studentId: string,
     return { reason: "ยังมีข้อมูลผู้ปกครองที่ใช้งานอยู่หรือเชื่อมบัญชีอยู่" };
   }
   const enrollments = counts.enrollments ? (await tx.enrollment.findMany({
-    ...selectIds, where: { studentId },
+    ...selectIds, where: { studentId, ...deleted },
   })).map(({ id }) => id) : [];
+  if (enrollments.length !== (counts.enrollments ?? 0)) return { reason: "ยังมีประวัติลงทะเบียนเรียนที่อยู่นอกถังขยะ" };
   if (!enrollments.length && !guardians.length) return {};
   const token = createHash("sha256").update(JSON.stringify(["student", studentId, enrollments, guardians])).digest("hex");
   return { plan: { summary: { token, enrollments: enrollments.length, guardians: guardians.length }, enrollments, guardians } };
@@ -247,7 +289,7 @@ export async function purgeArchivedRecord(actorId: string, kind: TrashKind, id: 
       if (!records.length) return { ok: false, message: "ไม่พบรายการในถังขยะ" };
 
       let detail: string | undefined;
-      let result = relatedToken ? null : await purgeRow(tx, kind, id);
+      let result = relatedToken ? null : await purgeRows(tx, kind, id);
       if (!result?.count) {
         const { parent, references, counts } = await referenceDetails(tx, kind, id);
         const eligible = parent && references.length > 0 && references.every((ref) => ref.trashKind && ref.archived === ref.count);
@@ -265,7 +307,7 @@ export async function purgeArchivedRecord(actorId: string, kind: TrashKind, id: 
         // Limit the deletion to confirmed IDs and roll back if a dependency changed.
         if ("enrollments" in plan) {
           if (plan.enrollments.length) {
-            const removed = await tx.enrollment.deleteMany({ where: { studentId: id, id: { in: plan.enrollments } } });
+            const removed = await tx.enrollment.deleteMany({ where: { studentId: id, ...deleted, id: { in: plan.enrollments } } });
             if (removed.count !== plan.enrollments.length) throw new RelatedRecordsChanged();
           }
           if (plan.guardians.length) {
@@ -288,7 +330,7 @@ export async function purgeArchivedRecord(actorId: string, kind: TrashKind, id: 
           }
           detail = `ลบรายการเปิดสอน ${plan.offerings.length} รายการ และคาบสอน ${plan.slots.length} คาบ`;
         }
-        result = await purgeRow(tx, kind, id);
+        result = await purgeRows(tx, kind, id);
         if (!result.count) throw new RelatedRecordsChanged();
       }
 
@@ -301,6 +343,72 @@ export async function purgeArchivedRecord(actorId: string, kind: TrashKind, id: 
   } catch (error) {
     if (error instanceof RelatedRecordsChanged) {
       return { ok: false, message: "ข้อมูลอ้างอิงเปลี่ยนระหว่างการลบ ระบบยกเลิกทั้งชุดแล้ว กรุณาตรวจสอบอีกครั้ง" };
+    }
+    throw error;
+  }
+}
+
+// Children go first so one cleanup can remove archived parents and children.
+const purgeOrder: TrashKind[] = ["slot", "offering", "enrollment", "guardian", "period", "classroom", "room", "course", "staff", "student", "term", "year", "admin"];
+
+async function bulkTrashPlan(tx: Prisma.TransactionClient, scope: TrashScope) {
+  const kinds = scope === "all" ? purgeOrder : [scope];
+  const groups = [];
+  for (const kind of kinds) {
+    const table = Prisma.raw(`"${tableByKind[kind]}"`);
+    const restriction = kind === "admin" ? Prisma.sql`AND role = 'ADMIN'` : Prisma.empty;
+    const entries = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM ${table} WHERE "isDeleted" ${restriction} ORDER BY id`;
+    if (entries.length) groups.push({ kind, ids: entries.map(({ id }) => id) });
+  }
+  const token = createHash("sha256").update(JSON.stringify([scope, groups])).digest("hex");
+  const summary = groups.map(({ kind, ids }) => ({ kind, count: ids.length }));
+  return { token, groups, summary };
+}
+
+export type BulkTrashResult = ActionResult & {
+  preview?: { token: string; groups: { kind: TrashKind; count: number }[] };
+  removed?: number;
+  remaining?: number;
+};
+
+export async function purgeTrash(actorId: string, scope: TrashScope, token?: string): Promise<BulkTrashResult> {
+  try {
+    return await prisma.$transaction(async (tx) => {
+      if (!await lockAdminAccounts(tx, actorId)) return { ok: false, message: "บัญชีนี้ไม่มีสิทธิ์จัดการระบบแล้ว" };
+      const plan = await bulkTrashPlan(tx, scope);
+      const total = plan.summary.reduce((sum, item) => sum + item.count, 0);
+      if (!total) return { ok: false, message: "ไม่มีรายการในถังขยะสำหรับขอบเขตที่เลือก" };
+      if (!token || token !== plan.token) return {
+        ok: false,
+        message: token ? "รายการในถังขยะมีการเปลี่ยนแปลง กรุณาตรวจยอดและยืนยันอีกครั้ง" : undefined,
+        preview: { token: plan.token, groups: plan.summary },
+      };
+
+      let removed = 0;
+      for (const { kind, ids } of plan.groups) {
+        const targets = kind === "admin" ? ids.filter((id) => id !== actorId) : ids;
+        let removedInPass: number;
+        do {
+          removedInPass = 0;
+          for (let offset = 0; offset < targets.length; offset += 500) {
+            removedInPass += (await purgeRows(tx, kind, { in: targets.slice(offset, offset + 500) })).count;
+          }
+          removed += removedInPass;
+          // Terms can reference older terms. Removing the latest one may unblock its source.
+        } while (kind === "term" && removedInPass > 0);
+      }
+      const remaining = total - removed;
+      if (removed) await tx.auditLog.create({ data: {
+        actorId, action: "trash.purge.batch", targetType: "trash", targetId: scope,
+        detail: `ลบ ${removed} รายการ · เหลือ ${remaining} รายการ`,
+      } });
+      return { ok: removed > 0, removed, remaining, message: removed
+        ? `ลบถาวรแล้ว ${removed} รายการ${remaining ? ` · ยังมีข้อมูลอ้างอิง ${remaining} รายการ` : ""}`
+        : "รายการที่เลือกยังมีข้อมูลอ้างอิง กรุณาตรวจรายละเอียดรายรายการ" };
+    }, { timeout: 30_000 });
+  } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2003") {
+      return { ok: false, message: "ข้อมูลอ้างอิงเปลี่ยนระหว่างลบ ระบบยกเลิกทั้งชุดแล้ว กรุณาตรวจสอบอีกครั้ง" };
     }
     throw error;
   }

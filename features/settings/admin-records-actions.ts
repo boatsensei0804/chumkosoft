@@ -6,7 +6,7 @@ import { runAction } from "@/lib/action-error";
 import { requireRoles } from "@/lib/dal";
 import type { ActionResult } from "@/types/form";
 import { isTrashKind } from "./admin-records";
-import { changeAdminAccount, purgeArchivedRecord, saveAdminAccount, type PurgeResult } from "./services/admin-records-service";
+import { changeAdminAccount, purgeArchivedRecord, purgeTrash, saveAdminAccount, type BulkTrashResult, type PurgeResult } from "./services/admin-records-service";
 
 const idSchema = z.string().trim().min(1).max(100);
 const changes = z.enum(["enable", "disable", "archive", "restore"]);
@@ -36,6 +36,19 @@ export async function changeAdminAction(id: string, change: string): Promise<Act
     const parsed = changes.safeParse(change);
     if (!parsed.success || !idSchema.safeParse(id).success) return { ok: false, message: "รายการไม่ถูกต้อง" };
     const result = await changeAdminAccount(actor.id, id, parsed.data);
+    if (result.ok) revalidateRecords();
+    return result;
+  });
+}
+
+export async function purgeTrashAction(scope: string, token?: string): Promise<BulkTrashResult> {
+  return runAction(async () => {
+    const actor = await requireRoles(["ADMIN"]);
+    if (scope !== "all" && !isTrashKind(scope)) return { ok: false, message: "หมวดข้อมูลไม่ถูกต้อง" };
+    if (token !== undefined && (typeof token !== "string" || !/^[a-f0-9]{64}$/u.test(token))) {
+      return { ok: false, message: "ชุดรายการไม่ถูกต้อง กรุณาเปิดหน้าตรวจสอบอีกครั้ง" };
+    }
+    const result = await purgeTrash(actor.id, scope, token);
     if (result.ok) revalidateRecords();
     return result;
   });

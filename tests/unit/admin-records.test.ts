@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { changeAdminAccount, purgeArchivedRecord } from "@/features/settings/services/admin-records-service";
+import { changeAdminAccount, purgeArchivedRecord, purgeTrash } from "@/features/settings/services/admin-records-service";
 
 const db = vi.hoisted(() => ({
   $executeRaw: vi.fn(), $queryRaw: vi.fn(), user: { findFirst: vi.fn(), count: vi.fn(), updateMany: vi.fn(), deleteMany: vi.fn() },
@@ -94,7 +94,7 @@ describe("administrator data management", () => {
     });
   });
 
-  it("requires confirmation before deleting an archived student's own enrollment records", async () => {
+  it("requires confirmation before deleting an archived student's archived enrollments", async () => {
     db.$queryRaw.mockResolvedValue([{ id: "student" }]);
     db.student.deleteMany.mockResolvedValueOnce({ count: 0 }).mockResolvedValueOnce({ count: 1 });
     db.student.findUnique.mockResolvedValue({ _count: { enrollments: 2 } });
@@ -108,8 +108,48 @@ describe("administrator data management", () => {
     const result = await purgeArchivedRecord("actor", "student", "student", preview.related?.token);
     expect(result.ok).toBe(true);
     expect(db.enrollment.deleteMany).toHaveBeenCalledWith({
-      where: { studentId: "student", id: { in: ["first", "second"] } },
+      where: { studentId: "student", isDeleted: true, id: { in: ["first", "second"] } },
     });
+  });
+
+  it("keeps a student's enrollments outside the trash", async () => {
+    db.$queryRaw.mockResolvedValue([{ id: "student" }]);
+    db.student.deleteMany.mockResolvedValue({ count: 0 });
+    db.student.findUnique.mockResolvedValue({ _count: { enrollments: 2 } });
+    db.enrollment.findMany.mockResolvedValue([{ id: "archived-enrollment" }]);
+
+    const result = await purgeArchivedRecord("actor", "student", "student");
+    expect(result.related).toBeUndefined();
+    expect(db.enrollment.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { studentId: "student", isDeleted: true } }));
+    expect(db.enrollment.deleteMany).not.toHaveBeenCalled();
+  });
+
+  it("previews bulk deletion and leaves archived records with references", async () => {
+    db.$queryRaw.mockResolvedValue([{ id: "eligible" }, { id: "referenced" }]);
+    db.course.deleteMany.mockResolvedValue({ count: 1 });
+
+    const preview = await purgeTrash("actor", "course");
+    expect(preview.preview?.groups).toEqual([{ kind: "course", count: 2 }]);
+    expect(db.course.deleteMany).not.toHaveBeenCalled();
+
+    const result = await purgeTrash("actor", "course", preview.preview?.token);
+    expect(result).toMatchObject({ ok: true, removed: 1, remaining: 1 });
+    expect(db.course.deleteMany).toHaveBeenCalledWith({ where: {
+      isDeleted: true, id: { in: ["eligible", "referenced"] }, offerings: { none: {} },
+    } });
+    expect(db.auditLog.create).toHaveBeenCalledWith({ data: expect.objectContaining({
+      actorId: "actor", action: "trash.purge.batch", targetId: "course",
+    }) });
+  });
+
+  it("requires a new confirmation when archived records change without changing the count", async () => {
+    db.$queryRaw.mockResolvedValueOnce([{ id: "first" }]).mockResolvedValueOnce([{ id: "second" }]);
+    const preview = await purgeTrash("actor", "course");
+    const changed = await purgeTrash("actor", "course", preview.preview?.token);
+
+    expect(changed.preview?.token).toBeDefined();
+    expect(changed.preview?.token).not.toBe(preview.preview?.token);
+    expect(db.course.deleteMany).not.toHaveBeenCalled();
   });
 
   it("keeps enrollments when a student's attendance or account must be preserved", async () => {

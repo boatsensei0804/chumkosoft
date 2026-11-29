@@ -18,9 +18,9 @@ describe("dashboard navigation by role", () => {
     expect(getCurrentNavItem(teacherGroups, "/dashboard/timetable")?.key).toBe("timetable-teacher");
   });
 
-  it("selects the most specific settings destination", () => {
+  it("selects settings for the former records route", () => {
     const active = getCurrentNavItem(getNavGroups("ADMIN"), "/dashboard/settings/records");
-    expect(active?.key).toBe("records");
+    expect(active?.key).toBe("settings");
   });
 });
 
