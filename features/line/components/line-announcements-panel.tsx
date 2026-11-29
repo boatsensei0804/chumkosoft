@@ -4,6 +4,7 @@ import { getAnnouncementAudienceOptions } from "@/features/line/services/announc
 import LineAnnouncementComposer from "@/features/line/components/line-announcement-composer";
 import { getLinkedLineRecipientCount, listLineAnnouncements } from "@/features/line/services/line-announcements";
 import { isLineConfigured } from "@/lib/line";
+import { isLineRetryExpired } from "@/features/line/retry-window";
 
 export default async function LineAnnouncementsPanel(): Promise<React.ReactNode> {
   const [recipientCount, rows, audienceOptions, delivery] = await Promise.all([getLinkedLineRecipientCount(), listLineAnnouncements(), getAnnouncementAudienceOptions(), getLineDeliveryState()]);
@@ -21,6 +22,7 @@ export default async function LineAnnouncementsPanel(): Promise<React.ReactNode>
       failed: row.batches.some((batch) => batch.status === "FAILED"),
       errorCode: row.batches.find((batch) => batch.status === "FAILED")?.errorCode ?? null,
       createdAt: row.createdAt.toISOString(),
+      retryExpired: isLineRetryExpired(row.createdAt),
     };
   });
   return <>

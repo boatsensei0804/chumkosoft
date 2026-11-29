@@ -5,18 +5,19 @@ const db = vi.hoisted(() => ({
   outbound: vi.fn(),
   findOutbound: vi.fn(),
   send: vi.fn(),
+  sendFlex: vi.fn(), update: vi.fn(),
   announcements: vi.fn().mockResolvedValue([]),
 }));
 
 vi.mock("@/lib/prisma", () => ({
   default: {
-    lineOutboundMessage: { count: db.count, findMany: db.outbound, findUnique: db.findOutbound },
+    lineOutboundMessage: { count: db.count, findMany: db.outbound, findUnique: db.findOutbound, updateMany: db.update },
     lineAnnouncement: { findMany: db.announcements },
   },
 }));
 
 vi.mock("@/features/line/services/line-delivery-settings", () => ({ isLinePushEnabled: vi.fn().mockResolvedValue(true) }));
-vi.mock("@/lib/line", () => ({ sendLineTextToUsers: db.send }));
+vi.mock("@/lib/line", () => ({ sendLineTextToUsers: db.send, sendLineMessageToUsers: db.sendFlex }));
 
 import { getLineApiSummary, retryFailedLineDelivery } from "@/features/line/services/message-api-summary";
 
@@ -51,4 +52,19 @@ it("preserves failed emergency history without retrying its messages", async () 
   const result = await retryFailedLineDelivery("retired-incident");
   expect(result).toMatchObject({ ok: false, message: expect.stringContaining("เลิกใช้") });
   expect(db.send).not.toHaveBeenCalled();
+});
+
+
+it("reuses the saved leave decision Flex card and retry key", async () => {
+  const message = { type: "flex", altText: "แจ้งผลคำขอลา", contents: { type: "bubble" } };
+  db.findOutbound.mockResolvedValue({ id: "leave-result", status: "FAILED", kind: "LEAVE_RESULT",
+    recipientId: "guardian", retryKey: "retry-key", createdAt: new Date(), body: JSON.stringify(message) });
+  db.sendFlex.mockResolvedValue({ accepted: true, code: "HTTP_409", requestId: "request", acceptedRequestId: "original" });
+
+  expect((await retryFailedLineDelivery("leave-result")).ok).toBe(true);
+  expect(db.sendFlex).toHaveBeenCalledWith(["guardian"], message, "retry-key");
+  expect(db.update).toHaveBeenCalledWith(expect.objectContaining({
+    where: { id: "leave-result", status: "FAILED" },
+    data: expect.objectContaining({ status: "ACCEPTED", acceptedRequestId: "original" }),
+  }));
 });

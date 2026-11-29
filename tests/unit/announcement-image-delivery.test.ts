@@ -4,7 +4,7 @@ const mocks = vi.hoisted(() => ({
   enabled: vi.fn(), configured: vi.fn(), send: vi.fn(), audit: vi.fn(), put: vi.fn(), remove: vi.fn(), read: vi.fn(), prepare: vi.fn(), audience: vi.fn(), fingerprint: vi.fn(),
 }));
 vi.mock("@/features/line/services/line-delivery-settings", () => ({ isLinePushEnabled: mocks.enabled }));
-vi.mock("@/lib/prisma", () => ({ default: { lineAnnouncement: { findUnique: mocks.findUnique, findFirst: mocks.findFirst, create: mocks.create }, lineAnnouncementBatch: { findMany: mocks.batches, update: mocks.updateBatch } } }));
+vi.mock("@/lib/prisma", () => ({ default: { lineAnnouncement: { findUnique: mocks.findUnique, findFirst: mocks.findFirst, create: mocks.create }, lineAnnouncementBatch: { findMany: mocks.batches, updateMany: mocks.updateBatch } } }));
 vi.mock("@/lib/line", () => ({ isLineConfigured: mocks.configured, sendLineMessageToUsers: mocks.send }));
 vi.mock("@/lib/minio", () => ({ putObject: mocks.put, removeObject: mocks.remove, getObjectBytes: mocks.read }));
 vi.mock("@/lib/audit", () => ({ logAudit: mocks.audit }));
@@ -38,7 +38,7 @@ describe("announcement attachment delivery", () => {
     for (const fn of [mocks.create, mocks.prepare, mocks.put, mocks.send, mocks.updateBatch]) expect(fn).not.toHaveBeenCalled();
   });
   it("leaves a batch unsent when paused during delivery without marking it accepted or failed", async () => {
-    mocks.findUnique.mockResolvedValueOnce({ ...input, id: "announcement", imageId, isDeleted: false, recipientCount: 1, batches: [{ id: "pending", status: "PENDING", recipients: ["Uexample"], retryKey: "stable" }] }).mockResolvedValue({ isDeleted: false });
+    mocks.findUnique.mockResolvedValueOnce({ ...input, id: "announcement", createdAt: new Date(), imageId, isDeleted: false, recipientCount: 1, batches: [{ id: "pending", status: "PENDING", recipients: ["Uexample"], retryKey: "stable" }] }).mockResolvedValue({ isDeleted: false });
     mocks.send.mockResolvedValue({ accepted: false, code: "SENDING_PAUSED" });
     mocks.batches.mockResolvedValue([{ status: "PENDING", recipientCount: 1 }]);
     const result = await deliverLineAnnouncement("announcement", "admin");
@@ -46,7 +46,7 @@ describe("announcement attachment delivery", () => {
     expect(mocks.updateBatch).not.toHaveBeenCalled();
   });
   it("retries only unsent batches with the same image and retry key, without uploading again", async () => {
-    mocks.findUnique.mockResolvedValueOnce({ ...input, id: "announcement", imageId, isDeleted: false, recipientCount: 1, batches: [
+    mocks.findUnique.mockResolvedValueOnce({ ...input, id: "announcement", createdAt: new Date(), imageId, isDeleted: false, recipientCount: 1, batches: [
       { id: "already", status: "ACCEPTED", recipients: ["Uprior"], retryKey: "prior" },
       { id: "pending", status: "FAILED", recipients: ["Uexample"], retryKey: "stable-retry" },
     ] }).mockResolvedValue({ isDeleted: false });
@@ -55,6 +55,18 @@ describe("announcement attachment delivery", () => {
     expect(mocks.send).toHaveBeenCalledWith(["Uexample"], [expect.objectContaining({ type: "flex" }), expect.objectContaining({ type: "image", originalContentUrl: `https://chumkosoft.com/api/line/announcement-images/${imageId}` })], "stable-retry");
     expect(mocks.put).not.toHaveBeenCalled();
   });
+  it("blocks retry at 24 hours, including a pending batch whose last attempt was not recorded", async () => {
+    const createdAt = new Date(Date.now() - 24 * 60 * 60 * 1000);
+    mocks.findUnique.mockResolvedValueOnce({ ...input, id: "announcement", createdAt, isDeleted: false, recipientCount: 2, batches: [
+      { id: "accepted", status: "ACCEPTED" },
+      { id: "pending", status: "PENDING", recipients: ["Uexample"], retryKey: "stable" },
+    ] }).mockResolvedValue({ isDeleted: false });
+    mocks.batches.mockResolvedValue([{ status: "ACCEPTED", recipientCount: 1 }, { status: "PENDING", recipientCount: 1 }]);
+    const result = await deliverLineAnnouncement("announcement", "admin");
+    expect(result).toMatchObject({ ok: false, accepted: 1, remaining: 1, message: expect.stringContaining("หมดเวลาส่งต่อ") });
+    expect(mocks.send).not.toHaveBeenCalled();
+    expect(mocks.updateBatch).not.toHaveBeenCalled();
+  });
   it("does not create or send an announcement when image upload fails", async () => {
     mocks.findUnique.mockResolvedValue(null); mocks.put.mockResolvedValueOnce("key").mockRejectedValueOnce(new Error("Storage unavailable"));
     const result = await createAndSendLineAnnouncement(input, "admin", new File(["test"], "picture.jpg", { type: "image/jpeg" }));
@@ -62,19 +74,36 @@ describe("announcement attachment delivery", () => {
     expect(mocks.remove).toHaveBeenCalledTimes(2);
   });
   it("keeps text-only announcements compatible without touching object storage", async () => {
-    mocks.findUnique.mockResolvedValueOnce(null).mockResolvedValueOnce({ id: "created", kind: "NEWS", title: input.title, body: input.body, imageId: null, isDeleted: false, recipientCount: 1, batches: [{ id: "batch", status: "PENDING", recipients: ["Uexample"], retryKey: "key" }] }).mockResolvedValue({ isDeleted: false });
+    mocks.findUnique.mockResolvedValueOnce(null).mockResolvedValueOnce({ id: "created", createdAt: new Date(), kind: "NEWS", title: input.title, body: input.body, imageId: null, isDeleted: false, recipientCount: 1, batches: [{ id: "batch", status: "PENDING", recipients: ["Uexample"], retryKey: "key" }] }).mockResolvedValue({ isDeleted: false });
     mocks.create.mockResolvedValue({ id: "created" });
     expect((await createAndSendLineAnnouncement(input, "admin")).ok).toBe(true);
     expect(mocks.put).not.toHaveBeenCalled(); expect(mocks.prepare).not.toHaveBeenCalled();
     expect(mocks.send).toHaveBeenCalledWith(["Uexample"], expect.objectContaining({ type: "flex" }), "key");
   });
   it("persists the image snapshot before sending, so retry can use the same media", async () => {
-    mocks.findUnique.mockResolvedValueOnce(null).mockResolvedValueOnce({ id: "created", kind: "NEWS", title: input.title, body: input.body, imageId, isDeleted: false, recipientCount: 1, batches: [{ id: "batch", status: "PENDING", recipients: ["Uexample"], retryKey: "key" }] }).mockResolvedValue({ isDeleted: false });
+    mocks.findUnique.mockResolvedValueOnce(null).mockResolvedValueOnce({ id: "created", createdAt: new Date(), kind: "NEWS", title: input.title, body: input.body, imageId, isDeleted: false, recipientCount: 1, batches: [{ id: "batch", status: "PENDING", recipients: ["Uexample"], retryKey: "key" }] }).mockResolvedValue({ isDeleted: false });
     mocks.create.mockResolvedValue({ id: "created" });
     expect((await createAndSendLineAnnouncement(input, "admin", new File(["test"], "picture.jpg", { type: "image/jpeg" }))).ok).toBe(true);
     expect(mocks.put).toHaveBeenCalledTimes(2);
     expect(mocks.create).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ imageId: expect.any(String), imageKey: expect.stringMatching(/^announcements\//), imagePreviewKey: expect.stringMatching(/preview\.jpg$/), imageSha256: "digest" }) }));
     expect(mocks.create.mock.invocationCallOrder[0]).toBeLessThan(mocks.send.mock.invocationCallOrder[0]);
+  });
+  it("stores an image-only announcement with a history title and sends one image message", async () => {
+    mocks.findUnique.mockResolvedValueOnce(null).mockResolvedValueOnce({
+      id: "created", createdAt: new Date(), kind: "NEWS", title: "ประกาศรูปภาพ", body: "", imageId,
+      isDeleted: false, recipientCount: 1, batches: [{ id: "batch", status: "PENDING", recipients: ["Uexample"], retryKey: "key" }],
+    }).mockResolvedValue({ isDeleted: false });
+    mocks.create.mockResolvedValue({ id: "created" });
+
+    const result = await createAndSendLineAnnouncement({ ...input, title: "", body: "" }, "admin", new File(["test"], "picture.jpg", { type: "image/jpeg" }));
+
+    expect(result.ok).toBe(true);
+    expect(mocks.create).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ title: "ประกาศรูปภาพ", body: "" }) }));
+    expect(mocks.send).toHaveBeenCalledExactlyOnceWith(["Uexample"], {
+      type: "image",
+      originalContentUrl: `https://chumkosoft.com/api/line/announcement-images/${imageId}`,
+      previewImageUrl: `https://chumkosoft.com/api/line/announcement-images/${imageId}?size=preview`,
+    }, "key");
   });
   it("refuses changing the image on a previously accepted request key", async () => {
     mocks.findUnique.mockResolvedValue({ ...input, imageSha256: "prior-digest", isDeleted: false, batches: [{ recipients: ["Uexample"] }] });

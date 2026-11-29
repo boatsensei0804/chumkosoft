@@ -3,24 +3,9 @@
 import { revalidatePath } from "next/cache";
 import { unstable_rethrow } from "next/navigation";
 import { requireRoles } from "@/lib/dal";
-import { createAndSendLineAnnouncement, deliverLineAnnouncement, deleteLineAnnouncement, type AnnouncementInput, type AnnouncementResult } from "@/features/line/services/line-announcements";
+import { deliverLineAnnouncement, deleteLineAnnouncement, type AnnouncementResult } from "@/features/line/services/line-announcements";
 
 const PATH = "/dashboard/line";
-
-export async function sendLineAnnouncementAction(input: AnnouncementInput, attachment?: FormData): Promise<AnnouncementResult> {
-  const user = await requireRoles(["ADMIN"]);
-  try {
-    const image = attachment?.get("image");
-    if (image !== null && image !== undefined && !(image instanceof File)) return { ok: false, message: "รูปแนบไม่ถูกต้อง" };
-    const result = await createAndSendLineAnnouncement(input, user.id, image instanceof File ? image : undefined);
-    revalidatePath(PATH);
-    return result;
-  } catch (error) {
-    unstable_rethrow(error);
-    console.error("[sendLineAnnouncementAction]", error);
-    return { ok: false, message: "ส่งประกาศไม่สำเร็จ กรุณาตรวจรายการส่งก่อนลองอีกครั้ง" };
-  }
-}
 
 export async function retryLineAnnouncementAction(id: string): Promise<AnnouncementResult> {
   const user = await requireRoles(["ADMIN"]);

@@ -11,8 +11,9 @@ import type { AnnouncementAudience } from "@/features/line/announcement-audience
 import { resolveAnnouncementAudience, recipientFingerprint } from "./announcement-audience-service";
 import { putObject, removeObject } from "@/lib/minio";
 import { prepareAnnouncementImage } from "./announcement-image-service";
-import { announcementImageMessage } from "@/features/line/announcement-image";
+import { announcementImageMessage, DEFAULT_IMAGE_ANNOUNCEMENT_TITLE } from "@/features/line/announcement-image";
 import { announcementCard } from "@/features/line/announcement-card";
+import { isLineRetryExpired } from "@/features/line/retry-window";
 
 const BATCH_SIZE = 500;
 
@@ -63,10 +64,11 @@ export async function listLineAnnouncements() {
 
 export async function createAndSendLineAnnouncement(input: AnnouncementInput, actorId: string, imageFile?: File): Promise<AnnouncementResult> {
   if (input.kind !== "NEWS") return { ok: false, message: "เลิกใช้ประกาศประเภทเหตุฉุกเฉินแล้ว" };
-  const title = input.title.trim();
   const body = input.body.trim();
+  const title = input.title.trim() || (body ? "" : DEFAULT_IMAGE_ANNOUNCEMENT_TITLE);
+  if (!body && !imageFile) return { ok: false, message: "กรุณาแนบรูปหรือกรอกรายละเอียดประกาศ" };
   if (!/^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/i.test(input.requestKey) ||
-      title.length < 1 || title.length > 120 || body.length < 1 || body.length > 3000 ||
+      title.length < 1 || title.length > 120 || body.length > 3000 ||
       announcementText(input.kind, title, body).length > 5000) {
     return { ok: false, message: "กรุณาตรวจสอบประเภท หัวข้อ และเนื้อหาประกาศ" };
   }
@@ -146,16 +148,21 @@ export async function deliverLineAnnouncement(id: string, actorId: string): Prom
   if (!announcement || announcement.isDeleted) return { ok: false, message: "ไม่พบประกาศนี้หรือประกาศถูกลบแล้ว" };
   if (announcement.kind !== "NEWS") return { ok: false, message: "เลิกใช้ประกาศประเภทเหตุฉุกเฉินแล้ว" };
   let paused = false;
-  const card = announcementCard(announcement.kind, announcement.title, announcement.body);
+  let expired = false;
+  const image = announcement.imageId ? announcementImageMessage(announcement.imageId) : null;
+  if (!announcement.body && !image) return { ok: false, id, message: "ไม่พบรูปหรือข้อความของประกาศนี้" };
+  const card = announcement.body ? announcementCard(announcement.kind, announcement.title, announcement.body) : null;
+  const messages = [...(card ? [card] : []), ...(image ? [image] : [])];
   for (const batch of announcement.batches) {
     if (batch.status === "ACCEPTED") continue;
     const current = await prisma.lineAnnouncement.findUnique({ where: { id }, select: { isDeleted: true } });
     if (!current || current.isDeleted) return { ok: false, message: "ประกาศถูกลบแล้ว ไม่ส่งรายการที่เหลือต่อ" };
+    if (isLineRetryExpired(announcement.createdAt)) { expired = true; break; }
     const recipients = Array.isArray(batch.recipients) ? batch.recipients.filter((value): value is string => typeof value === "string") : [];
-    const result = await sendLineMessageToUsers(recipients, announcement.imageId ? [card, announcementImageMessage(announcement.imageId)] : card, batch.retryKey);
+    const result = await sendLineMessageToUsers(recipients, messages.length === 1 ? messages[0] : messages, batch.retryKey);
     if (result.code === "SENDING_PAUSED") { paused = true; break; }
-    await prisma.lineAnnouncementBatch.update({
-      where: { id: batch.id },
+    await prisma.lineAnnouncementBatch.updateMany({
+      where: { id: batch.id, status: { not: "ACCEPTED" } },
       data: { status: result.accepted ? "ACCEPTED" : "FAILED", errorCode: result.accepted ? null : result.code },
     });
     // Stop at the first error so a quota or token failure does not spam LINE.
@@ -170,7 +177,10 @@ export async function deliverLineAnnouncement(id: string, actorId: string): Prom
     id,
     accepted,
     remaining,
-    message: paused && remaining > 0 ? `พักการส่ง LINE แล้ว รับคำขอไปแล้ว ${accepted} บัญชี เหลือ ${remaining} บัญชีที่ยังไม่ส่ง` : remaining === 0 ? `LINE รับคำขอส่งถึง ${accepted} บัญชีแล้ว` : `LINE รับคำขอส่งแล้ว ${accepted} บัญชี ยังไม่สำเร็จ ${remaining} บัญชี ตรวจรายการและลองส่งต่อได้`,
+    message: remaining === 0 ? `LINE รับคำขอส่งถึง ${accepted} บัญชีแล้ว`
+      : expired ? `หมดเวลาส่งต่อ 24 ชั่วโมง · LINE รับคำขอแล้ว ${accepted} บัญชี เหลือ ${remaining} บัญชี กรุณาตรวจสถานะเดิมก่อนแจ้งผู้รับอีกครั้ง`
+      : paused ? `พักการส่ง LINE แล้ว รับคำขอไปแล้ว ${accepted} บัญชี เหลือ ${remaining} บัญชีที่ยังไม่ส่ง`
+      : `LINE รับคำขอส่งแล้ว ${accepted} บัญชี ยังไม่สำเร็จ ${remaining} บัญชี ตรวจรายการและลองส่งต่อได้`,
   };
 }
 

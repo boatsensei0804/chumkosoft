@@ -6,6 +6,8 @@ import MascotEmptyState from "@/components/ui/mascot-empty-state";
 import RetryMessageButton from "@/features/line/components/retry-message-button";
 import { getLineApiSummary } from "@/features/line/services/message-api-summary";
 import { LINE_WORKSPACE_PATH, lineWorkspaceHref } from "@/features/line/workspace-links";
+import { isLineRetryExpired } from "@/features/line/retry-window";
+import { LEAVE_RESULT_KIND, NOT_ATTEMPTED } from "@/features/line/services/tracked-delivery";
 
 const dateKey = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Bangkok" });
 const thaiDate = new Intl.DateTimeFormat("th-TH", { timeZone: "Asia/Bangkok", dateStyle: "medium" });
@@ -79,6 +81,7 @@ export default async function LineMessagesPanel({ filters }: { filters: MessageF
             <label className="grid min-w-0 gap-1.5 text-xs font-semibold text-ink-strong">ประเภทข้อความ
               <select name="kind" defaultValue={filters.kind ?? ""} className={filterField}>
                 <option value="">ทุกประเภท</option><option value="ATTENDANCE">แจ้งเข้าโรงเรียน</option><option value="TEACHER_DIGEST">สรุปครู</option>
+                <option value={LEAVE_RESULT_KIND}>ผลลาและขอมาสาย</option>
               </select>
             </label>
             <label className="grid min-w-0 gap-1.5 text-xs font-semibold text-ink-strong">สถานะ
@@ -104,16 +107,18 @@ export default async function LineMessagesPanel({ filters }: { filters: MessageF
                       <p className="mt-2 text-xs leading-relaxed text-muted">
                         ลองส่ง {row.attempts} ครั้ง
                         {row.attempts > 1 && <> · ล่าสุด <time dateTime={row.updatedAt.toISOString()}>{thaiDateTime.format(row.updatedAt)}</time></>}
-                        {!accepted && ` · ${row.errorCode ?? "ไม่ทราบสาเหตุ"}`}
+                        {!accepted && row.errorCode !== NOT_ATTEMPTED && ` · ${row.errorCode === "SENDING_PAUSED" ? "พักการส่ง LINE" : row.errorCode ?? "ไม่ทราบสาเหตุ"}`}
                       </p>
                       {requestId && <p className="mt-1 break-all text-xs text-muted">Request ID {requestId}</p>}
                     </div>
                     <div className="flex min-w-0 flex-wrap items-center gap-2 sm:flex-col sm:items-end">
                       <span className={`inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs font-semibold ${accepted ? "bg-success-soft text-success" : "bg-danger-soft text-danger"}`}>
                         {accepted ? <CircleCheck className="size-3.5" aria-hidden="true" /> : <CircleAlert className="size-3.5" aria-hidden="true" />}
-                        {accepted ? "LINE รับคำขอแล้ว" : "ส่งไม่สำเร็จ"}
+                        {accepted ? "LINE รับคำขอแล้ว" : row.errorCode === NOT_ATTEMPTED ? "รอส่ง" : "ส่งไม่สำเร็จ"}
                       </span>
-                      {!accepted && row.kind !== "EMERGENCY" && <RetryMessageButton id={row.id} />}
+                      {!accepted && row.kind !== "EMERGENCY" && (isLineRetryExpired(row.createdAt)
+                        ? <span className="text-xs text-muted">หมดเวลาส่งต่อ 24 ชั่วโมง</span>
+                        : <RetryMessageButton id={row.id} />)}
                       {!accepted && row.kind === "EMERGENCY" && <span className="text-xs text-muted">เลิกใช้แล้ว</span>}
                     </div>
                   </li>
@@ -181,7 +186,9 @@ export default async function LineMessagesPanel({ filters }: { filters: MessageF
                       <time className="mt-1 block text-xs text-muted" dateTime={row.createdAt.toISOString()}>{thaiDateTime.format(row.createdAt)}</time>
                       <p className="mt-2 text-xs text-muted"><span className="font-semibold text-success">LINE รับ {accepted}/{row.recipientCount}</span> · <span className={failed ? "font-semibold text-danger" : undefined}>ล้มเหลว {failed}</span></p>
                       {errorCode && <p className="mt-1 break-words text-xs text-danger">รหัสผิดพลาด {errorCode}</p>}
-                      {failed > 0 && row.kind === "NEWS" && <Link href={lineWorkspaceHref("announcements")} className="inline-flex min-h-10 items-center text-xs font-semibold text-brand-ink hover:underline">เปิดรายการเพื่อส่งต่อ</Link>}
+                      {accepted < row.recipientCount && row.kind === "NEWS" && (isLineRetryExpired(row.createdAt)
+                        ? <p className="mt-1 text-xs text-muted">หมดเวลาส่งต่อ 24 ชั่วโมง</p>
+                        : <Link href={lineWorkspaceHref("announcements")} className="inline-flex min-h-10 items-center text-xs font-semibold text-brand-ink hover:underline">เปิดรายการเพื่อส่งต่อ</Link>)}
                     </li>
                   );
                 })}

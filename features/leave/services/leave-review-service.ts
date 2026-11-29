@@ -5,7 +5,8 @@ import { lockAbsenceRound, refundConfirmedAbsences } from "@/features/behavior/s
 import { requestTitle, validArrivalTime } from "@/features/leave/request-kind";
 import prisma from "@/lib/prisma";
 import { leaveCard } from "@/features/leave/leave-card";
-import { pushLineMessage } from "@/lib/line";
+import { randomUUID } from "node:crypto";
+import { LEAVE_RESULT_KIND, NOT_ATTEMPTED, sendTrackedLineDelivery } from "@/features/line/services/tracked-delivery";
 import { logAudit } from "@/lib/audit";
 import { notifyAdvisorsOfLeaveRequest } from "@/features/leave/services/line-leave-service";
 import type { CurrentUser } from "@/lib/dal";
@@ -22,7 +23,7 @@ export async function reviewLeaveRequest(id: string, decision: "APPROVED" | "REJ
   }
   if (decision !== "APPROVED" && decision !== "REJECTED") return { ok: false, message: "ผลการพิจารณาไม่ถูกต้อง" };
   if (typeof id !== "string" || !id || typeof note !== "string" || note.length > 500 || (decision === "REJECTED" && note.trim().length < 3)) return { ok: false, message: "กรุณาระบุเหตุผลเมื่อไม่อนุมัติ และตรวจข้อมูลอีกครั้ง" };
-  const request = await prisma.leaveRequest.findUnique({ where: { id }, include: { classroom: { select: { advisors: { select: { staffId: true } } } } } });
+  const request = await prisma.leaveRequest.findUnique({ where: { id }, include: { student: { select: { firstName: true, lastName: true } }, classroom: { select: { advisors: { select: { staffId: true } } } } } });
   if (!request || request.isDeleted) return { ok: false, message: "ไม่พบคำขอลา" };
   if (user.role !== "ADMIN" && !request.classroom.advisors.some((advisor) => advisor.staffId === user.staffId)) {
     return { ok: false, message: "คุณไม่มีสิทธิ์พิจารณาคำขอลาห้องนี้" };
@@ -31,6 +32,12 @@ export async function reviewLeaveRequest(id: string, decision: "APPROVED" | "REJ
   const dates = daysInRange(request.startDate, request.endDate);
   if (dates.length < 1 || dates.length > 31) return { ok: false, message: "ช่วงวันที่ลาไม่ถูกต้อง" };
   if (request.kind === "LATE" && (dates.length !== 1 || !validArrivalTime(request.expectedArrivalTime ?? ""))) return { ok: false, message: "ข้อมูลวันที่หรือเวลาขอมาสายไม่ถูกต้อง" };
+  const statusText = decision === "APPROVED" ? "อนุมัติแล้ว" : "ไม่อนุมัติ";
+  const dateLabel = (date: Date) => new Intl.DateTimeFormat("th-TH", { timeZone: "UTC", dateStyle: "medium" }).format(date);
+  const reply = `${requestTitle(request.kind)} ${request.student.firstName} ${request.student.lastName}: ${statusText}\n${dateLabel(request.startDate)}${request.startDate.getTime() === request.endDate.getTime() ? "" : ` ถึง ${dateLabel(request.endDate)}`}${request.kind === "LATE" ? `\nคาดว่าจะถึง ${request.expectedArrivalTime} น.${decision === "APPROVED" ? "\nยกเว้นการหักคะแนนมาสายเฉพาะวันที่ขอ เวลามาถึงจริงยังบันทึกตามการสแกน" : ""}` : ""}${note.trim() ? `\nหมายเหตุ: ${note.trim()}` : ""}`;
+  const card = leaveCard(statusText, reply, [{
+    type: "postback", label: "ดูคำขอล่าสุด", data: "leave|history", displayText: "ดูคำขอล่าสุด",
+  }], decision === "APPROVED" ? "success" : "danger", decision === "APPROVED" ? "approved" : "rejected");
   const result = await prisma.$transaction(async (tx) => {
     if (request.kind === "LATE" && decision === "APPROVED") await lockLateBehaviorDay(tx, request.termId, request.studentId, request.startDate);
     if (decision === "APPROVED" && request.kind !== "LATE") {
@@ -39,12 +46,12 @@ export async function reviewLeaveRequest(id: string, decision: "APPROVED" | "REJ
         tx.schoolEntry.findMany({ where: { studentId: request.studentId, date: { gte: request.startDate, lte: request.endDate }, checkInAt: { not: null }, isDeleted: false }, select: { date: true } }),
         tx.dailyAttendance.findMany({ where: { studentId: request.studentId, termId: request.termId, date: { gte: request.startDate, lte: request.endDate }, status: { in: ["PRESENT", "LATE"] }, isDeleted: false }, select: { date: true } }),
       ]);
-      if (entries.length || rollCalls.length) return { ok: false, message: "มีวันที่นักเรียนมาเรียนหรือเช็คชื่อแล้ว กรุณาตรวจข้อมูลก่อนอนุมัติ" };
+      if (entries.length || rollCalls.length) return { ok: false as const, message: "มีวันที่นักเรียนมาเรียนหรือเช็คชื่อแล้ว กรุณาตรวจข้อมูลก่อนอนุมัติ" };
     }
     const changed = await tx.leaveRequest.updateMany({ where: { id, status: "PENDING", isDeleted: false }, data: {
       status: decision, reviewNote: note.trim() || null, reviewedByUserId: user.id, reviewedAt: new Date(),
     } });
-    if (!changed.count) return { ok: false, message: "คำขอนี้ถูกพิจารณาแล้ว กรุณาโหลดหน้าใหม่" };
+    if (!changed.count) return { ok: false as const, message: "คำขอนี้ถูกพิจารณาแล้ว กรุณาโหลดหน้าใหม่" };
     if (decision === "APPROVED" && request.kind !== "LATE") {
       for (const date of dates) {
         await tx.dailyAttendance.upsert({
@@ -58,16 +65,22 @@ export async function reviewLeaveRequest(id: string, decision: "APPROVED" | "REJ
       }
     }
     if (decision === "APPROVED" && request.kind === "LATE") await refundApprovedLatePoints(tx, request.termId, request.studentId, request.startDate, user.id);
-    return { ok: true, message: decision === "APPROVED" ? request.kind === "LATE" ? "อนุมัติขอมาสายและยกเว้นการหัก 10 คะแนนในวันที่ขอแล้ว" : "อนุมัติและบันทึกสถานะลาแล้ว" : "ไม่อนุมัติคำขอแล้ว" };
+    const notification = await tx.lineOutboundMessage.create({ data: {
+      kind: LEAVE_RESULT_KIND, title: `${requestTitle(request.kind)} · ${statusText}`,
+      body: JSON.stringify(card), recipientId: request.parentLineUserId, recipientLabel: "ผู้ปกครอง",
+      retryKey: randomUUID(), status: "FAILED", errorCode: NOT_ATTEMPTED, attempts: 0,
+    } });
+    return { ok: true as const, notification, message: decision === "APPROVED" ? request.kind === "LATE" ? "อนุมัติขอมาสายและยกเว้นการหัก 10 คะแนนในวันที่ขอแล้ว" : "อนุมัติและบันทึกสถานะลาแล้ว" : "ไม่อนุมัติคำขอแล้ว" };
   });
   if (!result.ok) return result;
   await logAudit({ actorId: user.id, action: decision === "APPROVED" ? "leave.request.approve" : "leave.request.reject", targetType: "leaveRequest", targetId: id });
-  const student = await prisma.student.findUnique({ where: { id: request.studentId }, select: { firstName: true, lastName: true } });
-  const statusText = decision === "APPROVED" ? "อนุมัติแล้ว" : "ไม่อนุมัติ";
-  const dateLabel = (date: Date) => new Intl.DateTimeFormat("th-TH", { timeZone: "UTC", dateStyle: "medium" }).format(date);
-  const reply = `${requestTitle(request.kind)} ${student?.firstName ?? "นักเรียน"} ${student?.lastName ?? ""}: ${statusText}\n${dateLabel(request.startDate)}${request.startDate.getTime() === request.endDate.getTime() ? "" : ` ถึง ${dateLabel(request.endDate)}`}${request.kind === "LATE" ? `\nคาดว่าจะถึง ${request.expectedArrivalTime} น.${decision === "APPROVED" ? "\nยกเว้นการหักคะแนนมาสายเฉพาะวันที่ขอ เวลามาถึงจริงยังบันทึกตามการสแกน" : ""}` : ""}${note.trim() ? `\nหมายเหตุ: ${note.trim()}` : ""}`;
-  const sent = await pushLineMessage(request.parentLineUserId, leaveCard(statusText, reply, [{ type: "postback", label: "ดูคำขอล่าสุด", data: "leave|history", displayText: "ดูคำขอล่าสุด" }], decision === "APPROVED" ? "success" : "danger", decision === "APPROVED" ? "approved" : "rejected"));
-  return sent ? result : { ...result, message: `${result.message} แต่แจ้งผู้ปกครองทาง LINE ไม่สำเร็จ กรุณาตรวจสอบการเชื่อมต่อ` };
+  try {
+    const delivery = await sendTrackedLineDelivery(result.notification);
+    if (delivery.ok) return { ok: true, message: result.message };
+  } catch {
+    console.error("[LINE leave result] Unable to complete tracked delivery");
+  }
+  return { ok: true, message: `${result.message} แต่ยังยืนยันการแจ้งผู้ปกครองไม่ได้ ดูหรือส่งต่อได้ที่ประวัติการส่ง LINE` };
 }
 
 export async function retryLeaveAdvisorNotification(id: string, user: CurrentUser): Promise<{ ok: boolean; message: string }> {

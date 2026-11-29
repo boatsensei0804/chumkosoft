@@ -10,7 +10,10 @@ export async function reviewLeaveRequestAction(id: string, decision: "APPROVED" 
   try {
     if (decision !== "APPROVED" && decision !== "REJECTED") return { ok: false, message: "ผลการพิจารณาไม่ถูกต้อง" };
     const result = await reviewLeaveRequest(id, decision, note, user);
-    if (result.ok) revalidatePath("/dashboard/leave-requests");
+    if (result.ok) {
+      revalidatePath("/dashboard/leave-requests");
+      revalidatePath("/dashboard/line");
+    }
     return result;
   } catch (error) {
     unstable_rethrow(error);
