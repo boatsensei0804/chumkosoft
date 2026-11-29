@@ -2,36 +2,39 @@
 
 import RecordActions from "@/features/dashboard/components/record-actions";
 
-import { useMemo, useState, useTransition } from "react";
+import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Search, Plus, Eye, Pencil, Trash2 } from "lucide-react";
+import { Plus, Eye, Pencil, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import ConfirmDialog from "@/components/ui/confirm-dialog";
+import AcademicArchiveDialog from "@/features/academic-records/archive-dialog";
 import RoomFormDialog from "./room-form-dialog";
+import { DirectoryOverview, DirectoryToolbar } from "@/features/dashboard/components/directory-controls";
 import MobileRecordCard from "@/features/dashboard/components/mobile-record-card";
 import MascotEmptyState from "@/components/ui/mascot-empty-state";
 import RecordPreviewDialog from "@/features/dashboard/components/record-preview-dialog";
-import { deleteRoomAction } from "@/features/rooms/actions";
 import type { RoomRow } from "../types";
 
 export default function RoomsBrowser({ rooms, canManage }: { rooms: RoomRow[]; canManage: boolean }): React.ReactNode {
   const router = useRouter();
   const [query, setQuery] = useState("");
+  const [filter, setFilter] = useState<"all" | "in-use" | "unused">("all");
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<RoomRow | null>(null);
   const [viewing, setViewing] = useState<RoomRow | null>(null);
   const [deleting, setDeleting] = useState<RoomRow | null>(null);
-  const [isDeletePending, startDelete] = useTransition();
 
+  const inUse = rooms.filter((room) => room.offeringCount > 0).length;
   const results = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return rooms;
-    return rooms.filter((r) => r.code.toLowerCase().includes(q) || (r.name ?? "").toLowerCase().includes(q) || (r.building ?? "").toLowerCase().includes(q));
-  }, [rooms, query]);
+    return rooms.filter((room) => {
+      if (filter !== "all" && (room.offeringCount > 0) !== (filter === "in-use")) return false;
+      return !q || [room.code, room.name, room.building].some((value) => value?.toLowerCase().includes(q));
+    });
+  }, [rooms, query, filter]);
 
   function openCreate(): void {
     setEditing(null);
@@ -46,50 +49,30 @@ export default function RoomsBrowser({ rooms, canManage }: { rooms: RoomRow[]; c
     toast.success(editing ? "บันทึกการแก้ไขเรียบร้อย" : "เพิ่มห้องเรียบร้อย");
     router.refresh();
   }
-  function confirmDelete(): void {
-    if (!deleting) return;
-    startDelete(async () => {
-      const result = await deleteRoomAction(deleting.id);
-      if (result.ok) toast.success(result.message ?? "ลบเรียบร้อย");
-      else toast.error(result.message ?? "ลบไม่สำเร็จ");
-      setDeleting(null);
-      if (result.ok) router.refresh();
-    });
-  }
 
   return (
     <TooltipProvider delayDuration={200}>
-      <div className="flex flex-col overflow-hidden rounded-[22px] school-card xl:min-h-0 xl:flex-1">
-        <div className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
-          <h2 className="text-[14px] font-bold text-ink-strong">ห้องและสถานที่ทั้งหมด</h2>
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="flex min-w-0 flex-1 items-center gap-2 rounded-[10px] border border-line bg-surface-2 px-3 py-2 sm:w-56 sm:flex-none">
-              <Search className="size-[18px] text-faint" />
-              <input
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder="ค้นหารหัส ชื่อ หรืออาคาร…"
-                aria-label="ค้นหาห้อง"
-                className="min-w-0 w-full bg-transparent text-[14px] text-ink outline-none placeholder:text-faint"
-              />
-            </div>
-            {canManage && <Button onClick={openCreate}>
-              <Plus className="size-4" /> เพิ่มห้อง
-            </Button>}
-          </div>
-        </div>
+      <DirectoryOverview title="การใช้ห้องในภาคเรียนปัจจุบัน" unit="แห่ง" selected={filter} onSelect={setFilter}
+        statuses={[
+          { id: "in-use", label: "มีรายวิชาใช้ห้อง", value: inUse, tone: "blue" },
+          { id: "unused", label: "ยังไม่มีรายวิชาใช้ห้อง", value: rooms.length - inUse, tone: "slate" },
+        ]} />
+      <div className="overflow-hidden rounded-2xl border border-line bg-card">
+        <DirectoryToolbar title="รายการห้องและสถานที่" count={results.length} unit="แห่ง" label="ค้นหาห้อง"
+          placeholder="รหัสห้อง ชื่อห้อง หรืออาคาร" value={query} onChange={setQuery}
+          action={canManage && <Button className="min-h-11" onClick={openCreate}><Plus className="size-4" /> เพิ่มห้องหรือสถานที่</Button>} />
 
         {results.length > 0 ? (
           <>
-          <div className="grid gap-3 border-t border-line p-3 md:hidden">
+          <div className="grid gap-3 bg-surface/60 p-3 lg:grid-cols-2 xl:hidden">
             {results.map((r) => <MobileRecordCard key={r.id} title={r.name ?? r.code} subtitle={`รหัส ${r.code}`}
-              fields={[{ label: "อาคาร", value: r.building ?? "—" }, { label: "ความจุ", value: r.capacity ?? "—" }, { label: "ใช้สอน", value: `${r.offeringCount} วิชา` }]}
-              actions={<><Button variant="outline" size="sm" className="min-h-10" onClick={() => setViewing(r)}><Eye className="size-4" /> ดูข้อมูล</Button>{canManage && <><Button variant="outline" size="sm" className="min-h-10" onClick={() => openEdit(r)}><Pencil className="size-4" /> แก้ไข</Button><Button variant="ghost" size="sm" className="min-h-10 text-danger" onClick={() => setDeleting(r)}><Trash2 className="size-4" /> ลบ</Button></>}</>}
+              fields={[{ label: "อาคาร", value: r.building ?? "—" }, { label: "ความจุ", value: r.capacity === null ? "—" : `${r.capacity} คน` }, { label: "ใช้สอน", value: `${r.offeringCount} วิชา` }]}
+              actions={<><Button variant="outline" size="sm" className="min-h-11" onClick={() => setViewing(r)}><Eye className="size-4" /> ดูข้อมูล</Button>{canManage && <><Button variant="outline" size="sm" className="min-h-11" onClick={() => openEdit(r)}><Pencil className="size-4" /> แก้ไข</Button><Button variant="ghost" size="sm" className="min-h-11 text-danger" onClick={() => setDeleting(r)}><Trash2 className="size-4" /> ลบ</Button></>}</>}
             />)}
           </div>
-          <div className="hidden overflow-x-auto border-t border-line md:block xl:min-h-0 xl:flex-1 xl:overflow-auto">
-            <Table className="min-w-[640px]">
-              <TableHeader className="sticky top-0 z-10 bg-surface-2">
+          <div className="hidden xl:block">
+            <Table aria-label="รายการห้องและสถานที่" className="min-w-[660px] [&_td:first-child]:pl-5 [&_th:first-child]:pl-5 [&_td:last-child]:pr-5 [&_th:last-child]:pr-5">
+              <TableHeader className="bg-surface-2">
                 <TableRow>
                   <TableHead>รหัสห้อง</TableHead>
                   <TableHead>ชื่อห้อง</TableHead>
@@ -107,14 +90,14 @@ export default function RoomsBrowser({ rooms, canManage }: { rooms: RoomRow[]; c
                         {r.code}
                       </Badge>
                     </TableCell>
-                    <TableCell className="text-[14px] text-ink-strong">{r.name ?? "—"}</TableCell>
-                    <TableCell className="text-[13.5px] text-muted">{r.building ?? "—"}</TableCell>
-                    <TableCell className="tabular text-[13.5px] text-ink">{r.capacity ?? "—"}</TableCell>
+                    <TableCell className="max-w-72 wrap-anywhere whitespace-normal text-sm font-semibold text-ink-strong">{r.name ?? "—"}</TableCell>
+                    <TableCell className="max-w-44 wrap-anywhere whitespace-normal text-sm text-muted">{r.building ?? "—"}</TableCell>
+                    <TableCell className="tabular text-[13.5px] text-ink">{r.capacity === null ? "—" : `${r.capacity} คน`}</TableCell>
                     <TableCell>
                       {r.offeringCount > 0 ? (
                         <span className="tabular text-[13.5px] text-ink">{r.offeringCount} วิชา</span>
                       ) : (
-                        <span className="text-[13px] text-faint">ว่าง</span>
+                        <span className="text-sm text-muted">ยังไม่มีรายวิชาใช้</span>
                       )}
                     </TableCell>
                     <TableCell className="text-right"><RecordActions name={r.code} onView={() => setViewing(r)} onEdit={canManage ? () => openEdit(r) : undefined} onDelete={canManage ? () => setDeleting(r) : undefined} /></TableCell>
@@ -127,29 +110,14 @@ export default function RoomsBrowser({ rooms, canManage }: { rooms: RoomRow[]; c
         ) : (
           <MascotEmptyState pose="settings" className="m-4 xl:flex-1"
             title={rooms.length === 0 ? "ยังไม่มีห้องหรือสถานที่" : "ไม่พบห้องที่ค้นหา"}
-            description={rooms.length === 0 ? "เพิ่มพื้นที่แรกเพื่อใช้จัดตารางเรียนและดูความพร้อมของอาคาร" : "ลองค้นด้วยรหัส ชื่อห้อง หรือชื่ออาคาร"}
-            action={canManage && rooms.length === 0 ? <Button onClick={openCreate}><Plus className="size-4" /> เพิ่มห้องหรือสถานที่</Button> : undefined} />
+            description={rooms.length === 0 ? "เพิ่มห้องหรือสถานที่เพื่อใช้จัดตารางเรียน" : "ลองเปลี่ยนคำค้นหาหรือล้างตัวกรอง"}
+            action={rooms.length > 0 && <Button variant="outline" onClick={() => { setQuery(""); setFilter("all"); }}>ล้างตัวกรอง</Button>} />
         )}
-
-        <div className="flex items-center justify-between border-t border-line bg-surface px-5 py-3 text-[13px] text-muted">
-          <span className="tabular">
-            แสดง {results.length} จาก {rooms.length} ห้อง
-          </span>
-        </div>
 
         <RoomFormDialog open={dialogOpen} room={editing} onClose={() => setDialogOpen(false)} onSaved={handleSaved} />
         {viewing && <RecordPreviewDialog open title={viewing.name ?? viewing.code} subtitle={`รหัสห้อง ${viewing.code}`} fields={[{ label: "อาคาร", value: viewing.building ?? "—" }, { label: "ความจุ", value: viewing.capacity === null ? "—" : `${viewing.capacity} คน` }, { label: "รายวิชาที่ใช้ห้องนี้", value: `${viewing.offeringCount} วิชา` }]} onClose={() => setViewing(null)} onEdit={canManage ? () => { const room = viewing; setViewing(null); openEdit(room); } : undefined} />}
 
-        <ConfirmDialog
-          open={deleting !== null}
-          title="ลบห้อง"
-          message={deleting ? `ต้องการลบห้อง “${deleting.code}” ใช่หรือไม่? ข้อมูลจะถูกซ่อนแต่ยังเก็บประวัติไว้${deleting.offeringCount ? ` · ห้องนี้มีรายวิชาที่ใช้งานอยู่ ${deleting.offeringCount} วิชา` : ""}` : ""}
-          confirmLabel="ลบห้อง"
-          destructive
-          pending={isDeletePending}
-          onConfirm={confirmDelete}
-          onClose={() => setDeleting(null)}
-        />
+        {deleting && <AcademicArchiveDialog kind="room" id={deleting.id} label={deleting.name ?? deleting.code} onClose={() => setDeleting(null)} />}
       </div>
     </TooltipProvider>
   );

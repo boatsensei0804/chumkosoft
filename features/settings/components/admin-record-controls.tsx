@@ -8,6 +8,8 @@ import ConfirmDialog from "@/components/ui/confirm-dialog";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import AcademicArchiveDialog from "@/features/academic-records/archive-dialog";
+import { isAcademicRecordKind } from "@/features/academic-records/types";
 import { idleAction, type ActionResult } from "@/types/form";
 import { trashHref, trashKinds, type AdminChange, type TrashKind, type TrashScope } from "../admin-records";
 import type { BulkTrashResult, PurgeResult } from "../services/admin-records-service";
@@ -23,6 +25,7 @@ export function RecordActionButton({ operation, id, item }: { operation: RecordO
   const [confirmation, setConfirmation] = useState<"single" | "related" | null>(null);
   const [pending, startTransition] = useTransition();
   const [failure, setFailure] = useState<PurgeResult | null>(null);
+  const [archiveOpen, setArchiveOpen] = useState(false);
   const references = failure?.references ?? [];
   const related = failure?.related;
   const purge = "purge" in operation;
@@ -31,12 +34,16 @@ export function RecordActionButton({ operation, id, item }: { operation: RecordO
   const includingRelated = confirmation === "related" && related;
   const confirmLabel = includingRelated ? "ลบถาวรพร้อมรายการที่เกี่ยวข้อง" : label;
   const message = includingRelated
-    ? "enrollments" in includingRelated
+    ? "guardians" in includingRelated
       ? `ลบ “${item}” พร้อม${[
         includingRelated.enrollments > 0 && `การลงทะเบียนเรียนในถังขยะ ${includingRelated.enrollments} รายการ`,
         includingRelated.guardians > 0 && `ข้อมูลผู้ปกครองในถังขยะ ${includingRelated.guardians} รายการ`,
       ].filter(Boolean).join(" และ")} ทั้งชุดจะกู้คืนไม่ได้`
-      : `ลบ “${item}” พร้อมรายการเปิดสอน ${includingRelated.offerings} รายการและคาบสอน ${includingRelated.slots} คาบในถังขยะ ทั้งชุดจะกู้คืนไม่ได้`
+      : `ลบ “${item}” พร้อม${[
+        includingRelated.offerings > 0 && `รายการเปิดสอน ${includingRelated.offerings} รายการ`,
+        includingRelated.slots > 0 && `คาบสอน ${includingRelated.slots} คาบ`,
+        (includingRelated.enrollments ?? 0) > 0 && `การลงทะเบียนเรียน ${includingRelated.enrollments} รายการ`,
+      ].filter(Boolean).join(" และ")} ในถังขยะ ทั้งชุดจะกู้คืนไม่ได้`
     : purge
     ? `ลบ “${item}” ออกจากระบบถาวร รายการที่ลบแล้วจะกู้คืนไม่ได้`
     : `${label}บัญชี ${item}${operation.change === "restore" ? " บัญชีจะยังปิดใช้งานหลังการกู้คืน" : ""}`;
@@ -83,7 +90,16 @@ export function RecordActionButton({ operation, id, item }: { operation: RecordO
           disabled={pending} onClick={() => setConfirmation("related")}>
           ตรวจสอบและยืนยันลบพร้อมรายการที่เกี่ยวข้อง
         </Button>}
+        {!related && isAcademicRecordKind(operation.purge) && references.some(({ trashKind }) => trashKind) && (
+          <Button size="sm" variant="outline" className="mt-3 h-auto min-h-10 whitespace-normal" onClick={() => setArchiveOpen(true)}>
+            ตรวจรายการที่อยู่นอกถังขยะ
+          </Button>
+        )}
       </div>
+    )}
+    {archiveOpen && purge && isAcademicRecordKind(operation.purge) && (
+      <AcademicArchiveDialog kind={operation.purge} id={id} label={item} relatedOnly
+        onClose={() => setArchiveOpen(false)} onArchived={() => setFailure(null)} />
     )}
   </>;
 }

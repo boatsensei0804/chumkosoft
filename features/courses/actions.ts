@@ -6,7 +6,6 @@ import { courseSchema } from "@/features/courses/schemas/course-schema";
 import {
   createCourseRecord,
   updateCourseRecord,
-  deleteCourseRecord,
 } from "@/services/course-service";
 import { fieldErrorsFromZod } from "@/utils/zod";
 import { runAction } from "@/lib/action-error";
@@ -40,17 +39,6 @@ export async function saveCourseAction(_prev: ActionResult, formData: FormData):
 
     const result = id ? await updateCourseRecord(id, parsed.data) : await createCourseRecord(parsed.data);
 
-    if (result.ok) {
-      revalidatePath(COURSES_PATH);
-    }
-    return result;
-  });
-}
-
-export async function deleteCourseAction(id: string): Promise<ActionResult> {
-  return runAction(async () => {
-    await requireRoles(["ADMIN"]);
-    const result = await deleteCourseRecord(id);
     if (result.ok) {
       revalidatePath(COURSES_PATH);
     }

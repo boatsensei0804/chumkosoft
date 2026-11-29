@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { requireRoles } from "@/lib/dal";
 import { roomSchema } from "@/features/rooms/schemas/room-schema";
-import { createRoomRecord, updateRoomRecord, deleteRoomRecord } from "@/features/rooms/services/room-service";
+import { createRoomRecord, updateRoomRecord } from "@/features/rooms/services/room-service";
 import { fieldErrorsFromZod } from "@/utils/zod";
 import { runAction } from "@/lib/action-error";
 import type { ActionResult } from "@/types/form";
@@ -34,15 +34,6 @@ export async function saveRoomAction(_prev: ActionResult, formData: FormData): P
     }
 
     const result = id ? await updateRoomRecord(id, parsed.data) : await createRoomRecord(parsed.data);
-    if (result.ok) revalidatePath(ROOMS_PATH);
-    return result;
-  });
-}
-
-export async function deleteRoomAction(id: string): Promise<ActionResult> {
-  return runAction(async () => {
-    await requireRoles(["ADMIN"]);
-    const result = await deleteRoomRecord(id);
     if (result.ok) revalidatePath(ROOMS_PATH);
     return result;
   });

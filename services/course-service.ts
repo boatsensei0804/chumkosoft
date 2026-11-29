@@ -5,11 +5,9 @@ import {
   courseCodeExists,
   createCourse,
   updateCourse,
-  softDeleteCourse,
-  courseHasActiveOfferings,
 } from "@/repositories/course-repository";
 import type { CourseInput } from "@/features/courses/schemas/course-schema";
-import type { CourseSummary } from "@/features/courses/types";
+import type { CourseStatus, CourseSummary } from "@/features/courses/types";
 import type { ActionResult } from "@/types/form";
 import { paginate, DEFAULT_PAGE_SIZE, type Paginated } from "@/types/pagination";
 
@@ -24,17 +22,20 @@ function toSummary(c: Awaited<ReturnType<typeof findCourses>>[number]): CourseSu
   };
 }
 
-export async function listCoursesPaginated(params: { page: number; search: string }): Promise<Paginated<CourseSummary>> {
+export async function listCoursesPaginated(params: { page: number; search: string; status?: CourseStatus }): Promise<Paginated<CourseSummary>> {
   const pageSize = DEFAULT_PAGE_SIZE;
-  const skip = (params.page - 1) * pageSize;
+  const { search, status } = params;
+  const readPage = (page: number) => findCourses({ skip: Math.min((page - 1) * pageSize, 2_147_483_647), take: pageSize, search, status });
   const [rows, total] = await Promise.all([
-    findCourses({ skip, take: pageSize, search: params.search }),
-    countCourses(params.search),
+    readPage(params.page),
+    countCourses(search, status),
   ]);
-  return paginate(rows.map(toSummary), total, params.page, pageSize);
+  const page = Math.min(params.page, Math.max(1, Math.ceil(total / pageSize)));
+  const pageRows = total > 0 && page < params.page ? await readPage(page) : rows;
+  return paginate(pageRows.map(toSummary), total, page, pageSize);
 }
 
-/** Totals for the page's stat strip. */
+/** Totals for the page overview. */
 export async function getCourseStats(): Promise<{ total: number; open: number }> {
   const [total, open] = await Promise.all([countCourses(""), countCoursesWithActiveOfferings()]);
   return { total, open };
@@ -54,12 +55,4 @@ export async function updateCourseRecord(id: string, input: CourseInput): Promis
   }
   await updateCourse(id, input);
   return { ok: true, message: "บันทึกการแก้ไขเรียบร้อย" };
-}
-
-export async function deleteCourseRecord(id: string): Promise<ActionResult> {
-  if (await courseHasActiveOfferings(id)) {
-    return { ok: false, message: "ลบไม่ได้ เพราะรายวิชานี้ยังเปิดสอนอยู่ในภาคเรียนปัจจุบัน" };
-  }
-  await softDeleteCourse(id);
-  return { ok: true, message: "ลบรายวิชาเรียบร้อย" };
 }

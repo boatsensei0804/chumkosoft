@@ -6,7 +6,6 @@ import { classroomSchema } from "@/features/classrooms/schemas/classroom-schema"
 import {
   createClassroomRecord,
   updateClassroomRecord,
-  deleteClassroomRecord,
 } from "@/features/classrooms/services/classroom-service";
 import { fieldErrorsFromZod } from "@/utils/zod";
 import { runAction } from "@/lib/action-error";
@@ -42,15 +41,6 @@ export async function saveClassroomAction(_prev: ActionResult, formData: FormDat
       revalidatePath(CLASSROOMS_PATH);
       if (id) revalidatePath(`${CLASSROOMS_PATH}/${id}`);
     }
-    return result;
-  });
-}
-
-export async function deleteClassroomAction(id: string): Promise<ActionResult> {
-  return runAction(async () => {
-    await requireRoles(["ADMIN"]);
-    const result = await deleteClassroomRecord(id);
-    if (result.ok) revalidatePath(CLASSROOMS_PATH);
     return result;
   });
 }

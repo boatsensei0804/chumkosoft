@@ -1,3 +1,5 @@
+export type CourseStatus = "all" | "open" | "unopened";
+
 export interface CourseSummary {
   id: string;
   code: string;

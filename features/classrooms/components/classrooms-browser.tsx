@@ -2,19 +2,19 @@
 
 import RecordActions from "@/features/dashboard/components/record-actions";
 
-import { useMemo, useState, useTransition } from "react";
+import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { toast } from "sonner";
-import { Search, Plus, Pencil, Trash2, ArrowRight, Users } from "lucide-react";
+import { Plus, Pencil, Trash2, ArrowRight, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import ConfirmDialog from "@/components/ui/confirm-dialog";
+import AcademicArchiveDialog from "@/features/academic-records/archive-dialog";
 import ClassroomFormDialog from "./classroom-form-dialog";
+import { DirectoryOverview, DirectoryToolbar } from "@/features/dashboard/components/directory-controls";
 import MobileRecordCard from "@/features/dashboard/components/mobile-record-card";
 import MascotEmptyState from "@/components/ui/mascot-empty-state";
-import { deleteClassroomAction } from "@/features/classrooms/actions";
 import type { ClassroomRow, TeacherOption } from "../types";
 
 interface ClassroomsBrowserProps {
@@ -26,22 +26,26 @@ interface ClassroomsBrowserProps {
 export default function ClassroomsBrowser({ classrooms, teachers, canManage }: ClassroomsBrowserProps): React.ReactNode {
   const router = useRouter();
   const [query, setQuery] = useState("");
-  const [filter, setFilter] = useState("all");
+  const [advisorFilter, setAdvisorFilter] = useState<"all" | "assigned" | "unassigned">("all");
+  const [grade, setGrade] = useState("");
+  const [emptyOnly, setEmptyOnly] = useState(false);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<ClassroomRow | null>(null);
   const [deleting, setDeleting] = useState<ClassroomRow | null>(null);
-  const [isDeletePending, startDelete] = useTransition();
 
+  const grades = Array.from(new Set(classrooms.map((room) => room.gradeLevel).filter(Boolean)));
+  const assigned = classrooms.filter((room) => room.advisors.length > 0).length;
   const results = useMemo(() => {
     const q = query.trim().toLowerCase();
     return classrooms.filter((room) => {
-      if (filter === "no-advisor" && room.advisors.length > 0) return false;
-      if (filter === "no-students" && room.studentCount > 0) return false;
+      if (advisorFilter !== "all" && (room.advisors.length > 0) !== (advisorFilter === "assigned")) return false;
+      if (grade && room.gradeLevel !== grade) return false;
+      if (emptyOnly && room.studentCount > 0) return false;
       return !q || room.code.toLowerCase().includes(q) ||
         room.gradeLevel.toLowerCase().includes(q) ||
         room.advisors.some((advisor) => advisor.name.toLowerCase().includes(q));
     });
-  }, [classrooms, query, filter]);
+  }, [classrooms, query, advisorFilter, grade, emptyOnly]);
 
   function openCreate(): void {
     setEditing(null);
@@ -59,56 +63,42 @@ export default function ClassroomsBrowser({ classrooms, teachers, canManage }: C
     router.refresh();
   }
 
-  function confirmDelete(): void {
-    if (!deleting) return;
-    startDelete(async () => {
-      const result = await deleteClassroomAction(deleting.id);
-      if (result.ok) toast.success(result.message ?? "ลบเรียบร้อย");
-      else toast.error(result.message ?? "ลบไม่สำเร็จ");
-      setDeleting(null);
-      if (result.ok) router.refresh();
-    });
-  }
 
   return (
     <TooltipProvider delayDuration={200}>
-      <div className="flex flex-col overflow-hidden rounded-[22px] school-card xl:min-h-0 xl:flex-1">
-        <div className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
-          <h2 className="text-[14px] font-bold text-ink-strong">ห้องเรียนทั้งหมด · ปีการศึกษาปัจจุบัน</h2>
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="flex min-w-0 flex-1 items-center gap-2 rounded-[10px] border border-line bg-surface-2 px-3 py-2 sm:w-56 sm:flex-none">
-              <Search className="size-[18px] text-faint" />
-              <input
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder="ค้นหาห้อง ระดับชั้น หรือครูที่ปรึกษา…"
-                aria-label="ค้นหาห้องเรียน"
-                className="min-w-0 w-full bg-transparent text-[14px] text-ink outline-none placeholder:text-faint"
-              />
-            </div>
-            <select aria-label="กรองห้องเรียน" value={filter} onChange={(event) => setFilter(event.target.value)} className="min-h-10 rounded-lg border border-line bg-white px-2 text-sm">
-              <option value="all">ทุกห้อง</option>
-              <option value="no-advisor">ยังไม่มีครูที่ปรึกษา</option>
-              <option value="no-students">ยังไม่มีนักเรียน</option>
+      <DirectoryOverview title="ห้องเรียนในปีการศึกษาปัจจุบัน" unit="ห้อง" selected={advisorFilter} onSelect={setAdvisorFilter}
+        statuses={[
+          { id: "assigned", label: "มีครูที่ปรึกษา", value: assigned, tone: "success" },
+          { id: "unassigned", label: "ยังไม่มีครูที่ปรึกษา", value: classrooms.length - assigned, tone: "warning" },
+        ]} />
+      <div className="overflow-hidden rounded-2xl border border-line bg-card">
+        <DirectoryToolbar title="รายชื่อห้องเรียน" count={results.length} unit="ห้อง" label="ค้นหาห้องเรียน"
+          placeholder="รหัสห้อง ระดับชั้น หรือชื่อครูที่ปรึกษา" value={query} onChange={setQuery}
+          action={canManage && <Button className="min-h-11" onClick={openCreate}><Plus className="size-4" /> เพิ่มห้องเรียน</Button>}
+          filters={<>
+            <select aria-label="ระดับชั้น" value={grade} onChange={(event) => setGrade(event.target.value)}
+              className="min-h-11 w-full min-w-0 rounded-xl border border-line bg-card px-3 text-sm text-ink focus-visible:outline-2 focus-visible:outline-brand sm:w-auto sm:max-w-56">
+              <option value="">ทุกระดับชั้น</option>
+              {grades.map((level) => <option key={level} value={level}>{level}</option>)}
             </select>
-            {canManage && <Button onClick={openCreate}>
-              <Plus className="size-4" /> เพิ่มห้องเรียน
-            </Button>}
-          </div>
-        </div>
+            <label className="inline-flex min-h-11 w-fit cursor-pointer items-center gap-2 px-2 text-sm text-ink">
+              <input type="checkbox" checked={emptyOnly} onChange={(event) => setEmptyOnly(event.target.checked)} className="size-4 accent-brand" />
+              ยังไม่มีนักเรียน
+            </label>
+          </>} />
 
         {results.length > 0 ? (
           <>
-          <div className="grid gap-3 border-t border-line p-3 md:hidden">
+          <div className="grid gap-3 bg-surface/60 p-3 lg:grid-cols-2 xl:hidden">
             {results.map((c) => <MobileRecordCard key={c.id}
               title={c.code} subtitle={c.gradeLevel}
               fields={[{ label: "ครูที่ปรึกษา", value: c.advisors.map((a) => a.name).join(", ") || "ยังไม่กำหนด" }, { label: "นักเรียน / วิชา", value: `${c.studentCount} คน · ${c.offeringCount} วิชา` }]}
-              actions={<><Button asChild variant="outline" size="sm" className="min-h-10"><Link href={`/dashboard/classrooms/${c.id}`}><ArrowRight className="size-4" /> ดูข้อมูล</Link></Button>{canManage && <><Button variant="outline" size="sm" className="min-h-10" onClick={() => openEdit(c)}><Pencil className="size-4" /> แก้ไข</Button><Button variant="ghost" size="sm" className="min-h-10 text-danger" onClick={() => setDeleting(c)}><Trash2 className="size-4" /> ลบ</Button></>}</>}
+              actions={<><Button asChild variant="outline" size="sm" className="min-h-11"><Link href={`/dashboard/classrooms/${c.id}`}><ArrowRight className="size-4" /> ดูข้อมูล</Link></Button>{canManage && <><Button variant="outline" size="sm" className="min-h-11" onClick={() => openEdit(c)}><Pencil className="size-4" /> แก้ไข</Button><Button variant="ghost" size="sm" className="min-h-11 text-danger" onClick={() => setDeleting(c)}><Trash2 className="size-4" /> ลบ</Button></>}</>}
             />)}
           </div>
-          <div className="hidden overflow-x-auto border-t border-line md:block xl:min-h-0 xl:flex-1 xl:overflow-auto">
-            <Table className="min-w-[720px]">
-              <TableHeader className="sticky top-0 z-10 bg-surface-2">
+          <div className="hidden xl:block">
+            <Table aria-label="รายชื่อห้องเรียน" className="min-w-[680px] [&_td:first-child]:pl-5 [&_th:first-child]:pl-5 [&_td:last-child]:pr-5 [&_th:last-child]:pr-5">
+              <TableHeader className="bg-surface-2">
                 <TableRow>
                   <TableHead>ห้องเรียน</TableHead>
                   <TableHead>ครูที่ปรึกษา</TableHead>
@@ -121,17 +111,17 @@ export default function ClassroomsBrowser({ classrooms, teachers, canManage }: C
                 {results.map((c) => (
                   <TableRow key={c.id}>
                     <TableCell>
-                      <Link href={`/dashboard/classrooms/${c.id}`} className="group flex items-center gap-3">
-                        <span className="grid size-9 place-items-center rounded-[10px] bg-brand-soft text-brand-ink">
+                      <Link href={`/dashboard/classrooms/${c.id}`} className="group flex w-fit items-center gap-3 rounded-md focus-visible:outline-2 focus-visible:outline-brand">
+                        <span className="grid size-9 shrink-0 place-items-center rounded-[10px] bg-brand-soft text-brand-ink">
                           <Users className="size-[19px]" />
                         </span>
                         <span>
-                          <span className="block text-[14px] font-semibold text-ink-strong group-hover:text-brand-ink">{c.code}</span>
+                          <span className="block wrap-anywhere whitespace-normal text-[14px] font-semibold text-ink-strong group-hover:text-brand-ink">{c.code}</span>
                           <span className="block text-[12.5px] text-muted">{c.gradeLevel}</span>
                         </span>
                       </Link>
                     </TableCell>
-                    <TableCell>
+                    <TableCell className="max-w-64 wrap-anywhere whitespace-normal">
                       {c.advisors.length > 0 ? (
                         <span className="text-[13.5px] text-ink">{c.advisors.map((a) => a.name).join(", ")}</span>
                       ) : (
@@ -156,28 +146,13 @@ export default function ClassroomsBrowser({ classrooms, teachers, canManage }: C
         ) : (
           <MascotEmptyState pose="learning" className="m-4 xl:flex-1"
             title={classrooms.length === 0 ? "ยังไม่มีห้องเรียนในปีการศึกษานี้" : "ไม่พบห้องเรียนที่ค้นหา"}
-            description={classrooms.length === 0 ? "เพิ่มห้องเรียนแรก แล้วกำหนดครูที่ปรึกษาและนักเรียน" : "ลองค้นด้วยรหัสห้อง ระดับชั้น หรือชื่อครูที่ปรึกษา"}
-            action={canManage && classrooms.length === 0 ? <Button onClick={openCreate}><Plus className="size-4" /> เพิ่มห้องเรียน</Button> : undefined} />
+            description={classrooms.length === 0 ? "เพิ่มห้องเรียนแรก แล้วกำหนดครูที่ปรึกษาและนักเรียน" : "ลองเปลี่ยนคำค้นหาหรือล้างตัวกรอง"}
+            action={classrooms.length > 0 && <Button variant="outline" onClick={() => { setQuery(""); setAdvisorFilter("all"); setGrade(""); setEmptyOnly(false); }}>ล้างตัวกรอง</Button>} />
         )}
-
-        <div className="flex items-center justify-between border-t border-line bg-surface px-5 py-3 text-[13px] text-muted">
-          <span className="tabular">
-            แสดง {results.length} จาก {classrooms.length} ห้อง
-          </span>
-        </div>
 
         <ClassroomFormDialog open={dialogOpen} classroom={editing} teachers={teachers} onClose={() => setDialogOpen(false)} onSaved={handleSaved} />
 
-        <ConfirmDialog
-          open={deleting !== null}
-          title="ลบห้องเรียน"
-          message={deleting ? `ต้องการลบห้อง “${deleting.code}” ใช่หรือไม่? ข้อมูลจะถูกซ่อนแต่ยังเก็บประวัติไว้` : ""}
-          confirmLabel="ลบห้องเรียน"
-          destructive
-          pending={isDeletePending}
-          onConfirm={confirmDelete}
-          onClose={() => setDeleting(null)}
-        />
+        {deleting && <AcademicArchiveDialog kind="classroom" id={deleting.id} label={deleting.code} onClose={() => setDeleting(null)} />}
       </div>
     </TooltipProvider>
   );

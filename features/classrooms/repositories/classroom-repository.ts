@@ -94,25 +94,6 @@ export async function updateClassroom(id: string, data: ClassroomInput): Promise
   });
 }
 
-/** Blocks delete when the classroom still has active-term students or subjects. */
-export async function classroomInUse(id: string, termId: string | null): Promise<boolean> {
-  const termFilter = termId ? { termId } : {};
-  const enrollment = await prisma.enrollment.findFirst({ where: { classroomId: id, isDeleted: false, ...termFilter }, select: { id: true } });
-  if (enrollment) return true;
-  const offering = await prisma.courseOffering.findFirst({ where: { classroomId: id, isDeleted: false, ...termFilter }, select: { id: true } });
-  return offering !== null;
-}
-
-/** Soft delete; frees the (year, code) unique so the code can be reused. */
-export async function softDeleteClassroom(id: string): Promise<void> {
-  const row = await prisma.classroom.findUnique({ where: { id }, select: { code: true, isDeleted: true } });
-  if (!row || row.isDeleted) return;
-  await prisma.classroom.update({
-    where: { id },
-    data: { isDeleted: true, deletedAt: new Date(), code: `${row.code}::deleted::${id}` },
-  });
-}
-
 // ── Teacher options (homeroom teacher select) ────────────────────────────────
 
 export async function findTeacherOptions() {

@@ -120,15 +120,6 @@ export async function updateClassroomRecord(id: string, input: ClassroomInput): 
   return { ok: true, message: "บันทึกการแก้ไขเรียบร้อย" };
 }
 
-export async function deleteClassroomRecord(id: string): Promise<ActionResult> {
-  const termId = await repo.getActiveTermId();
-  if (await repo.classroomInUse(id, termId)) {
-    return { ok: false, message: "ลบไม่ได้ เพราะห้องนี้ยังมีนักเรียนหรือรายวิชาในภาคเรียนปัจจุบัน" };
-  }
-  await repo.softDeleteClassroom(id);
-  return { ok: true, message: "ลบห้องเรียนเรียบร้อย" };
-}
-
 // ── Course offering management ────────────────────────────────────────────────
 
 /** Options for the "assign a subject" dialog: courses, teachers, rooms. */

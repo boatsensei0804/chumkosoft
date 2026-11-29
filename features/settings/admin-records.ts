@@ -26,16 +26,16 @@ export function isTrashKind(value: unknown): value is TrashKind {
 
 export type ArchiveParent = { kind: "course" | "room" | "classroom" | "offering" | "staff"; id: string };
 export type RelatedTrash =
-  | { token: string; offerings: number; slots: number }
+  | { token: string; offerings: number; slots: number; enrollments?: number }
   | { token: string; enrollments: number; guardians: number };
-export type TrashReference = { label: string; count: number; archived?: number; trashKind?: "offering" | "slot" };
+export type TrashReference = { label: string; count: number; archived?: number; trashKind?: "offering" | "slot" | "enrollment" };
 
 export function parseArchiveParent(value: unknown, childKind: TrashKind): ArchiveParent | undefined {
   if (typeof value !== "string") return undefined;
   const match = /^(course|room|classroom|offering|staff):([\w-]{1,100})$/u.exec(value);
   if (!match) return undefined;
   const kind = match[1] as ArchiveParent["kind"];
-  if (childKind === "offering" && kind !== "offering" || childKind === "slot" && kind !== "course") {
+  if (childKind === "offering" && kind !== "offering" || childKind === "slot" || childKind === "enrollment" && kind === "classroom") {
     return { kind, id: match[2] };
   }
   return undefined;

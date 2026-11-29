@@ -32,11 +32,3 @@ export async function updateRoomRecord(id: string, input: RoomInput): Promise<Ac
   await repo.updateRoom(id, input);
   return { ok: true, message: "บันทึกการแก้ไขเรียบร้อย" };
 }
-
-export async function deleteRoomRecord(id: string): Promise<ActionResult> {
-  if (await repo.roomInUse(id)) {
-    return { ok: false, message: "ลบไม่ได้ เพราะห้องนี้ยังถูกใช้ในรายวิชาหรือตารางสอน" };
-  }
-  await repo.softDeleteRoom(id);
-  return { ok: true, message: "ลบห้องเรียบร้อย" };
-}
