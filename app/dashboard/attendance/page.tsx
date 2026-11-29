@@ -16,6 +16,7 @@ import DailyRollCallRoster from "@/features/attendance/components/daily-roll-cal
 import { listAttendanceOfferings, getAttendanceCalendar, getNextTeachingSlot, getRoster } from "@/features/attendance/services/attendance-service";
 import { listEntryClassrooms, getSchoolEntryCalendar, getSchoolEntryRoster } from "@/features/attendance/services/school-entry-service";
 import { getDailyRollCallCalendar, getDailyRollCallOverview, getDailyClassRoster } from "@/features/attendance/services/daily-roll-call-service";
+import { getAbsencePreview } from "@/features/behavior/services/absence-service";
 import { requireRoles } from "@/lib/dal";
 import { STAFF_ROLES } from "@/features/auth/roles";
 
@@ -83,7 +84,7 @@ export default async function AttendancePage({ searchParams }: AttendancePagePro
         {mode === "class" ? (
           <ClassMode selectedOfferingId={params.offering ?? ""} date={date} month={month} teacherScope={teacherScope} />
         ) : mode === "school" ? (
-          <SchoolMode classroomId={classroomId} date={date} month={month} teacherScope={teacherScope} />
+          <SchoolMode classroomId={classroomId} date={date} month={month} teacherScope={teacherScope} filter={params.filter} />
         ) : (
           <HomeroomMode classroomId={classroomId} date={date} month={month} teacherScope={teacherScope} filter={params.filter} />
         )}
@@ -180,28 +181,31 @@ async function SchoolMode({
   date,
   month,
   teacherScope,
+  filter,
 }: {
   classroomId: string;
   date: string;
   month: string;
   teacherScope: string | null;
+  filter?: string;
 }): Promise<React.ReactNode> {
   const [classrooms, roster, calendar] = await Promise.all([
     listEntryClassrooms(teacherScope),
     getSchoolEntryRoster(date, classroomId, teacherScope),
     getSchoolEntryCalendar(month, classroomId, teacherScope),
   ]);
+  const preview = roster ? await getAbsencePreview(date, roster.students.map((student) => student.studentId)) : null;
 
   return (
     <>
       <SchoolEntryControls classrooms={classrooms} classroomId={classroomId} date={date} />
+      {roster && <SchoolEntrySummary roster={roster} month={month} classrooms={classrooms.filter((room) => !classroomId || room.id === classroomId)} />}
       {roster ? (
-        <SchoolEntryRoster roster={roster} />
+        <SchoolEntryRoster roster={roster} month={month} filter={filter} preview={preview} canReviewRound={teacherScope === null} />
       ) : (
         <PromptCard title="วันที่ไม่ถูกต้อง" message="กรุณาเลือกวันที่ใหม่อีกครั้ง" />
       )}
       {calendar && <AttendanceDateOverview mode="school" month={month} selectedDate={date} days={calendar} classroomId={classroomId} />}
-      {roster && <SchoolEntrySummary roster={roster} classrooms={classrooms.filter((room) => !classroomId || room.id === classroomId)} />}
     </>
   );
 }

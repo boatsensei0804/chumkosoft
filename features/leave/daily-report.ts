@@ -2,6 +2,7 @@ export type LeaveStatus = "PENDING" | "APPROVED" | "REJECTED";
 export type LeaveKind = "SICK" | "PERSONAL" | "LATE";
 export interface LeaveItem {
   id: string; studentId: string; studentCode: string; studentName: string; classroomCode: string;
+  behaviorScore: number;
   kind: LeaveKind; expectedArrivalTime: string | null; startDate: string; endDate: string;
   reason: string; status: LeaveStatus; reviewNote: string | null; advisorNotifiedCount: number;
   advisorTargetCount: number; createdAt: string;

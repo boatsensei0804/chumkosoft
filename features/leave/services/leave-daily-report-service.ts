@@ -4,6 +4,8 @@ import type { CurrentUser } from "@/lib/dal";
 import prisma from "@/lib/prisma";
 import { getLineDisplayNames } from "@/features/line/services/line-profiles";
 import { validReportDate, type LeaveDailyReport } from "@/features/leave/daily-report";
+import { behaviorScore } from "@/features/behavior/behavior-score";
+import { getBehaviorScores } from "@/features/behavior/services/behavior-scores";
 
 export async function getLeaveDailyReport(user: CurrentUser, date: string, allDates = false): Promise<LeaveDailyReport> {
   if (user.role !== "ADMIN" && user.role !== "TEACHER") throw new Error("Forbidden");
@@ -20,9 +22,13 @@ export async function getLeaveDailyReport(user: CurrentUser, date: string, allDa
     select: { id: true, studentId: true, parentLineUserId: true, kind: true, expectedArrivalTime: true, startDate: true, endDate: true, reason: true, status: true, reviewNote: true, advisorNotifiedCount: true, advisorLineTargets: true, createdAt: true,
       student: { select: { studentCode: true, firstName: true, lastName: true, guardians: { where: { isDeleted: false }, select: { fullName: true, relation: true, lineUserId: true } } } }, classroom: { select: { code: true } } },
   });
-  const names = await getLineDisplayNames(rows.map(row => row.parentLineUserId), { lookupBudgetMs: 6000 });
+  const [names, scores] = await Promise.all([
+    getLineDisplayNames(rows.map(row => row.parentLineUserId), { lookupBudgetMs: 6000 }),
+    getBehaviorScores(term.id, rows.map(row => row.studentId)),
+  ]);
   return { date, term: term.name, totalStudents: ids.length, teacherScoped: user.role !== "ADMIN", allDates, items: rows.map(row => ({
     id: row.id, studentId: row.studentId, studentCode: row.student.studentCode, studentName: `${row.student.firstName} ${row.student.lastName}`, classroomCode: row.classroom.code,
+    behaviorScore: scores.get(row.studentId) ?? behaviorScore(),
     kind: row.kind, expectedArrivalTime: row.expectedArrivalTime, startDate: row.startDate.toISOString().slice(0, 10), endDate: row.endDate.toISOString().slice(0, 10), reason: row.reason, status: row.status, reviewNote: row.reviewNote,
     advisorNotifiedCount: row.advisorNotifiedCount, advisorTargetCount: row.advisorLineTargets.length, createdAt: row.createdAt.toISOString(),
     sender: { displayName: names.get(row.parentLineUserId) ?? null,

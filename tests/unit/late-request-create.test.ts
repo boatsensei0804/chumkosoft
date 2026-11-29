@@ -17,7 +17,7 @@ describe("parent requests advance late arrival", () => {
   it("records the chosen child and expected Thai arrival time, leaving approval pending, then notifies the advisor", async () => {
     expect(await handleLeaveLineMessage("parent", text, "reply", "message")).toBe(true);
     expect(mocks.create).toHaveBeenCalledWith({ data: expect.objectContaining({ studentId: "child2", kind: "LATE", expectedArrivalTime: "09:30", startDate: new Date("2026-11-16"), endDate: new Date("2026-11-16"), parentLineUserId: "parent" }) });
-    expect(mocks.create.mock.calls[0][0].data.status).toBeUndefined();
+    expect(mocks.create.mock.calls[0][0].data.status).toBe("PENDING");
     expect(mocks.send).toHaveBeenCalledWith(["teacherLine"], expect.stringContaining("09:30"), "retry");
     expect(mocks.send).toHaveBeenCalledWith(["teacherLine"], expect.stringContaining("/dashboard/leave-requests?date=2026-11-16"), "retry");
     expect(JSON.stringify(mocks.reply.mock.calls)).toContain("รอครูที่ปรึกษาอนุมัติ");

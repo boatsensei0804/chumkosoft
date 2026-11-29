@@ -127,7 +127,8 @@ export default async function LineMessagesPage({ searchParams }: { searchParams:
                         {accepted ? <CircleCheck className="size-3.5" aria-hidden="true" /> : <CircleAlert className="size-3.5" aria-hidden="true" />}
                         {accepted ? "LINE รับคำขอแล้ว" : "ส่งไม่สำเร็จ"}
                       </span>
-                      {!accepted && <RetryMessageButton id={row.id} />}
+                      {!accepted && row.kind !== "EMERGENCY" && <RetryMessageButton id={row.id} />}
+                      {!accepted && row.kind === "EMERGENCY" && <span className="text-xs text-muted">เลิกใช้แล้ว</span>}
                     </div>
                   </li>
                 );
@@ -194,7 +195,7 @@ export default async function LineMessagesPage({ searchParams }: { searchParams:
                       <time className="mt-1 block text-xs text-muted" dateTime={row.createdAt.toISOString()}>{thaiDateTime.format(row.createdAt)}</time>
                       <p className="mt-2 text-xs text-muted"><span className="font-semibold text-success">LINE รับ {accepted}/{row.recipientCount}</span> · <span className={failed ? "font-semibold text-danger" : undefined}>ล้มเหลว {failed}</span></p>
                       {errorCode && <p className="mt-1 break-words text-xs text-danger">รหัสผิดพลาด {errorCode}</p>}
-                      {failed > 0 && <Link href="/dashboard/line-announcements" className="inline-flex min-h-10 items-center text-xs font-semibold text-brand-ink hover:underline">เปิดรายการเพื่อส่งต่อ</Link>}
+                      {failed > 0 && row.kind === "NEWS" && <Link href="/dashboard/line-announcements" className="inline-flex min-h-10 items-center text-xs font-semibold text-brand-ink hover:underline">เปิดรายการเพื่อส่งต่อ</Link>}
                     </li>
                   );
                 })}

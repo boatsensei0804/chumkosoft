@@ -15,14 +15,15 @@ const db = vi.hoisted(() => ({
   behaviorPointEntry: { createMany: vi.fn() },
   auditLog: { create: vi.fn() },
 }));
-vi.mock("@/lib/prisma", () => ({ default: { $transaction: (run: (tx: typeof db) => unknown) => run(db) } }));
+vi.mock("@/lib/prisma", () => ({ default: { ...db, $transaction: (run: (tx: typeof db) => unknown) => run(db) } }));
 
-import { runAbsenceRound } from "@/features/behavior/services/absence-service";
+import { getAbsencePreview, runAbsenceRound } from "@/features/behavior/services/absence-service";
 
 const now = new Date("2026-11-30T08:00:00Z");
 const monday = new Date("2026-11-30");
 const healthyScanner = {
   id: "scanner",
+  name: "ประตูหน้า",
   admsSerial: "CS100",
   admsLastSeenAt: new Date("2026-11-30T07:59:45Z"),
   admsLastUploadAt: null,
@@ -43,6 +44,25 @@ beforeEach(() => {
   db.classAttendance.findMany.mockResolvedValue([{ studentId: "at-class" }]);
   db.leaveRequest.findMany.mockResolvedValue([{ studentId: "approved-leave" }]);
   db.behaviorPointEntry.createMany.mockResolvedValue({ count: 1 });
+});
+
+describe("absence preview", () => {
+  it("shows candidates before cutoff and identifies scanners awaiting sync without writing", async () => {
+    db.scannerDevice.findMany.mockResolvedValue([{ ...healthyScanner, admsLastSeenAt: null }]);
+    const result = await getAbsencePreview("2026-11-30", ["missing", "approved-leave"], new Date("2026-11-30T07:45:00Z"));
+    expect(result).toEqual({ status: "preview", points: 8, cutoffTime: "15:00", candidateIds: ["missing"], scannerNames: ["ประตูหน้า"], hasScanners: true });
+    expect(db.enrollment.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ studentId: { in: ["missing", "approved-leave"] } }) }));
+    expect(db.behaviorPointEntry.createMany).not.toHaveBeenCalled();
+    expect(db.behaviorAbsenceRound.upsert).not.toHaveBeenCalled();
+  });
+
+  it("shows only held historical rounds and omits estimates after completion", async () => {
+    const nextDay = new Date("2026-12-01T08:00:00Z");
+    expect(await getAbsencePreview("2026-11-30", ["missing"], nextDay)).toBeNull();
+    db.behaviorAbsenceRound.findUnique.mockResolvedValue({ completedAt: now });
+    expect(await getAbsencePreview("2026-11-30", ["missing"], nextDay)).toEqual({ status: "completed" });
+    expect(db.enrollment.findMany).not.toHaveBeenCalled();
+  });
 });
 
 describe("absence round writes", () => {

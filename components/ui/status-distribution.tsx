@@ -2,11 +2,12 @@ import { cn } from "@/lib/utils";
 
 const fills = {
   brand: "bg-brand",
-  success: "bg-success",
-  warning: "bg-warning",
-  danger: "bg-danger",
-  blue: "bg-sky-500",
-  slate: "bg-slate-500",
+  success: "bg-chart-green",
+  warning: "bg-chart-amber",
+  danger: "bg-chart-rose",
+  blue: "bg-chart-blue",
+  violet: "bg-chart-violet",
+  slate: "bg-chart-slate",
 } as const;
 
 export type DistributionItem = {

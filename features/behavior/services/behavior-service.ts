@@ -4,6 +4,8 @@ import prisma from "@/lib/prisma";
 import { logAudit } from "@/lib/audit";
 import type { CurrentUser } from "@/lib/dal";
 import { behaviorTrendStart, summarizeBehaviorTrend, type BehaviorWindow } from "@/features/behavior/behavior-trend";
+import { behaviorScore } from "@/features/behavior/behavior-score";
+import { getBehaviorScores } from "@/features/behavior/services/behavior-scores";
 
 export async function getBehaviorOverview(selectedStudentId?: string, user?: CurrentUser, window: BehaviorWindow = 30) {
   const now = new Date();
@@ -19,18 +21,15 @@ export async function getBehaviorOverview(selectedStudentId?: string, user?: Cur
   }]));
   const students = [...byId.values()];
   const studentIds = students.map((student) => student.id);
-  const [pointTotals, activity] = await Promise.all([
-    prisma.behaviorPointEntry.groupBy({
-      by: ["studentId"], where: { termId: term.id, studentId: { in: studentIds } }, _sum: { delta: true },
-    }),
+  const [scores, activity] = await Promise.all([
+    getBehaviorScores(term.id, studentIds),
     prisma.behaviorPointEntry.findMany({
       where: { termId: term.id, studentId: { in: studentIds }, createdAt: { gte: behaviorTrendStart(now, window) }, delta: { not: 0 } },
       select: { createdAt: true, delta: true },
     }),
   ]);
   const trend = summarizeBehaviorTrend(activity, now, window);
-  const totals = new Map(pointTotals.map((row) => [row.studentId, row._sum.delta ?? 0]));
-  const summaries = students.map((student) => ({ ...student, score: 100 + (totals.get(student.id) ?? 0) }));
+  const summaries = students.map((student) => ({ ...student, score: scores.get(student.id) ?? behaviorScore() }));
   const selectedStudent = summaries.find((student) => student.id === selectedStudentId) ?? null;
   if (!selectedStudent) return { term, students: summaries, selectedStudent: null, history: [], trend, window };
   const entries = await prisma.behaviorPointEntry.findMany({

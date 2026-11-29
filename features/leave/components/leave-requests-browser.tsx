@@ -11,11 +11,23 @@ import { useRouter } from "next/navigation";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { reviewLeaveRequestAction, retryLeaveAdvisorNotificationAction, deleteLeaveRequestAction } from "@/features/leave/actions";
 import MascotEmptyState from "@/components/ui/mascot-empty-state";
+import { BEHAVIOR_REVIEW_THRESHOLD } from "@/features/behavior/behavior-score";
 
 import { summarizeDailyLeave, type LeaveDailyReport, type LeaveItem, type LeaveKind, type LeaveStatus } from "@/features/leave/daily-report";
 
 function thaiDate(iso: string): string {
   return new Intl.DateTimeFormat("th-TH", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).format(new Date(`${iso}T00:00:00Z`));
+}
+
+type RequestFilter = LeaveStatus | "ALL" | "LOW_SCORE";
+
+function needsLowScoreReview(item: LeaveItem): boolean {
+  return item.status === "PENDING" && item.behaviorScore < BEHAVIOR_REVIEW_THRESHOLD;
+}
+
+function matchesStatus(item: LeaveItem, filter: RequestFilter): boolean {
+  if (filter === "LOW_SCORE") return needsLowScoreReview(item);
+  return filter === "ALL" || item.status === filter;
 }
 
 export default function LeaveRequestsBrowser({ report, isAdmin, initialFilter }: { report: LeaveDailyReport; isAdmin: boolean; initialFilter: "ALL" | "PENDING" }): React.ReactNode {
@@ -26,7 +38,7 @@ export default function LeaveRequestsBrowser({ report, isAdmin, initialFilter }:
   const [classroom, setClassroom] = useState("");
   const [kind, setKind] = useState<LeaveKind | "ALL">("ALL");
   const classrooms = [...new Set(items.map((item) => item.classroomCode))].sort();
-  const [filter, setFilter] = useState<LeaveStatus | "ALL">(initialFilter);
+  const [filter, setFilter] = useState<RequestFilter>(initialFilter);
   const [selected, setSelected] = useState<{ item: LeaveItem; decision: "APPROVED" | "REJECTED" } | null>(null);
   const [viewing, setViewing] = useState<LeaveItem | null>(null);
   const [deleting, setDeleting] = useState<LeaveItem | null>(null);
@@ -34,7 +46,7 @@ export default function LeaveRequestsBrowser({ report, isAdmin, initialFilter }:
   const [note, setNote] = useState("");
   const [message, setMessage] = useState("");
   const [pending, startTransition] = useTransition();
-  const visible = items.filter((item) => (filter === "ALL" || item.status === filter) && (!classroom || item.classroomCode === classroom) && (kind === "ALL" || item.kind === kind) &&
+  const visible = items.filter((item) => matchesStatus(item, filter) && (!classroom || item.classroomCode === classroom) && (kind === "ALL" || item.kind === kind) &&
     `${item.studentCode} ${item.studentName} ${item.classroomCode} ${item.sender.displayName ?? ""} ${item.sender.guardianNames.join(" ")} ${item.sender.reference}`.toLowerCase().includes(query.trim().toLowerCase()));
 
   const pages = Math.max(1, Math.ceil(visible.length / 30));
@@ -96,8 +108,10 @@ export default function LeaveRequestsBrowser({ report, isAdmin, initialFilter }:
         </label>
         <select aria-label="กรองห้องเรียนคำขอลา" value={classroom} onChange={(event) => { setClassroom(event.target.value); setPage(1); }} className="min-h-10 rounded-xl border border-line bg-surface px-3 text-sm"><option value="">ทุกห้องเรียน</option>{classrooms.map((room) => <option key={room} value={room}>{room}</option>)}</select>
         <select aria-label="ประเภทการลา" value={kind} onChange={(event) => { setKind(event.target.value as LeaveKind | "ALL"); setPage(1); }} className="min-h-10 rounded-xl border border-line bg-surface px-3 text-sm"><option value="ALL">ทุกประเภท</option><option value="SICK">ลาป่วย</option><option value="PERSONAL">ลากิจ</option><option value="LATE">ขอมาสาย</option></select>
-        <select aria-label="กรองสถานะคำขอลา" value={filter} onChange={(event) => { setFilter(event.target.value as LeaveStatus | "ALL"); setPage(1); }} className="rounded-lg border border-line bg-surface px-3 py-2 text-sm">
-          <option value="PENDING">รอพิจารณา</option><option value="APPROVED">อนุมัติแล้ว</option><option value="REJECTED">ไม่อนุมัติ</option><option value="ALL">ทั้งหมด</option>
+        <select aria-label="กรองสถานะคำขอลา" value={filter} onChange={(event) => { setFilter(event.target.value as RequestFilter); setPage(1); }} className="min-h-11 max-w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm">
+          <option value="PENDING">รอพิจารณา</option>
+          <option value="LOW_SCORE">รอพิจารณา · คะแนนต่ำกว่า {BEHAVIOR_REVIEW_THRESHOLD}</option>
+          <option value="APPROVED">อนุมัติแล้ว</option><option value="REJECTED">ไม่อนุมัติ</option><option value="ALL">ทั้งหมด</option>
         </select>
       </div>
     </section>
@@ -121,6 +135,7 @@ export default function LeaveRequestsBrowser({ report, isAdmin, initialFilter }:
           <div className="flex flex-wrap items-center gap-2">
             <span className="min-w-0 wrap-anywhere font-semibold text-ink-strong">{item.studentName}</span><span className="text-xs text-muted">{item.studentCode} · ห้อง {item.classroomCode}</span>
             <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${item.status === "PENDING" ? "bg-warning-soft text-warning" : item.status === "APPROVED" ? "bg-success-soft text-success" : "bg-danger-soft text-danger"}`}>{item.status === "PENDING" ? "รอพิจารณา" : item.status === "APPROVED" ? "อนุมัติ" : "ไม่อนุมัติ"}</span>
+            {needsLowScoreReview(item) && <span className="rounded-full bg-warning-soft px-2 py-0.5 text-xs font-semibold text-ink">คะแนนความประพฤติ {item.behaviorScore} · ต่ำกว่า {BEHAVIOR_REVIEW_THRESHOLD}</span>}
           </div>
           <p className="mt-2 text-sm text-ink">{requestKindLabel(item.kind)} · {thaiDate(item.startDate)}{item.endDate === item.startDate ? "" : ` ถึง ${thaiDate(item.endDate)}`}</p>
           {item.kind === "LATE" && <p className="mt-1 text-sm font-semibold text-brand-ink">คาดว่าจะถึง {item.expectedArrivalTime ?? "—"} น. · อนุมัติแล้วจะยกเว้นหัก 10 คะแนนในวันที่ขอ</p>}
@@ -139,6 +154,7 @@ export default function LeaveRequestsBrowser({ report, isAdmin, initialFilter }:
     <Dialog open={viewing !== null} onOpenChange={(open) => !open && setViewing(null)}>
       <DialogContent className="max-h-[calc(100dvh-1rem)] sm:max-h-[90dvh] sm:max-w-xl">
         <DialogHeader><DialogTitle>รายละเอียดคำขอลา</DialogTitle><DialogDescription>{viewing ? `${viewing.studentName} · ${viewing.studentCode} · ห้อง ${viewing.classroomCode}` : ""}</DialogDescription></DialogHeader>
+        {viewing && <BehaviorScoreNote item={viewing} />}
         {viewing && <div className="space-y-3 text-sm text-ink"><section className="space-y-1 rounded-xl border border-line bg-brand-soft p-3"><p className="text-xs text-muted">บัญชี LINE ที่ส่งคำขอ</p><p className="break-words font-semibold">{viewing.sender.displayName ?? "ไม่สามารถโหลดชื่อ LINE ได้"}</p><p className="break-words">{viewing.sender.guardianNames.length ? viewing.sender.guardianNames.join(" · ") : "บัญชีที่ผูกตรงกับนักเรียน / ไม่มีชื่อผู้ปกครองที่ตรงกันในปัจจุบัน"}</p><p className="text-xs text-muted">อ้างอิงบัญชี: {viewing.sender.reference}</p><p className="text-xs text-muted">ชื่อ LINE และข้อมูลผู้ปกครองเป็นข้อมูลปัจจุบัน · รหัสอ้างอิงใช้แยกบัญชีที่ชื่อเหมือนกัน</p></section><p className="rounded-lg bg-surface-2 p-3 font-semibold">{requestKindLabel(viewing.kind)} · {thaiDate(viewing.startDate)}{viewing.endDate === viewing.startDate ? "" : ` ถึง ${thaiDate(viewing.endDate)}`}</p>{viewing.kind === "LATE" && <p className="rounded-xl bg-brand-soft p-3">คาดว่าจะถึง {viewing.expectedArrivalTime ?? "—"} น. (เวลาไทย) · อนุมัติแล้วยกเว้นหัก 10 คะแนนเฉพาะวันที่ขอ โดยไม่แก้เวลาเข้าโรงเรียนจริง</p>}<div><p className="text-xs text-muted">เหตุผลที่ผู้ปกครองแจ้ง</p><p className="mt-1 whitespace-pre-wrap">{viewing.reason}</p></div>{viewing.reviewNote && <div><p className="text-xs text-muted">หมายเหตุจากผู้พิจารณา</p><p className="mt-1 whitespace-pre-wrap">{viewing.reviewNote}</p></div>}<p className="text-xs text-muted">แจ้งครูที่ปรึกษาทาง LINE {viewing.advisorNotifiedCount}/{viewing.advisorTargetCount} บัญชี · ส่งคำขอ {new Date(viewing.createdAt).toLocaleString("th-TH", { timeZone: "Asia/Bangkok", dateStyle: "medium", timeStyle: "short" })}</p></div>}
         {isAdmin && viewing && (
           <div className="flex flex-wrap gap-2 border-t border-school-panel-border pt-3">
@@ -162,10 +178,21 @@ export default function LeaveRequestsBrowser({ report, isAdmin, initialFilter }:
         <DialogHeader><DialogTitle>{selected?.decision === "APPROVED" ? "อนุมัติคำขอลา" : "ไม่อนุมัติคำขอลา"}</DialogTitle>
           <DialogDescription>ตรวจชื่อนักเรียน ช่วงวันที่ และเหตุผลก่อนบันทึก</DialogDescription></DialogHeader>
         {selected && <div className="rounded-lg bg-surface p-4 text-sm text-ink"><p className="font-semibold">{selected.item.studentName} · {selected.item.classroomCode}</p><p className="mt-1">{thaiDate(selected.item.startDate)}{selected.item.endDate === selected.item.startDate ? "" : ` ถึง ${thaiDate(selected.item.endDate)}`}</p><p className="mt-1 whitespace-pre-wrap">{selected.item.reason}</p></div>}
+        {selected && <BehaviorScoreNote item={selected.item} />}
         <label className="text-sm font-semibold text-ink" htmlFor="leave-review-note">{selected?.decision === "REJECTED" ? "เหตุผลที่ไม่อนุมัติ (จำเป็น)" : "หมายเหตุ (ไม่บังคับ)"}</label>
         <textarea id="leave-review-note" value={note} onChange={(event) => setNote(event.target.value)} maxLength={500} rows={3} className="rounded-lg border border-line bg-surface p-3 text-sm" />
         <DialogFooter><button type="button" disabled={pending} onClick={() => setSelected(null)} className="rounded-lg border border-line px-4 py-2 text-sm font-semibold">ยกเลิก</button><button type="button" disabled={pending || (selected?.decision === "REJECTED" && note.trim().length < 3)} onClick={review} className="rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{pending ? "กำลังบันทึก…" : "ยืนยันผล"}</button></DialogFooter>
       </DialogContent>
     </Dialog>
   </div>;
+}
+
+function BehaviorScoreNote({ item }: { item: LeaveItem }): React.ReactNode {
+  const lowScore = needsLowScoreReview(item);
+  return (
+    <p className={`rounded-lg px-3 py-2 text-sm text-ink ${lowScore ? "bg-warning-soft" : "bg-surface-2"}`}>
+      คะแนนความประพฤติปัจจุบัน <strong>{item.behaviorScore} คะแนน</strong>
+      {lowScore && <span className="block">ต่ำกว่า {BEHAVIOR_REVIEW_THRESHOLD} คะแนน · ให้ครูที่ปรึกษาหรือแอดมินพิจารณาคำขอ</span>}
+    </p>
+  );
 }

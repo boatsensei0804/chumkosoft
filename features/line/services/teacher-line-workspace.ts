@@ -1,6 +1,8 @@
 import "server-only";
 
 import { getDailyRollCallOverview } from "@/features/attendance/services/daily-roll-call-service";
+import { BEHAVIOR_REVIEW_THRESHOLD, behaviorScore } from "@/features/behavior/behavior-score";
+import { getBehaviorScores } from "@/features/behavior/services/behavior-scores";
 import { leaveCard, leaveBubble } from "@/features/leave/leave-card";
 import { requestTitle } from "@/features/leave/request-kind";
 import { reviewLeaveRequest } from "@/features/leave/services/leave-review-service";
@@ -30,7 +32,7 @@ function pendingScope(staffId: string) {
 }
 
 const requestDetails = {
-  id: true, kind: true, reason: true, startDate: true, endDate: true, expectedArrivalTime: true,
+  id: true, studentId: true, termId: true, kind: true, reason: true, startDate: true, endDate: true, expectedArrivalTime: true,
   classroom: { select: { code: true } },
   student: { select: { firstName: true, lastName: true } },
 } as const;
@@ -129,8 +131,19 @@ export async function handleTeacherLinePostback(lineUserId: string, data: string
   if (!request) {
     return reply(leaveCard("เปิดคำขอไม่ได้", "คำขอนี้ไม่อยู่ในรายการรอตรวจของคุณแล้ว", [button("คำขอรอตรวจ", "pending")], "brand", "empty"));
   }
+  if (action === "approve" || action === "reject") {
+    const result = await reviewLeaveRequest(request.id, action === "approve" ? "APPROVED" : "REJECTED", note ?? "", {
+      id: teacher.id, role: teacher.role, staffId,
+    });
+    return reply(leaveCard(result.ok ? "บันทึกผลแล้ว" : "บันทึกผลไม่สำเร็จ", result.message,
+      [button("ดูคำขอรอตรวจ", "pending")], result.ok ? "success" : "danger", result.ok ? "approved" : "rejected"));
+  }
+
+  const scores = await getBehaviorScores(request.termId, [request.studentId]);
+  const score = scores.get(request.studentId) ?? behaviorScore();
   const title = requestTitle(request.kind);
-  const detail = formatRequest(request);
+  const lowScore = score < BEHAVIOR_REVIEW_THRESHOLD ? ` · ต่ำกว่า ${BEHAVIOR_REVIEW_THRESHOLD}` : "";
+  const detail = `${formatRequest(request)}\nคะแนนความประพฤติ ${score} คะแนน${lowScore}`;
   if (action === "review") {
     return reply(leaveCard(title, detail, [
       button("อนุมัติ", `choose-approval|${request.id}`), button("ไม่อนุมัติ", `choose-rejection|${request.id}`), button("กลับรายการ", "pending"),
@@ -141,17 +154,9 @@ export async function handleTeacherLinePostback(lineUserId: string, data: string
       button("ยืนยันอนุมัติ", `approve|${request.id}`), button("ย้อนกลับ", `review|${request.id}`),
     ], "brand", "review"));
   }
-  if (action === "choose-rejection") {
-    return reply(leaveCard(`ไม่อนุมัติ${title}`, `${detail}\n\nเลือกเหตุผล ระบบจะบันทึกผลและแจ้งเหตุผลนี้ให้ผู้ปกครอง`, [
-      button("ข้อมูลในคำขอไม่ครบ", `reject|${request.id}|details`),
-      button("วันหรือเวลาไม่ตรงกัน", `reject|${request.id}|schedule`),
-      button("ย้อนกลับ", `review|${request.id}`),
-    ], "danger", "review"));
-  }
-
-  const result = await reviewLeaveRequest(request.id, action === "approve" ? "APPROVED" : "REJECTED", note ?? "", {
-    id: teacher.id, role: teacher.role, staffId,
-  });
-  return reply(leaveCard(result.ok ? "บันทึกผลแล้ว" : "บันทึกผลไม่สำเร็จ", result.message,
-    [button("ดูคำขอรอตรวจ", "pending")], result.ok ? "success" : "danger", result.ok ? "approved" : "rejected"));
+  return reply(leaveCard(`ไม่อนุมัติ${title}`, `${detail}\n\nเลือกเหตุผล ระบบจะบันทึกผลและแจ้งเหตุผลนี้ให้ผู้ปกครอง`, [
+    button("ข้อมูลในคำขอไม่ครบ", `reject|${request.id}|details`),
+    button("วันหรือเวลาไม่ตรงกัน", `reject|${request.id}|schedule`),
+    button("ย้อนกลับ", `review|${request.id}`),
+  ], "danger", "review"));
 }

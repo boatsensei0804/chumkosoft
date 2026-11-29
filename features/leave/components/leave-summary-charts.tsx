@@ -5,11 +5,11 @@ import { requestKindLabel } from "@/features/leave/request-kind";
 import type { LeaveKind, summarizeDailyLeave } from "@/features/leave/daily-report";
 
 type Summary = ReturnType<typeof summarizeDailyLeave>;
-const KIND_COLORS: Record<LeaveKind, string> = { SICK: "#2580d5", PERSONAL: "#7165c8", LATE: "#c77a0a" };
+const KIND_COLORS: Record<LeaveKind, string> = { SICK: "var(--chart-blue)", PERSONAL: "var(--chart-violet)", LATE: "var(--chart-amber)" };
 const STATUSES = [
-  { key: "PENDING", label: "รอพิจารณา", color: "#c77a0a" },
-  { key: "APPROVED", label: "อนุมัติแล้ว", color: "#14866a" },
-  { key: "REJECTED", label: "ไม่อนุมัติ", color: "#c54b58" },
+  { key: "PENDING", label: "รอพิจารณา", color: "var(--chart-amber)" },
+  { key: "APPROVED", label: "อนุมัติแล้ว", color: "var(--chart-green)" },
+  { key: "REJECTED", label: "ไม่อนุมัติ", color: "var(--chart-rose)" },
 ] as const;
 const number = (value: number) => value.toLocaleString("th-TH");
 const percentage = (value: number | null) => value === null ? "—" : `${value.toLocaleString("th-TH", { maximumFractionDigits: 1 })}%`;
@@ -30,8 +30,8 @@ export default function LeaveSummaryCharts({ summary, totalStudents, selectedKin
         <p className="mt-1 text-xs text-muted">รอพิจารณาหรืออนุมัติ · นับคนไม่ซ้ำ</p>
         <div className="relative mx-auto my-3 h-44 w-44">
           <svg aria-hidden="true" viewBox="0 0 42 42" className="h-full w-full -rotate-90">
-            <circle cx="21" cy="21" r="15.9154943" fill="none" stroke="var(--color-line, #dce7f2)" strokeWidth="5" />
-            <circle cx="21" cy="21" r="15.9154943" fill="none" stroke="#2580d5" strokeWidth="5" strokeDasharray={`${portion} ${100 - portion}`} />
+            <circle cx="21" cy="21" r="15.9154943" fill="none" stroke="var(--surface-sunken)" strokeWidth="5" />
+            <circle cx="21" cy="21" r="15.9154943" fill="none" stroke="var(--chart-blue)" strokeWidth="5" strokeDasharray={`${portion} ${100 - portion}`} />
           </svg>
           <div className="absolute inset-0 flex flex-col items-center justify-center"><strong className="text-3xl tabular-nums text-brand-ink">{percentage(summary.percentage)}</strong><span className="mt-1 text-sm font-semibold text-ink">{number(summary.students)} คน</span></div>
         </div>

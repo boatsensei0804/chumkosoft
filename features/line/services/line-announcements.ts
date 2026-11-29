@@ -62,10 +62,10 @@ export async function listLineAnnouncements() {
 }
 
 export async function createAndSendLineAnnouncement(input: AnnouncementInput, actorId: string, imageFile?: File): Promise<AnnouncementResult> {
+  if (input.kind !== "NEWS") return { ok: false, message: "เลิกใช้ประกาศประเภทเหตุฉุกเฉินแล้ว" };
   const title = input.title.trim();
   const body = input.body.trim();
   if (!/^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/i.test(input.requestKey) ||
-      !["NEWS", "EMERGENCY"].includes(input.kind) ||
       title.length < 1 || title.length > 120 || body.length < 1 || body.length > 3000 ||
       announcementText(input.kind, title, body).length > 5000) {
     return { ok: false, message: "กรุณาตรวจสอบประเภท หัวข้อ และเนื้อหาประกาศ" };
@@ -144,6 +144,7 @@ export async function deliverLineAnnouncement(id: string, actorId: string): Prom
     include: { batches: { orderBy: { batchNumber: "asc" } } },
   });
   if (!announcement || announcement.isDeleted) return { ok: false, message: "ไม่พบประกาศนี้หรือประกาศถูกลบแล้ว" };
+  if (announcement.kind !== "NEWS") return { ok: false, message: "เลิกใช้ประกาศประเภทเหตุฉุกเฉินแล้ว" };
   let paused = false;
   const card = announcementCard(announcement.kind, announcement.title, announcement.body);
   for (const batch of announcement.batches) {

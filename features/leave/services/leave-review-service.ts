@@ -17,6 +17,10 @@ function daysInRange(start: Date, end: Date): Date[] {
 }
 
 export async function reviewLeaveRequest(id: string, decision: "APPROVED" | "REJECTED", note: string, user: Pick<CurrentUser, "id" | "role" | "staffId">): Promise<{ ok: boolean; message: string }> {
+  if (user.role !== "ADMIN" && (user.role !== "TEACHER" || !user.staffId)) {
+    return { ok: false, message: "เฉพาะครูที่ปรึกษาหรือแอดมินเท่านั้นที่พิจารณาคำขอได้" };
+  }
+  if (decision !== "APPROVED" && decision !== "REJECTED") return { ok: false, message: "ผลการพิจารณาไม่ถูกต้อง" };
   if (typeof id !== "string" || !id || typeof note !== "string" || note.length > 500 || (decision === "REJECTED" && note.trim().length < 3)) return { ok: false, message: "กรุณาระบุเหตุผลเมื่อไม่อนุมัติ และตรวจข้อมูลอีกครั้ง" };
   const request = await prisma.leaveRequest.findUnique({ where: { id }, include: { classroom: { select: { advisors: { select: { staffId: true } } } } } });
   if (!request || request.isDeleted) return { ok: false, message: "ไม่พบคำขอลา" };

@@ -7,11 +7,11 @@ export function absenceRoundDate(now: Date, rule: {
   effectiveFrom: Date;
   cutoffTime: string;
   excludedDates: string[];
-}, reviewDate?: Date): Date | null {
+}, reviewDate?: Date, { allowBeforeCutoff = false } = {}): Date | null {
   const today = bangkokDate.format(now);
   const date = reviewDate ?? new Date(today + "T00:00:00Z");
   const iso = date.toISOString().slice(0, 10);
-  if (date < rule.effectiveFrom || iso > today || (iso === today && formatBangkokTime(now) < rule.cutoffTime)) return null;
+  if (date < rule.effectiveFrom || iso > today || (!allowBeforeCutoff && iso === today && formatBangkokTime(now) < rule.cutoffTime)) return null;
   return absenceWeekdays[date.getUTCDay()] && !rule.excludedDates.includes(iso) ? date : null;
 }
 

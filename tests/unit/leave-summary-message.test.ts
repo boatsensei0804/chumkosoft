@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createLeaveSummaryMessage, splitLeaveSummaryMessage } from "@/features/leave/summary-message";
 import type { LeaveDailyReport, LeaveItem } from "@/features/leave/daily-report";
-const item = (overrides: Partial<LeaveItem> = {}): LeaveItem => ({ id: "request", studentId: "student", studentCode: "001", studentName: "ชื่อนักเรียนทดสอบ", classroomCode: "ม.1/1", kind: "SICK", status: "PENDING", startDate: "2026-11-14", endDate: "2026-11-16", reason: "เหตุผลส่วนตัวที่ไม่ส่งต่อ", expectedArrivalTime: null, reviewNote: null, advisorNotifiedCount: 1, advisorTargetCount: 1, createdAt: "2026-11-13T00:00:00Z", sender: { displayName: "ชื่อ LINE ลับ", guardianNames: ["ชื่อผู้ปกครองลับ"], reference: "PRIVATE_REFERENCE" }, ...overrides });
+const item = (overrides: Partial<LeaveItem> = {}): LeaveItem => ({ id: "request", studentId: "student", studentCode: "001", studentName: "ชื่อนักเรียนทดสอบ", classroomCode: "ม.1/1", behaviorScore: 49, kind: "SICK", status: "PENDING", startDate: "2026-11-14", endDate: "2026-11-16", reason: "เหตุผลส่วนตัวที่ไม่ส่งต่อ", expectedArrivalTime: null, reviewNote: null, advisorNotifiedCount: 1, advisorTargetCount: 1, createdAt: "2026-11-13T00:00:00Z", sender: { displayName: "ชื่อ LINE ลับ", guardianNames: ["ชื่อผู้ปกครองลับ"], reference: "PRIVATE_REFERENCE" }, ...overrides });
 const report = (items: LeaveItem[]): LeaveDailyReport => ({ date: "2026-11-15", term: "ภาคเรียน 2/2569", totalStudents: 300, teacherScoped: false, allDates: true, items });
 describe("copyable leave summary", () => {
   it("matches the selected day, counts distinct students, and separates requests from students", () => {

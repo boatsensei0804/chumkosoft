@@ -84,34 +84,34 @@
 /* Shared surfaces and semantic colors for the school workspace. */
 :root {
   --bg: #ffffff;
-  --surface: #f3f8fc;
-  --surface-2: #eaf3fa;
-  --surface-sunken: #deebf6;
+  --surface: #f2f9ff;
+  --surface-2: #e8f4ff;
+  --surface-sunken: #e0eefb;
   --school-panel: #ffffff;
-  --school-panel-border: #d6e4ee;
-  --school-panel-tint: #f0f7fd;
-  --school-panel-wash: #d3ecff;
+  --school-panel-border: #d1e3f4;
+  --school-panel-tint: #ebf6ff;
+  --school-panel-wash: #d1edff;
 
   --ink: #22354a;
   --ink-strong: #142c43;
   --muted: #486079;
   --faint: #526b84;
-  --line: #d8e5ef;
+  --line: #d5e5f4;
   --line-strong: #8da7be;
 
-  --brand: #0969ac;
-  --brand-strong: #085387;
-  --brand-ink: #064e82;
-  --brand-soft: #e2f2fd;
-  --brand-softer: #f2f9fe;
-  --sky-accent: #a7ddff;
-  --sky-accent-soft: #e1f4ff;
-  --sky-accent-ink: #0c4777;
-  --nav-surface: #133453;
-  --nav-hover: #204969;
+  --brand: #0865d6;
+  --brand-strong: #0a54b2;
+  --brand-ink: #0d4e9b;
+  --brand-soft: #def1ff;
+  --brand-softer: #f0f8ff;
+  --sky-accent: #83d8ff;
+  --sky-accent-soft: #dcf5ff;
+  --sky-accent-ink: #0b4a75;
+  --nav-surface: #154b82;
+  --nav-hover: #1b5b9b;
   --nav-ink: #f8fcff;
-  --nav-muted: #ccdfef;
-  --nav-line: #466985;
+  --nav-muted: #d6ebff;
+  --nav-line: #5685b1;
 
   --primary: var(--brand);
   --primary-hover: var(--brand-strong);
@@ -133,15 +133,22 @@
   --band-muted: var(--nav-muted);
   --band-line: var(--nav-line);
 
-  --success: #25704a;
-  --success-soft: #e3f1e7;
-  --warning: #97561b;
-  --warning-soft: #fbedd8;
-  --danger: #aa3042;
-  --danger-soft: #fae9e9;
+  --success: #146b50;
+  --success-soft: #def7ea;
+  --warning: #854b06;
+  --warning-soft: #fff0ce;
+  --danger: #a9254e;
+  --danger-soft: #ffe7ef;
   --info: var(--blue);
   --info-soft: var(--blue-soft);
-  --focus: #006cb8;
+  --focus: #0668d4;
+
+  --chart-blue: #087ad8;
+  --chart-green: #078563;
+  --chart-amber: #b66908;
+  --chart-rose: #cc3f68;
+  --chart-violet: #7657c7;
+  --chart-slate: #617995;
 
   --radius-sm: 6px;
   --radius: 14px;
@@ -199,6 +206,12 @@
   --color-warning-soft: var(--warning-soft);
   --color-danger: var(--danger);
   --color-danger-soft: var(--danger-soft);
+  --color-chart-blue: var(--chart-blue);
+  --color-chart-green: var(--chart-green);
+  --color-chart-amber: var(--chart-amber);
+  --color-chart-rose: var(--chart-rose);
+  --color-chart-violet: var(--chart-violet);
+  --color-chart-slate: var(--chart-slate);
 
   /* Shared component tokens. */
   --color-background: var(--bg);

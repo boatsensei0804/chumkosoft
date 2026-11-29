@@ -16,10 +16,10 @@ export default function BehaviorCharts({ scores, trend }: {
   const added = trend.reduce((sum, point) => sum + point.added, 0);
   const deducted = trend.reduce((sum, point) => sum + point.deducted, 0);
   const counts = [
-    { label: "ต่ำกว่า 50", count: scores.filter((score) => score < 50).length, color: "bg-danger" },
-    { label: "50–79", count: scores.filter((score) => score >= 50 && score < 80).length, color: "bg-warning" },
-    { label: "80–99", count: scores.filter((score) => score >= 80 && score < 100).length, color: "bg-blue" },
-    { label: "100 ขึ้นไป", count: scores.filter((score) => score >= 100).length, color: "bg-success" },
+    { label: "ต่ำกว่า 50", count: scores.filter((score) => score < 50).length, color: "bg-chart-rose" },
+    { label: "50–79", count: scores.filter((score) => score >= 50 && score < 80).length, color: "bg-chart-amber" },
+    { label: "80–99", count: scores.filter((score) => score >= 80 && score < 100).length, color: "bg-chart-blue" },
+    { label: "100 ขึ้นไป", count: scores.filter((score) => score >= 100).length, color: "bg-chart-green" },
   ];
   const figures = [
     { label: "คะแนนรวมภาคเรียน", value: number.format(total), unit: "คะแนน", icon: GraduationCap, className: "bg-brand-soft text-brand-ink" },
@@ -46,13 +46,13 @@ export default function BehaviorCharts({ scores, trend }: {
       <figure className="min-w-0 rounded-2xl border border-line bg-card p-4 shadow-school-panel sm:p-5">
         <figcaption className="flex flex-wrap items-baseline justify-between gap-2">
           <h2 className="font-bold text-ink-strong">คะแนนเพิ่มและหักที่มีผล</h2>
-          <p className="flex gap-3 text-xs text-muted"><span><span className="mr-1 inline-block size-2 rounded-sm bg-success" /> เพิ่ม</span><span><span className="mr-1 inline-block size-2 rounded-sm bg-danger" /> หัก</span></p>
+          <p className="flex gap-3 text-xs text-muted"><span><span className="mr-1 inline-block size-2 rounded-sm bg-chart-green" /> เพิ่ม</span><span><span className="mr-1 inline-block size-2 rounded-sm bg-chart-rose" /> หัก</span></p>
         </figcaption>
         {added || deducted ? <ol className="mt-4 space-y-3">
           {trend.map((point) => <li key={point.start} className="grid gap-1 rounded-lg bg-surface px-2.5 py-2 sm:grid-cols-[7.25rem_minmax(0,1fr)] sm:items-center">
             <span className="text-xs tabular-nums text-muted">{dateLabel(point.start)}{point.start !== point.end && ` – ${dateLabel(point.end)}`}</span>
             <div className="space-y-1">
-              {([{ value: point.added, color: "bg-success", title: "เพิ่ม" }, { value: point.deducted, color: "bg-danger", title: "หัก" }]).map(({ value, color, title }) => <div key={title} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2">
+              {([{ value: point.added, color: "bg-chart-green", title: "เพิ่ม" }, { value: point.deducted, color: "bg-chart-rose", title: "หัก" }]).map(({ value, color, title }) => <div key={title} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2">
                 <div aria-hidden="true" className="h-1.5 overflow-hidden rounded-full bg-surface-sunken"><div style={{ width: `${value / peak * 100}%` }} className={`h-full rounded-full ${color}`} /></div>
                 <span className="min-w-6 text-end text-xs font-semibold tabular-nums text-ink"><span className="sr-only">{title} </span>{number.format(value)}</span>
               </div>)}

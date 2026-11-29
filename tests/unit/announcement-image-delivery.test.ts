@@ -21,6 +21,16 @@ beforeEach(() => {
   mocks.send.mockResolvedValue({ accepted: true }); mocks.batches.mockResolvedValue([{ status: "ACCEPTED", recipientCount: 1 }]);
 });
 describe("announcement attachment delivery", () => {
+  it("blocks new and historical emergency announcements before contacting LINE", async () => {
+    const emergency = { ...input, kind: "EMERGENCY" as const };
+    expect((await createAndSendLineAnnouncement(emergency, "admin")).ok).toBe(false);
+    expect(mocks.audience).not.toHaveBeenCalled();
+    mocks.findUnique.mockResolvedValue({ ...emergency, isDeleted: false, batches: [] });
+    expect((await deliverLineAnnouncement("historical-emergency", "admin")).ok).toBe(false);
+    expect(mocks.create).not.toHaveBeenCalled();
+    expect(mocks.send).not.toHaveBeenCalled();
+    expect(mocks.batches).not.toHaveBeenCalled();
+  });
   it("does not create, upload, or retry announcements while paused", async () => {
     mocks.enabled.mockResolvedValue(false);
     expect((await createAndSendLineAnnouncement(input, "admin")).message).toContain("พักการส่ง");

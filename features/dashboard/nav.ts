@@ -15,7 +15,6 @@ import {
   ScanLine,
   School,
   Settings,
-  Siren,
   UserCheck,
   Users,
   UsersRound,
@@ -45,7 +44,6 @@ const navGroups: NavGroup[] = [
       { key: "timetable-teacher", label: "ตารางสอนของฉัน", href: "/dashboard/timetable", icon: CalendarDays, available: true, roles: ["TEACHER"] },
       { key: "leave-requests", label: "คำขอลา / ขอมาสาย", href: "/dashboard/leave-requests", icon: CalendarX2, available: true },
       { key: "behavior", label: "คะแนนความประพฤติ", href: "/dashboard/behavior", icon: Award, available: true },
-      { key: "emergencies", label: "แจ้งเหตุฉุกเฉิน", href: "/dashboard/emergencies", icon: Siren, available: true },
     ],
   },
   {

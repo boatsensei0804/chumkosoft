@@ -30,7 +30,7 @@ export async function getLineApiSummary(filters: { kind?: string; status?: strin
   const [quota, accepted, failed, recent, announcements, byDay] = await Promise.all([
     getLineQuota(),
     prisma.lineOutboundMessage.count({ where: { status: "ACCEPTED", createdAt: { gte: monthStart } } }),
-    prisma.lineOutboundMessage.count({ where: { status: "FAILED" } }),
+    prisma.lineOutboundMessage.count({ where: { status: "FAILED", kind: { not: "EMERGENCY" } } }),
     prisma.lineOutboundMessage.findMany({
       where: {
         ...(filters.kind === "ATTENDANCE" || filters.kind === "TEACHER_DIGEST" ? { kind: filters.kind } : {}),
@@ -50,18 +50,12 @@ export async function getLineApiSummary(filters: { kind?: string; status?: strin
 export async function retryFailedLineDelivery(id: string) {
   const row = await prisma.lineOutboundMessage.findUnique({ where: { id } });
   if (!row || row.status !== "FAILED") return { ok: false, message: "รายการนี้ไม่อยู่ในสถานะส่งไม่สำเร็จ" };
+  if (row.kind === "EMERGENCY" || row.emergencyIncidentId) return { ok: false, message: "เลิกใช้ระบบแจ้งเหตุฉุกเฉินแล้ว" };
   if (Date.now() - row.createdAt.getTime() > 24 * 60 * 60 * 1000) return { ok: false, message: "LINE retry key มีอายุ 24 ชั่วโมง กรุณาสร้างข้อความใหม่แทนการส่งซ้ำรายการเก่า" };
   const { isLinePushEnabled } = await import("@/features/line/services/line-delivery-settings");
   if (!(await isLinePushEnabled())) return { ok: false, message: "กำลังพักการส่ง LINE อยู่" };
   const { sendLineTextToUsers } = await import("@/lib/line");
   const result = await sendLineTextToUsers([row.recipientId], row.body, row.retryKey);
   await prisma.lineOutboundMessage.update({ where: { id }, data: { status: result.accepted ? "ACCEPTED" : "FAILED", errorCode: result.accepted ? null : result.code, attempts: { increment: 1 }, requestId: result.requestId, acceptedRequestId: result.acceptedRequestId } });
-  if (row.emergencyIncidentId) {
-    const [acceptedCount, failedCount] = await Promise.all([
-      prisma.lineOutboundMessage.count({ where: { emergencyIncidentId: row.emergencyIncidentId, status: "ACCEPTED" } }),
-      prisma.lineOutboundMessage.count({ where: { emergencyIncidentId: row.emergencyIncidentId, status: "FAILED" } }),
-    ]);
-    await prisma.emergencyIncident.update({ where: { id: row.emergencyIncidentId }, data: { lineAcceptedCount: acceptedCount, lineFailedCount: failedCount } });
-  }
   return { ok: result.accepted, message: result.accepted ? result.code === "HTTP_409" ? "LINE ยืนยันว่าคำขอเดิมถูกรับแล้ว ไม่ส่งข้อความซ้ำ" : "LINE รับคำขอส่งแล้ว (ยืนยันการรับคำขอจาก API)" : `LINE ไม่รับคำขอ (${result.code})` };
 }

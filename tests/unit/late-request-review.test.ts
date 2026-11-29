@@ -31,6 +31,12 @@ describe("late request approval", () => {
     expect((await reviewLeaveRequest("request", "APPROVED", "", { ...teacher, staffId: "other" })).ok).toBe(false);
     expect(mocks.transaction).not.toHaveBeenCalled();
   });
+  it("allows an admin and denies any non-staff role even with a matching staff ID", async () => {
+    expect((await reviewLeaveRequest("request", "APPROVED", "", { ...teacher, role: "KIOSK" })).ok).toBe(false);
+    expect(mocks.transaction).not.toHaveBeenCalled();
+    expect((await reviewLeaveRequest("request", "APPROVED", "", { id: "admin", role: "ADMIN", staffId: null })).ok).toBe(true);
+    expect(mocks.tx.leaveRequest.updateMany).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ reviewedByUserId: "admin" }) }));
+  });
   it("cannot refund twice when another reviewer already processed the request", async () => {
     mocks.tx.leaveRequest.updateMany.mockResolvedValue({ count: 0 });
     expect((await reviewLeaveRequest("request", "APPROVED", "", teacher)).ok).toBe(false);

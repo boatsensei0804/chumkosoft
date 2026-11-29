@@ -14,7 +14,7 @@ const metrics = [
   { key: "late", tone: "warning", filter: "LATE", label: "มาสาย", icon: Clock3, chip: "bg-amber-100 text-amber-700" },
   { key: "absent", tone: "danger", filter: "ABSENT", label: "ขาดเรียน", icon: X, chip: "bg-rose-100 text-rose-700" },
   { key: "sickLeave", tone: "blue", filter: "SICK_LEAVE", label: "ลาป่วย", icon: BriefcaseMedical, chip: "bg-sky-100 text-sky-700" },
-  { key: "personalLeave", tone: "brand", filter: "PERSONAL_LEAVE", label: "ลากิจ", icon: CalendarDays, chip: "bg-brand-soft text-brand-ink" },
+  { key: "personalLeave", tone: "violet", filter: "PERSONAL_LEAVE", label: "ลากิจ", icon: CalendarDays, chip: "bg-violet-100 text-violet-800" },
   { key: "unchecked", tone: "slate", filter: "unchecked", label: "ยังไม่เช็ก", icon: CircleHelp, chip: "bg-slate-100 text-slate-700" },
 ] as const;
 const number = (value: number) => value.toLocaleString("th-TH");

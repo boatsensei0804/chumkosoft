@@ -2,10 +2,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { handleTeacherLinePostback } from "@/features/line/services/teacher-line-workspace";
 
 const mocks = vi.hoisted(() => ({
-  teachers: vi.fn(), requests: vi.fn(), request: vi.fn(), attendance: vi.fn(), review: vi.fn(), reply: vi.fn(),
+  teachers: vi.fn(), requests: vi.fn(), request: vi.fn(), attendance: vi.fn(), review: vi.fn(), reply: vi.fn(), points: vi.fn(),
 }));
 vi.mock("@/lib/prisma", () => ({
-  default: { user: { findMany: mocks.teachers }, leaveRequest: { findMany: mocks.requests, findFirst: mocks.request } },
+  default: { user: { findMany: mocks.teachers }, leaveRequest: { findMany: mocks.requests, findFirst: mocks.request }, behaviorPointEntry: { groupBy: mocks.points } },
 }));
 vi.mock("@/lib/line", () => ({ replyLineMessage: mocks.reply }));
 vi.mock("@/features/attendance/services/daily-roll-call-service", () => ({ getDailyRollCallOverview: mocks.attendance }));
@@ -15,10 +15,11 @@ beforeEach(() => {
   vi.resetAllMocks();
   mocks.teachers.mockResolvedValue([{ id: "teacher-1", role: "TEACHER", staffId: "staff-1" }]);
   mocks.reply.mockResolvedValue(true);
+  mocks.points.mockResolvedValue([]);
 });
 
 const request = {
-  id: "leave-1", kind: "LATE", reason: "มีนัดหมาย",
+  id: "leave-1", termId: "term-1", studentId: "student-1", kind: "LATE", reason: "มีนัดหมาย",
   startDate: new Date("2026-11-22"), endDate: new Date("2026-11-22"),
   expectedArrivalTime: "09:00", classroom: { code: "ม.1/1" },
   student: { firstName: "นักเรียน", lastName: "ตัวอย่าง" },
@@ -61,6 +62,16 @@ describe("teacher LINE workspace", () => {
     await handleTeacherLinePostback("line-1", "teacher|choose-approval|leave-1", "reply-1");
     expect(mocks.review).not.toHaveBeenCalled();
     expect(JSON.stringify(mocks.reply.mock.calls)).toContain("teacher|approve|leave-1");
+  });
+
+  it.each([[49, true], [50, false]])("marks a score of %i correctly on the confirmation card", async (score, flagged) => {
+    mocks.request.mockResolvedValue(request);
+    mocks.points.mockResolvedValue([{ studentId: "student-1", _sum: { delta: score - 100 } }]);
+    await handleTeacherLinePostback("line-1", "teacher|choose-approval|leave-1", "reply-1");
+    const card = JSON.stringify(mocks.reply.mock.calls);
+    expect(card).toContain(`คะแนนความประพฤติ ${score} คะแนน`);
+    expect(card.includes("ต่ำกว่า 50")).toBe(flagged);
+    expect(mocks.review).not.toHaveBeenCalled();
   });
 
   it("rejects unknown rejection reasons before loading any request", async () => {

@@ -100,6 +100,7 @@ export async function handleLeaveLineMessage(lineUserId: string, text: string, r
     request = await prisma.leaveRequest.create({ data: {
       studentId: student.id, termId: term.id, classroomId: enrollment.classroomId,
       parentLineUserId: lineUserId, lineMessageId, kind, expectedArrivalTime, startDate, endDate, reason,
+      status: "PENDING",
       advisorLineTargets, advisorNotifyRetryKey: randomUUID(),
     } });
   } catch (error) {
