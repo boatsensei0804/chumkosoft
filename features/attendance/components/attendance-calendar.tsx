@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { CalendarDays, CheckCircle2, ChevronLeft, ChevronRight, Circle, CircleAlert, Minus } from "lucide-react";
+import { CalendarDays, Check, ChevronLeft, ChevronRight, CircleAlert } from "lucide-react";
 import type { AttendanceCalendarDay } from "@/features/attendance/types";
 import { attendanceUrl } from "./attendance-room-cards";
 
@@ -11,6 +11,18 @@ export interface AttendanceCalendarProps {
 }
 
 const WEEKDAYS = ["อา.", "จ.", "อ.", "พ.", "พฤ.", "ศ.", "ส."];
+const denseNumber = new Intl.NumberFormat("th-TH", { useGrouping: false });
+const dayCell = "min-h-20 @lg/calendar:min-h-24 border-b border-r border-line";
+
+function dayPresentation(day: AttendanceCalendarDay | undefined, mode: AttendanceCalendarProps["mode"], future: boolean) {
+  const noSessionLabel = mode === "class" ? "ไม่มีคาบ" : "ไม่มีรอบ";
+  if (!day) return { kind: "neutral", label: future ? "ยังไม่ถึงวัน" : "ไม่มีข้อมูล" } as const;
+  if (day.state === "no-session") return { kind: "neutral", label: noSessionLabel } as const;
+  if (day.total === 0) return { kind: "neutral", label: "ไม่มีรายชื่อ" } as const;
+  if (future && day.checked === 0) return { kind: "neutral", label: "ยังไม่ถึงวัน" } as const;
+  if (day.unchecked === 0) return { kind: "complete", label: "ครบแล้ว" } as const;
+  return { kind: "review", label: `รอตรวจ ${denseNumber.format(day.unchecked)}` } as const;
+}
 
 function dateInMonth(month: string, currentDate: string): string {
   const day = Number(currentDate.slice(8, 10)) || 1;
@@ -43,7 +55,7 @@ export default function AttendanceCalendar({
   const unit = mode === "class" ? "รายการ" : "คน";
   const dayIconClass = "grid size-11 place-items-center rounded-lg text-brand-ink hover:bg-brand-soft";
   return (
-    <section className="min-w-0 overflow-hidden rounded-2xl border border-school-panel-border bg-card" aria-label="ปฏิทินการเช็คชื่อ">
+    <section className="@container/calendar min-w-0 overflow-hidden rounded-2xl border border-school-panel-border bg-card" aria-label="ปฏิทินการเช็คชื่อ">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-3 py-3 sm:px-5">
         <div className="flex items-center gap-2.5">
           <span className="grid size-8 place-items-center rounded-lg bg-brand-soft text-brand-ink" aria-hidden="true">
@@ -61,58 +73,61 @@ export default function AttendanceCalendar({
         </div>
       </div>
 
-      <div>
-        <div className="w-full">
-          <div className="grid grid-cols-7 border-b border-line bg-surface">
-            {WEEKDAYS.map((weekday) => (
-              <div key={weekday} className="px-0.5 py-2 text-center text-[11px] font-semibold text-muted sm:text-xs">{weekday}</div>
-            ))}
-          </div>
-          <div className="grid grid-cols-7">
-            {Array.from({ length: firstDay }, (_, i) => <div key={`blank-${i}`} className="min-h-17 border-b border-r border-line bg-surface/50" aria-hidden="true" />)}
-            {Array.from({ length: daysInMonth }, (_, i) => {
-              const number = i + 1;
-              const iso = `${yearText}-${monthText}-${String(number).padStart(2, "0")}`;
-              const day = dayByDate.get(iso);
-              const selected = iso === selectedDate;
-              const Icon = day?.state === "complete" ? CheckCircle2 : day?.state === "partial" ? CircleAlert : day?.state === "no-session" ? Minus : Circle;
-              const statusColor = day?.state === "complete" ? "text-success" : day?.state === "partial" ? "text-warning" : "text-faint";
-              return (
-                <Link
-                  key={iso}
-                  href={attendanceUrl(mode, iso, month)}
-                  prefetch={false}
-                  scroll={false}
-                  aria-current={selected ? "date" : undefined}
-                  aria-label={`${number} ${monthLabel}${day?.state === "no-session" ? ", ไม่มีรอบเช็กชื่อ" : day ? `, บันทึกแล้ว ${day.checked} ${unit}, ยังไม่เช็ก ${day.unchecked} ${unit}, มาสาย ${day.late} ${unit}` : ", ยังไม่มีข้อมูล"}`}
-                  className={`group min-w-0 min-h-17 border-b border-r border-line p-1 transition-colors hover:bg-brand-softer ${selected ? "bg-brand-soft ring-2 ring-inset ring-brand" : "bg-bg"}`}
-                >
-                  <div className="flex items-center justify-between gap-1">
-                    <span className={`grid size-5 place-items-center rounded-full text-xs font-semibold tabular ${selected ? "bg-brand text-white" : "text-ink-strong group-hover:bg-brand-soft"}`}>{number}</span>
-                    {day && <Icon className={`size-3 ${statusColor}`} aria-hidden="true" />}
-                  </div>
-                  {day?.state === "no-session" ? (
-                    <p className="mt-1 text-[9px] leading-tight text-faint sm:text-[10px]">{mode === "class" ? "ไม่มีคาบ" : day.total === 0 ? "ไม่มีรายชื่อ" : "วันหยุด"}</p>
-                  ) : day ? (
-                    <div className="mt-1 space-y-0.5 text-[9px] leading-tight tabular sm:text-[10px]">
-                      <p className="text-success"><span aria-hidden="true">✓ </span>{day.checked}</p>
-                      <p className="text-muted"><span aria-hidden="true">○ </span>{day.unchecked}</p>
-                      <p className={day.late > 0 ? "font-semibold text-warning" : "text-faint"}><span aria-hidden="true">ส </span>{day.late}</p>
-                    </div>
-                  ) : null}
-                </Link>
-              );
-            })}
-          </div>
-        </div>
+      <div className="grid grid-cols-7 border-b border-line bg-surface">
+        {WEEKDAYS.map((weekday) => (
+          <div key={weekday} className="px-0.5 py-2 text-center text-xs font-semibold text-muted">{weekday}</div>
+        ))}
+      </div>
+      <div className="grid grid-cols-7">
+        {Array.from({ length: firstDay }, (_, index) => (
+          <div key={index} className={`${dayCell} bg-surface/60`} aria-hidden="true" />
+        ))}
+        {Array.from({ length: daysInMonth }, (_, index) => {
+          const number = index + 1;
+          const iso = `${yearText}-${monthText}-${String(number).padStart(2, "0")}`;
+          const day = dayByDate.get(iso);
+          const selected = iso === selectedDate;
+          const presentation = dayPresentation(day, mode, iso > today);
+          const isComplete = presentation.kind === "complete";
+          const showCounts = day !== undefined && presentation.kind !== "neutral";
+          const checkedLabel = mode === "school" ? "เข้าแล้ว" : "เช็กแล้ว";
+          const description = showCounts
+            ? `${checkedLabel} ${day.checked} จาก ${day.total} ${unit}, ${isComplete ? "ครบแล้ว" : `${presentation.label} ${unit}`}`
+            : presentation.label;
+          const surface = isComplete ? "bg-success-soft/70" : showCounts ? "bg-warning-soft/65" : "bg-surface/60";
+
+          return (
+            <Link
+              key={iso}
+              href={attendanceUrl(mode, iso, month)}
+              prefetch={false}
+              scroll={false}
+              aria-current={selected ? "date" : undefined}
+              aria-label={`${number} ${monthLabel}, ${description}`}
+              className={`${dayCell} group relative flex min-w-0 flex-col items-start gap-1 px-0.5 py-1.5 transition-colors hover:bg-brand-softer focus-visible:z-10 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand @lg/calendar:px-2 @lg/calendar:py-2 ${surface} ${selected ? "z-10 ring-2 ring-inset ring-brand" : ""}`}
+            >
+              <div className="flex w-full min-w-0 items-center justify-between gap-0.5">
+                <span className={`grid size-5 shrink-0 place-items-center rounded-full text-xs font-bold tabular-nums @lg/calendar:size-6 @lg/calendar:text-sm ${selected ? "bg-brand text-white" : "text-ink-strong"}`}>{number}</span>
+                {showCounts && (isComplete
+                  ? <Check className="size-3 shrink-0 text-success @lg/calendar:size-4" aria-hidden="true" />
+                  : <CircleAlert className="size-3 shrink-0 text-warning @lg/calendar:size-4" aria-hidden="true" />)}
+              </div>
+              {showCounts && (
+                <div className="w-full wrap-anywhere px-0.5 text-xs leading-tight font-bold tabular-nums text-ink-strong @lg/calendar:text-lg">
+                  {denseNumber.format(day.checked)}/<wbr />{denseNumber.format(day.total)}
+                </div>
+              )}
+              <span className={`w-full wrap-anywhere px-0.5 text-[10px] leading-tight font-semibold @lg/calendar:text-xs ${isComplete ? "text-success" : showCounts ? "text-warning" : "text-muted"}`}>
+                {presentation.label}
+              </span>
+            </Link>
+          );
+        })}
       </div>
 
-      <div className="flex flex-wrap gap-x-3 gap-y-1 border-t border-line bg-surface px-3 py-2 text-[11px] text-muted sm:px-5">
-        <span className="inline-flex items-center gap-1.5"><CheckCircle2 className="size-3.5 text-success" />ครบแล้ว</span>
-        <span className="inline-flex items-center gap-1.5"><CircleAlert className="size-3.5 text-warning" />บันทึกบางส่วน</span>
-        <span className="inline-flex items-center gap-1.5"><Circle className="size-3.5 text-faint" />ยังไม่เช็ค</span>
-        {mode !== "school" && <span className="inline-flex items-center gap-1.5"><Minus className="size-3.5 text-faint" />{mode === "class" ? "ไม่มีคาบ" : "วันหยุด"}</span>}
-        <span className="w-full text-faint">{mode === "school" ? "✓ เข้าแล้ว · ○ ยังไม่มีบันทึกเข้า · ส สาย" : "✓ เช็กแล้ว · ○ ยังไม่เช็ก · ส สาย"}</span>
+      <div className="flex flex-wrap gap-x-3 gap-y-1 border-t border-line bg-surface px-3 py-2.5 text-xs text-muted sm:px-5">
+        <span className="font-semibold text-ink">{mode === "school" ? "เข้าแล้ว / ทั้งหมด" : "เช็กแล้ว / ทั้งหมด"}</span>
+        <span>{mode === "school" ? "รอตรวจ = ยังไม่มีบันทึกเข้า" : "รอตรวจ = ยังไม่ได้เช็กชื่อ"}</span>
       </div>
     </section>
   );

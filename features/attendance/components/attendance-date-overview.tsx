@@ -18,6 +18,12 @@ export default function AttendanceDateOverview({ distribution, ...props }: Atten
   const uncheckedLabel = school ? "ยังไม่มีบันทึกเข้า" : "ยังไม่เช็กชื่อ";
   const progress = day?.total ? Math.round(day.checked / day.total * 100) : 0;
   const noSession = day?.state === "no-session";
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Bangkok" }).format(new Date());
+  const future = props.selectedDate > today && !day?.checked;
+  const unavailable = !day ? "ยังไม่มีข้อมูลเช็กชื่อในวันที่เลือก"
+    : noSession ? classMode ? "ไม่มีคาบเรียนในวันที่เลือก" : "ไม่มีรอบเช็กชื่อในวันที่เลือก"
+    : !day.total ? "ยังไม่มีรายชื่อสำหรับวันที่เลือก"
+    : future ? "ยังไม่ถึงวันเช็กชื่อ" : null;
   const graph = distribution ?? [
     { label: checkedLabel, value: day?.checked ?? 0, tone: "brand" },
     { label: uncheckedLabel, value: day?.unchecked ?? 0, tone: "slate" },
@@ -26,19 +32,19 @@ export default function AttendanceDateOverview({ distribution, ...props }: Atten
   return (
     <section id="attendance-calendar" aria-label="ปฏิทินและสรุปวันที่เลือก" className="grid scroll-mt-20 items-start gap-4 xl:grid-cols-[minmax(0,1.25fr)_minmax(330px,0.75fr)]">
       <AttendanceCalendar {...props} />
-      <aside aria-labelledby="attendance-day-title" className="min-w-0 rounded-2xl border border-school-panel-border bg-card">
+      <aside aria-labelledby="attendance-day-title" className="min-w-0 overflow-hidden rounded-2xl border border-school-panel-border bg-card">
         <header className="border-b border-school-panel-border bg-school-panel-tint px-4 py-4 sm:px-5">
-          <h2 id="attendance-day-title" className="text-base font-bold text-ink-strong">รายละเอียดวันที่เลือก</h2>
-          <p className="mt-1 text-sm text-brand-ink">{attendanceDateLabel(props.selectedDate)}</p>
+          <h2 id="attendance-day-title" className="text-sm font-semibold text-brand-ink">รายละเอียดวันที่เลือก</h2>
+          <p className="mt-1 text-lg leading-snug font-bold text-ink-strong">{attendanceDateLabel(props.selectedDate)}</p>
         </header>
-        {day ? (
+        {day && !unavailable ? (
           <div className="p-4 sm:p-5">
             <dl className="grid grid-cols-2 gap-2.5">
               {[
-                { label: classMode ? "รายการทั้งหมดตามวิชา" : "นักเรียนทั้งหมด", count: day.total, icon: UsersRound, tone: "bg-brand-soft text-brand-ink" },
                 { label: checkedLabel, count: day.checked, icon: CalendarCheck, tone: "bg-success-soft text-success" },
-                { label: uncheckedLabel, count: day.unchecked, icon: ClipboardList, tone: "bg-surface-2 text-ink" },
-                { label: "มาสาย", count: day.late, icon: Clock3, tone: "bg-warning-soft text-warning" },
+                { label: uncheckedLabel, count: day.unchecked, icon: ClipboardList, tone: day.unchecked > 0 ? "bg-warning-soft text-warning" : "bg-surface-2 text-ink" },
+                { label: classMode ? "รายการทั้งหมดตามวิชา" : "นักเรียนทั้งหมด", count: day.total, icon: UsersRound, tone: "bg-brand-soft text-brand-ink" },
+                { label: "มาสาย", count: day.late, icon: Clock3, tone: "bg-surface-2 text-ink" },
               ].map(({ label, count, icon: Icon, tone }) => (
                 <div key={label} className={`min-w-0 rounded-xl px-3 py-2.5 ${tone}`}>
                   <dt className="flex min-h-9 items-start gap-1.5 text-xs font-medium leading-snug">
@@ -48,18 +54,16 @@ export default function AttendanceDateOverview({ distribution, ...props }: Atten
                 </div>
               ))}
             </dl>
-            {noSession ? <p className="mt-4 text-sm text-muted">{classMode ? "ไม่มีคาบเรียนในวันที่เลือก" : "ไม่มีรอบเช็กชื่อในวันที่เลือก"}</p> : (
-              <div className="mt-5 border-t border-line pt-4">
-                <div className="mb-2 flex items-baseline justify-between gap-2">
-                  <h3 className="text-sm font-semibold text-ink-strong">{school ? "สัดส่วนการเข้าโรงเรียน" : "ความคืบหน้าการเช็กชื่อ"}</h3>
-                  <strong className="tabular-nums text-brand-ink">{progress}%</strong>
-                </div>
-                <StatusDistribution label="สัดส่วนสถานะวันที่เลือก" items={graph} unit={unit} />
+            <div className="mt-5 border-t border-line pt-4">
+              <div className="mb-2 flex items-baseline justify-between gap-2">
+                <h3 className="text-sm font-semibold text-ink-strong">{school ? "สัดส่วนการเข้าโรงเรียน" : "ความคืบหน้าการเช็กชื่อ"}</h3>
+                <strong className="tabular-nums text-brand-ink">{progress}%</strong>
               </div>
-            )}
+              <StatusDistribution label="สัดส่วนสถานะวันที่เลือก" items={graph} unit={unit} />
+            </div>
             {classMode && day.total > 0 && <p className="mt-4 text-xs text-muted">นักเรียนคนเดียวกันนับแยกตามรายวิชา</p>}
           </div>
-        ) : <p className="p-4 text-sm text-muted sm:p-5">ยังไม่มีข้อมูลเช็กชื่อในวันที่เลือก</p>}
+        ) : <p className="p-4 text-sm text-muted sm:p-5">{unavailable}</p>}
       </aside>
     </section>
   );
