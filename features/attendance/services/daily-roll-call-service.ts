@@ -84,11 +84,15 @@ export async function getDailyRollCallOverview(dateISO: string, advisorStaffId?:
   const classrooms = await repo.findClassrooms(term.id, term.academicYearId, advisorStaffId);
   const [records, classroomStudents, gateEntries] = await Promise.all([
     repo.findRecords(term.id, date, classrooms.map((classroom) => classroom.id)),
-    Promise.all(classrooms.map(async (classroom) => [classroom.id, await repo.findEnrolledStudents(term.id, classroom.id)] as const)),
+    repo.findEnrolledRoster(term.id, classrooms.map((classroom) => classroom.id)),
     repo.findGateEntries(term.id, date),
   ]);
-  const totals = new Map(classroomStudents.map(([id, students]) => [id, students.length]));
-  const classroomByStudent = new Map(classroomStudents.flatMap(([id, students]) => students.map((student) => [student.id, id] as const)));
+  const totals = new Map<string, number>();
+  const classroomByStudent = new Map<string, string>();
+  for (const { classroomId, studentId } of classroomStudents) {
+    totals.set(classroomId, (totals.get(classroomId) ?? 0) + 1);
+    classroomByStudent.set(studentId, classroomId);
+  }
   const validRecords = records.filter((record) => classroomByStudent.get(record.studentId) === record.classroomId);
   const recorded = new Set(validRecords.map((record) => record.studentId));
   const counts = new Map<string, Record<DailyRollCallStatusKey, number>>();

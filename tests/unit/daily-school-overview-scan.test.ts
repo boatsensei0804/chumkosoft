@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const repo = vi.hoisted(() => ({
   getActiveTerm: vi.fn(), findClassrooms: vi.fn(), findRecords: vi.fn(),
-  findEnrolledStudents: vi.fn(), findGateEntries: vi.fn(),
+  findEnrolledRoster: vi.fn(), findGateEntries: vi.fn(),
 }));
 vi.mock("@/features/attendance/repositories/daily-roll-call-repository", () => repo);
 vi.mock("@/lib/prisma", () => ({ default: {} }));
@@ -12,7 +12,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   repo.getActiveTerm.mockResolvedValue({ id: "term", academicYearId: "year" });
   repo.findClassrooms.mockResolvedValue([{ id: "room", code: "1/1", gradeLevel: "ป.1" }]);
-  repo.findEnrolledStudents.mockResolvedValue([{ id: "on-time" }, { id: "late" }, { id: "leave" }]);
+  repo.findEnrolledRoster.mockResolvedValue(["on-time", "late", "leave"].map((studentId) => ({ studentId, classroomId: "room" })));
   repo.findRecords.mockResolvedValue([{ classroomId: "room", studentId: "leave", status: "SICK_LEAVE" }]);
   repo.findGateEntries.mockResolvedValue([
     { studentId: "on-time", isLate: false },

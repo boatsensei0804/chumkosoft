@@ -12,6 +12,8 @@ import { Textarea } from "@/components/ui/textarea";
 import type { AdmsUploadResult } from "@/features/faces/zkteco-upload-result";
 import { idleAction } from "@/types/form";
 import { manageAdmsDevice } from "./actions";
+import LiveVerificationDialog from "./live-verification-dialog";
+import UserIdCheckDialog from "./user-id-check-dialog";
 import { openScannerDisplay } from "../actions";
 
 type ScanRecord = {
@@ -89,7 +91,7 @@ export default function ZktecoRegistry({ devices, kiosks, inheritedIps, now }: {
       <header className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-card px-4 py-4 shadow-school-panel sm:px-5">
         <div>
           <h2 id="scanner-registry-heading" className="text-lg font-bold text-ink-strong">เครื่องสแกน ZKTeco</h2>
-          <p className="mt-1 text-sm text-muted">ลงทะเบียนแล้ว {devices.length} เครื่อง · ใช้รหัสนักเรียนแบบไม่มีขีดเป็น User ID</p>
+          <p className="mt-1 text-sm text-muted">ลงทะเบียนแล้ว {devices.length} เครื่อง · ใช้รหัสนักเรียนเป็น User ID บนเครื่อง</p>
         </div>
         <div className="flex flex-wrap gap-2">
           {devices.length > 0 && (
@@ -140,12 +142,15 @@ export default function ZktecoRegistry({ devices, kiosks, inheritedIps, now }: {
                   {device.kioskActive && (
                     <form action={openScannerDisplay}>
                       <input type="hidden" name="deviceId" value={device.id} />
+                      <input type="hidden" name="from" value="points" />
                       <Button type="submit" className="h-11"><Monitor aria-hidden="true" /> เปิดจอของเครื่องนี้</Button>
                     </form>
                   )}
                   {device.kioskActive && (
                     <Button asChild variant="outline" className="h-11"><Link href={`/kiosk/login?device=${device.id}`} target="_blank" rel="noopener">ลิงก์เข้าสู่จอนี้</Link></Button>
                   )}
+                  {device.enabled && device.kioskActive && <LiveVerificationDialog deviceId={device.id} deviceName={device.name} />}
+                  <UserIdCheckDialog deviceId={device.id} deviceName={device.name} />
                   <Button type="button" variant="outline" className="h-11" onClick={(event) => { trigger.current = event.currentTarget; setEditor(device); }}>
                     <Settings2 aria-hidden="true" /> ตั้งค่าเครื่อง
                   </Button>

@@ -41,14 +41,15 @@ export async function getSchoolEntryCalendar(
 ): Promise<AttendanceCalendarDay[] | null> {
   const range = monthRange(month);
   if (!range) return null;
-  const term = await repo.getActiveTerm();
-  if (!term) return [];
+  const [term, classrooms] = await Promise.all([repo.getActiveTerm(), listEntryClassrooms(advisorStaffId)]);
+  const classroomIds = classrooms.filter((room) => !classroomId || room.id === classroomId).map((room) => room.id);
+  if (!term || !classroomIds.length) return [];
 
   const [students, records] = await Promise.all([
-    repo.findEnrolledStudents(term.id, classroomId || undefined, advisorStaffId),
+    repo.findEntryEnrollmentKeys(term.id, classroomIds),
     repo.findEntriesInRange(term.id, range.start, range.end),
   ]);
-  const studentIds = new Set(students.map((student) => student.id));
+  const studentIds = new Set(students.map((student) => student.studentId));
   const byDate = new Map<string, typeof records>();
   for (const record of records) {
     if (!studentIds.has(record.studentId) || !record.checkInAt) continue;
@@ -58,7 +59,7 @@ export async function getSchoolEntryCalendar(
     byDate.set(key, group);
   }
 
-  const total = students.length;
+  const total = studentIds.size;
   const numberOfDays = new Date(Date.UTC(range.year, range.monthIndex + 1, 0)).getUTCDate();
   return Array.from({ length: numberOfDays }, (_, index): AttendanceCalendarDay => {
     const date = new Date(Date.UTC(range.year, range.monthIndex, index + 1));
@@ -79,6 +80,30 @@ export async function getSchoolEntryCalendar(
 /** Classroom filter options. `advisorStaffId` limits to a teacher's homeroom(s); null = admin (all). */
 export async function listEntryClassrooms(advisorStaffId?: string | null): Promise<ClassroomOption[]> {
   return repo.findClassroomsForActiveYear(advisorStaffId);
+}
+
+export async function getSchoolEntryOverview(dateISO: string, advisorStaffId?: string | null) {
+  const date = parseCalendarDate(dateISO);
+  if (!date) return [];
+  const [term, classrooms] = await Promise.all([repo.getActiveTerm(), listEntryClassrooms(advisorStaffId)]);
+  if (!term || !classrooms.length) return [];
+  const [enrollments, entries] = await Promise.all([
+    repo.findEntryEnrollmentKeys(term.id, classrooms.map((room) => room.id)),
+    repo.findEntries(term.id, date),
+  ]);
+  const byStudent = new Map(entries.map((entry) => [entry.studentId, entry]));
+  const byRoom = new Map(classrooms.map((room) => [room.id, { ...room, total: 0, present: 0, late: 0, left: 0 }]));
+  for (const enrollment of enrollments) {
+    const room = byRoom.get(enrollment.classroomId);
+    if (!room) continue;
+    room.total += 1;
+    const entry = byStudent.get(enrollment.studentId);
+    if (!entry?.checkInAt) continue;
+    room.present += 1;
+    if (entry.isLate) room.late += 1;
+    if (entry.checkOutAt) room.left += 1;
+  }
+  return [...byRoom.values()];
 }
 
 /**

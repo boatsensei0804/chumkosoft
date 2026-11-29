@@ -28,10 +28,14 @@ export const admsDeviceSchema = z.object({
 });
 type AdmsDeviceInput = z.infer<typeof admsDeviceSchema>;
 
-export async function listAdmsDevices() {
+export function registeredAdmsDevices(): Prisma.ScannerDeviceWhereInput {
   const legacy = legacyAdmsDevice();
+  return { removedAt: null, OR: [{ admsSerial: { not: null } }, ...(legacy ? [{ id: legacy.id, admsSerial: null }] : [])] };
+}
+
+export async function listAdmsDevices() {
   return prisma.scannerDevice.findMany({
-    where: { removedAt: null, OR: [{ admsSerial: { not: null } }, ...(legacy ? [{ id: legacy.id, admsSerial: null }] : [])] },
+    where: registeredAdmsDevices(),
     select: {
       id: true, name: true, admsLocation: true, admsSerial: true, admsEnabled: true,
       admsLastSeenAt: true, admsLastSyncAt: true, admsLastUploadAt: true, admsLastUploadResult: true, admsAllowedIps: true,

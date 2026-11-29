@@ -3,25 +3,28 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { logoutDisplay } from "@/features/auth/actions";
 import { Button } from "@/components/ui/button";
-import BrandMark from "@/features/dashboard/components/brand-mark";
 import LiveScanDisplay from "@/features/faces/components/live-scan-display";
-import { listLiveScanDevices } from "@/features/faces/services/live-scan-service";
-import { getDisplayViewer } from "@/features/faces/services/live-scan-service";
+import { getDisplayViewer, listLiveScanDevices } from "@/features/faces/services/live-scan-service";
 
 export const metadata: Metadata = { title: "จอแสดงผลการสแกน · Chumkosoft" };
 
-export default async function ScanPage({ searchParams }: { searchParams: Promise<{ device?: string }> }) {
+export default async function ScanPage({ searchParams }: { searchParams: Promise<{ device?: string; from?: string }> }) {
   const [viewer, params] = await Promise.all([getDisplayViewer(), searchParams]);
   if (!viewer) redirect(params.device ? `/kiosk/login?device=${encodeURIComponent(params.device)}` : "/kiosk/login");
   const devices = await listLiveScanDevices(viewer);
   const device = params.device ? devices.find(({ id }) => id === params.device) : devices[0];
+  const backHref = params.from === "points" ? `/dashboard/kiosk${device ? `#scanner-${device.id}` : ""}`
+    : params.from === "devices" ? `/dashboard/kiosk?view=devices${device ? `#equipment-${device.id}` : ""}`
+    : params.from === "kiosk" ? `/scanner-devices${device ? `#equipment-${device.id}` : ""}` : null;
 
   return (
-    <div className="flex min-h-dvh flex-col bg-card text-ink">
-      <header className="border-b border-line">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-5 py-4 sm:px-8">
-          <BrandMark />
-          <div className="flex flex-wrap items-center gap-2">
+    <LiveScanDisplay
+      key={device?.id ?? "none"}
+      deviceId={device?.id ?? null}
+      deviceName={device?.name}
+      controls={(
+          <footer className="mt-2 flex flex-wrap items-center justify-end gap-2 border-t border-line pt-2">
+            {backHref && <Button asChild variant="ghost" className="mr-auto min-h-11"><Link href={backHref}>กลับไปจัดการเครื่อง</Link></Button>}
             {!device && params.device && (
               <Button asChild variant="outline"><Link href={`/kiosk/login?device=${encodeURIComponent(params.device)}`}>เข้าสู่จอของเครื่องที่เลือก</Link></Button>
             )}
@@ -33,11 +36,9 @@ export default async function ScanPage({ searchParams }: { searchParams: Promise
                 <Button type="submit" variant="outline" className="min-h-10">เลือก</Button>
               </form>
             )}
-            <form action={logoutDisplay}><Button variant="ghost">ออกจากจอ Kiosk</Button></form>
-          </div>
-        </div>
-      </header>
-      <LiveScanDisplay key={device?.id ?? "all"} deviceId={device?.id ?? null} deviceName={device?.name} hasDevices={Boolean(device)} />
-    </div>
+            <form action={logoutDisplay}><Button type="submit" variant="ghost" className="min-h-11">ออกจากจอ Kiosk</Button></form>
+          </footer>
+      )}
+    />
   );
 }

@@ -9,7 +9,6 @@ import {
   LayoutDashboard,
   Link2,
   MapPin,
-  Megaphone,
   MessageSquare,
   ScanFace,
   ScanLine,
@@ -69,9 +68,8 @@ const navGroups: NavGroup[] = [
     icon: MessageSquare,
     items: [
       { key: "guardians", label: "ผู้ปกครอง", href: "/dashboard/guardians", icon: UserCheck, available: true },
-      { key: "line", label: "LINE / แจ้งเตือน", href: "/dashboard/line", icon: MessageSquare, available: true, roles: ["ADMIN"] },
+      { key: "line", label: "แจ้งเตือนและประกาศ LINE", href: "/dashboard/line", icon: MessageSquare, available: true, roles: ["ADMIN"] },
       { key: "my-line", label: "LINE ของฉัน", href: "/dashboard/my-line", icon: Link2, available: true, roles: ["TEACHER"] },
-      { key: "line-announcements", label: "ส่งประกาศ LINE", href: "/dashboard/line-announcements", icon: Megaphone, available: true, roles: ["ADMIN"] },
     ],
   },
   {

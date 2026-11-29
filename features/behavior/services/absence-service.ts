@@ -80,6 +80,7 @@ async function getAbsenceScannerStatus(db: Prisma.TransactionClient, date: Date,
       id: true, name: true, admsSerial: true, admsLastSeenAt: true, admsLastUploadAt: true, admsLastUploadResult: true,
       lastSeenAt: true, pendingCount: true, cameraActive: true,
       kioskUser: { select: { role: true, isDeleted: true, isActive: true } },
+      verificationSessions: { where: { startedAt: { lte: now }, endsAt: { gt: now } }, take: 1, select: { id: true } },
     },
   });
   const deviceHealth = devices.map((device) => {
@@ -87,7 +88,7 @@ async function getAbsenceScannerStatus(db: Prisma.TransactionClient, date: Date,
     if (device.admsSerial || device.id === legacy?.id) {
       const outcome = admsUploadResultSchema.safeParse(device.admsLastUploadResult).data;
       return {
-        name: device.name, ready: accountReady, lastSeen: device.admsLastSeenAt, pendingCount: 0,
+        name: device.name, ready: accountReady && device.verificationSessions.length === 0, lastSeen: device.admsLastSeenAt, pendingCount: 0,
         failureAt: outcome?.outcome === "synced" ? null : device.admsLastUploadAt,
       };
     }

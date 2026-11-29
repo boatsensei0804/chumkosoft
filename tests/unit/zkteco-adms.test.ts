@@ -2,10 +2,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { GET, POST } from "@/app/api/internal/zkteco-adms/[command]/route";
 import { GET as scannerGet, POST as scannerPost } from "@/app/iclock/[command]/route";
 
-const { device, batch, recordedScans, students, updateDevice, networks } = vi.hoisted(() => ({ device: vi.fn(), batch: vi.fn(), recordedScans: vi.fn(), students: vi.fn(), updateDevice: vi.fn(), networks: vi.fn() }));
+const { device, batch, recordedScans, students, updateDevice, networks, verification } = vi.hoisted(() => ({ device: vi.fn(), batch: vi.fn(), recordedScans: vi.fn(), students: vi.fn(), updateDevice: vi.fn(), networks: vi.fn(), verification: vi.fn() }));
 vi.mock("@/lib/prisma", () => ({
   default: { scannerDevice: { findFirst: device, updateMany: updateDevice }, scannerSyncEvent: { findMany: recordedScans }, student: { findMany: students }, zktecoNetworkSetting: { findUnique: networks } },
 }));
+vi.mock("@/features/faces/services/zkteco-verification", () => ({ recordVerificationScans: verification }));
 vi.mock("@/lib/rate-limit", () => ({ rateLimit: async () => ({ ok: true }) }));
 vi.mock("@/features/faces/services/scanner-sync", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/features/faces/services/scanner-sync")>(), processScannerBatch: batch,
@@ -20,6 +21,7 @@ function configure() {
   vi.stubEnv("ZKTECO_ADMS_SERIAL", "MB10TEST");
   vi.stubEnv("ZKTECO_ADMS_DEVICE_ID", deviceId);
   recordedScans.mockResolvedValue([]);
+  verification.mockResolvedValue(new Set());
   students.mockImplementation(async ({ where }) => where.studentCode.in.includes("001") ? [{ studentCode: "001" }] : []);
   networks.mockResolvedValue(null);
   device.mockImplementation(async ({ where }) => where.OR.some((condition: { admsSerial?: string }) => condition.admsSerial === "MB10TEST")
@@ -44,6 +46,16 @@ afterEach(() => {
 });
 
 describe("ZKTeco ADMS receiver", () => {
+  it("acknowledges face and fingerprint tests without calling the attendance and LINE pipeline", async () => {
+    configure();
+    verification.mockImplementation(async (_device, scans) => new Set(scans.map(({ eventKey }: { eventKey: string }) => eventKey)));
+    const response = await POST(request("SN=MB10TEST&table=ATTLOG", "001\t2026-11-27 08:00:00\t0\t15\n001\t2026-11-27 08:00:02\t0\t1"), context);
+    expect(await response.text()).toBe("OK: 2");
+    expect(verification).toHaveBeenCalledWith(deviceId, [expect.objectContaining({ verification: "15" }), expect.objectContaining({ verification: "1" })], expect.any(Date));
+    expect(batch).not.toHaveBeenCalled();
+    expect(updateDevice).toHaveBeenCalledWith({ where: { id: deviceId }, data: { admsLastSeenAt: expect.any(Date) } });
+  });
+
   it("rejects a missing credential and a different device serial", async () => {
     configure();
     expect((await GET(request("SN=MB10TEST&options=all", undefined, "wrong"), context)).status).toBe(401);

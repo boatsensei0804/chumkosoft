@@ -5,6 +5,6 @@ import { retryFailedLineDelivery } from "@/features/line/services/message-api-su
 export async function retryFailedLineDeliveryAction(id: string) {
   await requireRoles(["ADMIN"]);
   const result = await retryFailedLineDelivery(id);
-  revalidatePath("/dashboard/line/messages");
+  revalidatePath("/dashboard/line");
   return result;
 }

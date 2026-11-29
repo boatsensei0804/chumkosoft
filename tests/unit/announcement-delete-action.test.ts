@@ -17,6 +17,6 @@ describe("announcement deletion authorization", () => {
   it("passes the authenticated actor and refreshes the list after deletion", async () => {
     expect((await deleteLineAnnouncementAction("one")).ok).toBe(true);
     expect(mocks.remove).toHaveBeenCalledWith("one", "admin");
-    expect(mocks.revalidatePath).toHaveBeenCalledWith("/dashboard/line-announcements");
+    expect(mocks.revalidatePath).toHaveBeenCalledWith("/dashboard/line");
   });
 });

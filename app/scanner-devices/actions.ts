@@ -35,6 +35,7 @@ export async function saveScannerDevice(formData: FormData): Promise<void> {
   });
   if (!result.count) throw new Error("ไม่พบเครื่องสแกนที่คุณดูแล");
   revalidatePath("/scanner-devices");
+  revalidatePath("/dashboard/kiosk");
 }
 
 export async function saveScannerTime(formData: FormData): Promise<void> {
@@ -43,6 +44,7 @@ export async function saveScannerTime(formData: FormData): Promise<void> {
   if (!parsed.success) throw new Error("เวลาเริ่มสแกนหรือเวลาสายไม่ถูกต้อง");
   await upsertScanSetting(parsed.data);
   revalidatePath("/scanner-devices");
+  revalidatePath("/dashboard/kiosk");
 }
 
 export async function setScannerDisplayOverride(formData: FormData): Promise<void> {
@@ -58,12 +60,15 @@ export async function setScannerDisplayOverride(formData: FormData): Promise<voi
   });
   if (!result.count) throw new Error("ไม่พบเครื่องสแกนที่คุณดูแล");
   revalidatePath("/scanner-devices");
+  revalidatePath("/dashboard/kiosk");
 }
 
 export async function openScannerDisplay(formData: FormData): Promise<void> {
   const user = await requireRoles(["ADMIN", "KIOSK"]);
+  const from = user.role === "KIOSK" ? "kiosk" : formData.get("from") === "points" ? "points" : "devices";
+  const origin = from === "kiosk" ? "/scanner-devices" : from === "points" ? "/dashboard/kiosk" : "/dashboard/kiosk?view=devices";
   const id = z.uuid().safeParse(formData.get("deviceId")).data;
-  if (!id) redirect("/scanner-devices");
+  if (!id) redirect(origin);
   const device = await prisma.scannerDevice.findFirst({
     where: {
       id, removedAt: null, kioskUser: { role: "KIOSK", isActive: true, isDeleted: false },
@@ -71,9 +76,9 @@ export async function openScannerDisplay(formData: FormData): Promise<void> {
     },
     select: { id: true, kioskUserId: true },
   });
-  if (!device) redirect("/scanner-devices");
+  if (!device) redirect(origin);
   await createSession(device.kioskUserId, "KIOSK", true, device.id);
-  redirect(`/scan?device=${device.id}`);
+  redirect(`/scan?${new URLSearchParams({ device: device.id, from })}`);
 }
 
 export async function removeScannerDevice(form: FormData) {

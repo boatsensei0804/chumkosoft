@@ -1,37 +1,16 @@
 import Link from "next/link";
-import { CalendarDays, CheckCircle2, Circle, CircleAlert, Minus } from "lucide-react";
+import { CalendarDays, CheckCircle2, ChevronLeft, ChevronRight, Circle, CircleAlert, Minus } from "lucide-react";
 import type { AttendanceCalendarDay } from "@/features/attendance/types";
+import { attendanceUrl } from "./attendance-room-cards";
 
 export interface AttendanceCalendarProps {
-  embedded?: boolean;
   mode: "class" | "school" | "homeroom";
   month: string;
   selectedDate: string;
   days: AttendanceCalendarDay[];
-  offeringId?: string;
-  classroomId?: string;
 }
 
 const WEEKDAYS = ["อา.", "จ.", "อ.", "พ.", "พฤ.", "ศ.", "ส."];
-
-function monthUrl(month: string, mode: "class" | "school" | "homeroom", selectedDate: string, offeringId?: string, classroomId?: string): string {
-  const params = new URLSearchParams();
-  if (mode !== "class") params.set("mode", mode);
-  if (offeringId) params.set("offering", offeringId);
-  if (classroomId) params.set("classroom", classroomId);
-  params.set("date", selectedDate);
-  params.set("month", month);
-  return `/dashboard/attendance?${params.toString()}`;
-}
-
-function dateUrl(date: string, mode: "class" | "school" | "homeroom", offeringId?: string, classroomId?: string): string {
-  const params = new URLSearchParams();
-  if (mode !== "class") params.set("mode", mode);
-  if (offeringId) params.set("offering", offeringId);
-  if (classroomId) params.set("classroom", classroomId);
-  params.set("date", date);
-  return `/dashboard/attendance?${params.toString()}`;
-}
 
 function dateInMonth(month: string, currentDate: string): string {
   const day = Number(currentDate.slice(8, 10)) || 1;
@@ -45,9 +24,6 @@ export default function AttendanceCalendar({
   month,
   selectedDate,
   days,
-  offeringId,
-  classroomId,
-  embedded = false,
 }: AttendanceCalendarProps): React.ReactNode {
   const [yearText, monthText] = month.split("-");
   const year = Number(yearText);
@@ -63,21 +39,25 @@ export default function AttendanceCalendar({
     new Date(Date.UTC(year, monthIndex, 1)),
   );
 
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Bangkok" }).format(new Date());
+  const unit = mode === "class" ? "รายการ" : "คน";
+  const dayIconClass = "grid size-11 place-items-center rounded-lg text-brand-ink hover:bg-brand-soft";
   return (
-    <section className={embedded ? "overflow-hidden bg-white" : "overflow-hidden rounded-xl border border-line bg-bg"} aria-label="ปฏิทินการเช็คชื่อ">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-3 py-2.5 sm:px-4">
+    <section className="min-w-0 overflow-hidden rounded-2xl border border-school-panel-border bg-card" aria-label="ปฏิทินการเช็คชื่อ">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-3 py-3 sm:px-5">
         <div className="flex items-center gap-2.5">
           <span className="grid size-8 place-items-center rounded-lg bg-brand-soft text-brand-ink" aria-hidden="true">
             <CalendarDays className="size-4" />
           </span>
           <div>
-            <h2 className="text-sm font-semibold text-ink-strong">ปฏิทินเช็คชื่อ</h2>
+            <h2 className="text-base font-bold text-ink-strong">ปฏิทินเช็กชื่อ</h2>
             <p className="text-xs text-muted">{monthLabel}</p>
           </div>
         </div>
         <div className="flex items-center gap-1">
-          <Link href={monthUrl(prevMonth, mode, dateInMonth(prevMonth, selectedDate), offeringId, classroomId)} aria-label="เดือนก่อนหน้า" className="grid min-h-10 min-w-10 place-items-center rounded-md px-2 py-1.5 text-sm font-medium text-muted hover:bg-surface-2 hover:text-ink-strong">‹</Link>
-          <Link href={monthUrl(nextMonth, mode, dateInMonth(nextMonth, selectedDate), offeringId, classroomId)} aria-label="เดือนถัดไป" className="grid min-h-10 min-w-10 place-items-center rounded-md px-2 py-1.5 text-sm font-medium text-muted hover:bg-surface-2 hover:text-ink-strong">›</Link>
+          <Link prefetch={false} href={attendanceUrl(mode, dateInMonth(prevMonth, selectedDate), prevMonth)} aria-label="เดือนก่อนหน้า" className={dayIconClass}><ChevronLeft className="size-5" aria-hidden="true" /></Link>
+          <Link prefetch={false} href={attendanceUrl(mode, today, today.slice(0, 7))} className="inline-flex min-h-11 items-center rounded-lg px-2 text-xs font-semibold text-brand-ink hover:bg-brand-soft">วันนี้</Link>
+          <Link prefetch={false} href={attendanceUrl(mode, dateInMonth(nextMonth, selectedDate), nextMonth)} aria-label="เดือนถัดไป" className={dayIconClass}><ChevronRight className="size-5" aria-hidden="true" /></Link>
         </div>
       </div>
 
@@ -85,32 +65,34 @@ export default function AttendanceCalendar({
         <div className="w-full">
           <div className="grid grid-cols-7 border-b border-line bg-surface">
             {WEEKDAYS.map((weekday) => (
-              <div key={weekday} className="px-2 py-2 text-center text-[11px] font-semibold text-muted sm:text-xs">{weekday}</div>
+              <div key={weekday} className="px-0.5 py-2 text-center text-[11px] font-semibold text-muted sm:text-xs">{weekday}</div>
             ))}
           </div>
           <div className="grid grid-cols-7">
-            {Array.from({ length: firstDay }, (_, i) => <div key={`blank-${i}`} className="min-h-[66px] border-b border-r border-line bg-surface/50" aria-hidden="true" />)}
+            {Array.from({ length: firstDay }, (_, i) => <div key={`blank-${i}`} className="min-h-17 border-b border-r border-line bg-surface/50" aria-hidden="true" />)}
             {Array.from({ length: daysInMonth }, (_, i) => {
               const number = i + 1;
               const iso = `${yearText}-${monthText}-${String(number).padStart(2, "0")}`;
               const day = dayByDate.get(iso);
               const selected = iso === selectedDate;
               const Icon = day?.state === "complete" ? CheckCircle2 : day?.state === "partial" ? CircleAlert : day?.state === "no-session" ? Minus : Circle;
-              const statusColor = day?.state === "complete" ? "text-success" : day?.state === "partial" ? "text-warning" : day?.state === "empty" ? "text-faint" : "text-faint";
+              const statusColor = day?.state === "complete" ? "text-success" : day?.state === "partial" ? "text-warning" : "text-faint";
               return (
                 <Link
                   key={iso}
-                  href={dateUrl(iso, mode, offeringId, classroomId)}
+                  href={attendanceUrl(mode, iso, month)}
+                  prefetch={false}
+                  scroll={false}
                   aria-current={selected ? "date" : undefined}
-                  aria-label={`${number} ${monthLabel}${day ? `, บันทึกแล้ว ${day.checked} คน, ยังไม่เช็ค ${day.unchecked} คน, มาสาย ${day.late} คน` : ", ไม่มีคาบเรียน"}`}
-                  className={`group min-w-0 min-h-[66px] border-b border-r border-line p-1 transition-colors hover:bg-brand-softer ${selected ? "bg-brand-soft ring-2 ring-inset ring-brand" : "bg-bg"}`}
+                  aria-label={`${number} ${monthLabel}${day?.state === "no-session" ? ", ไม่มีรอบเช็กชื่อ" : day ? `, บันทึกแล้ว ${day.checked} ${unit}, ยังไม่เช็ก ${day.unchecked} ${unit}, มาสาย ${day.late} ${unit}` : ", ยังไม่มีข้อมูล"}`}
+                  className={`group min-w-0 min-h-17 border-b border-r border-line p-1 transition-colors hover:bg-brand-softer ${selected ? "bg-brand-soft ring-2 ring-inset ring-brand" : "bg-bg"}`}
                 >
                   <div className="flex items-center justify-between gap-1">
                     <span className={`grid size-5 place-items-center rounded-full text-xs font-semibold tabular ${selected ? "bg-brand text-white" : "text-ink-strong group-hover:bg-brand-soft"}`}>{number}</span>
                     {day && <Icon className={`size-3 ${statusColor}`} aria-hidden="true" />}
                   </div>
                   {day?.state === "no-session" ? (
-                    <p className="mt-1 text-[9px] leading-tight text-faint sm:text-[10px]">{day.total === 0 ? "ไม่มีรายชื่อ" : mode === "class" ? "ไม่มีคาบ" : "วันหยุด"}</p>
+                    <p className="mt-1 text-[9px] leading-tight text-faint sm:text-[10px]">{mode === "class" ? "ไม่มีคาบ" : day.total === 0 ? "ไม่มีรายชื่อ" : "วันหยุด"}</p>
                   ) : day ? (
                     <div className="mt-1 space-y-0.5 text-[9px] leading-tight tabular sm:text-[10px]">
                       <p className="text-success"><span aria-hidden="true">✓ </span>{day.checked}</p>
@@ -130,7 +112,7 @@ export default function AttendanceCalendar({
         <span className="inline-flex items-center gap-1.5"><CircleAlert className="size-3.5 text-warning" />บันทึกบางส่วน</span>
         <span className="inline-flex items-center gap-1.5"><Circle className="size-3.5 text-faint" />ยังไม่เช็ค</span>
         {mode !== "school" && <span className="inline-flex items-center gap-1.5"><Minus className="size-3.5 text-faint" />{mode === "class" ? "ไม่มีคาบ" : "วันหยุด"}</span>}
-        <span className="w-full text-faint">✓ เช็คแล้ว · ○ ยังไม่เช็ค · ส สาย · เลือกวันเพื่อดูรายละเอียด</span>
+        <span className="w-full text-faint">{mode === "school" ? "✓ เข้าแล้ว · ○ ยังไม่มีบันทึกเข้า · ส สาย" : "✓ เช็กแล้ว · ○ ยังไม่เช็ก · ส สาย"}</span>
       </div>
     </section>
   );

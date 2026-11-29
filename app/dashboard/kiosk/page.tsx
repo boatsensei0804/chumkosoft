@@ -1,7 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ArrowRight, CircleAlert, Monitor, Wifi } from "lucide-react";
+import { ArrowRight, CircleAlert, Monitor, ScanLine, UsersRound, Wifi } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import ScannerVerificationCoverage from "@/features/kiosk/components/scanner-verification-coverage";
+import ScannerDeviceManagement from "@/features/kiosk/components/scanner-device-management";
+import WorkspaceNav from "@/features/dashboard/components/workspace-nav";
 import PageHeader from "@/features/dashboard/components/page-header";
 import SectionCard from "@/features/dashboard/components/section-card";
 import ScanSettingForm from "@/features/kiosk/components/scan-setting-form";
@@ -16,8 +19,27 @@ import { getScanSetting } from "@/features/kiosk/services/kiosk-service";
 export const metadata: Metadata = { title: "จุดสแกนใบหน้า · chumkosoft" };
 export const dynamic = "force-dynamic";
 
-export default async function KioskPage(): Promise<React.ReactNode> {
-  await requireRoles(["ADMIN"]);
+export default async function KioskPage({ searchParams }: { searchParams: Promise<{ view?: string; device?: string }> }): Promise<React.ReactNode> {
+  const user = await requireRoles(["ADMIN"]);
+  const params = await searchParams;
+  const view = params.view === "devices" || params.view === "verification" ? params.view : "points";
+  return (
+    <>
+      <PageHeader pose="scan" title="จุดสแกนใบหน้า" subtitle="จัดการเครื่องสแกน เปิดจอ และตรวจบันทึกเข้า–ออก"
+        actions={<Button asChild variant="outline" className="h-11"><Link href="/dashboard/attendance?mode=school">ดูเช็กชื่อเข้า–ออก <ArrowRight aria-hidden="true" /></Link></Button>}
+      />
+      <WorkspaceNav label="เมนูจุดสแกนใบหน้า" active={view} items={[
+        { id: "points", label: "จุดสแกน ZKTeco", href: "/dashboard/kiosk", icon: ScanLine },
+        { id: "verification", label: "ยืนยันรายห้อง", href: "/dashboard/kiosk?view=verification", icon: UsersRound },
+        { id: "devices", label: "อุปกรณ์และจอ", href: "/dashboard/kiosk?view=devices", icon: Monitor },
+      ]} />
+      {view === "devices" ? <ScannerDeviceManagement user={user} /> : view === "verification"
+        ? <ScannerVerificationCoverage key={params.device ?? ""} deviceId={params.device} /> : <ScannerPoints /> }
+    </>
+  );
+}
+
+async function ScannerPoints(): Promise<React.ReactNode> {
   const [devices, kiosks, clock, setting, network] = await Promise.all([
     listAdmsDevices(),
     prisma.user.findMany({ where: admsKioskAccount, select: { id: true, email: true }, orderBy: { email: "asc" } }),
@@ -73,10 +95,6 @@ export default async function KioskPage(): Promise<React.ReactNode> {
 
   return (
     <>
-      <PageHeader
-        pose="scan" title="จุดสแกนใบหน้า" subtitle="ดูการเชื่อมต่อ เปิดจอแสดงผล และตรวจบันทึกเข้า–ออกแยกตามเครื่อง"
-        actions={<Button asChild variant="outline" className="h-11"><Link href="/dashboard/attendance?mode=school">ดูเช็กชื่อเข้า–ออก <ArrowRight aria-hidden="true" /></Link></Button>}
-      />
       <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(16rem,20rem)]">
         <div className="min-w-0 space-y-5">
           <SectionCard title="สถานะเครื่อง ZKTeco" caption={`ลงทะเบียน ${rows.length} เครื่อง`}>
@@ -111,7 +129,7 @@ export default async function KioskPage(): Promise<React.ReactNode> {
           </SectionCard>
           <div id="kiosk-scan-times" tabIndex={-1} className="scroll-mt-24"><ScanSettingForm setting={setting} /></div>
           <SectionCard title="ตั้งค่าการแสดงผล" bodyClassName="p-2">
-            <Link href="/scanner-devices" className="flex min-h-11 items-center gap-2 rounded-lg px-2 text-sm font-medium hover:bg-surface"><Monitor className="size-4 shrink-0 text-brand" aria-hidden="true" /> ตั้งค่าจอและแอปสแกน <ArrowRight className="ml-auto size-4 shrink-0 text-muted" aria-hidden="true" /></Link>
+            <Link href="/dashboard/kiosk?view=devices" className="flex min-h-11 items-center gap-2 rounded-lg px-2 text-sm font-medium hover:bg-surface"><Monitor className="size-4 shrink-0 text-brand" aria-hidden="true" /> ตั้งค่าจอและแอปสแกน <ArrowRight className="ml-auto size-4 shrink-0 text-muted" aria-hidden="true" /></Link>
             <Link href="#zkteco" className="flex min-h-11 items-center gap-2 rounded-lg px-2 text-sm font-medium hover:bg-surface"><Wifi className="size-4 shrink-0 text-brand" aria-hidden="true" /> ตั้งเครือข่ายแยกตามเครื่อง <ArrowRight className="ml-auto size-4 shrink-0 text-muted" aria-hidden="true" /></Link>
           </SectionCard>
         </aside>

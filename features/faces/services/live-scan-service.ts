@@ -4,7 +4,7 @@ import type { Prisma, Role } from "@prisma/client";
 import prisma from "@/lib/prisma";
 import { formatBangkokTime } from "@/utils/thai-date";
 import { getDisplaySession } from "@/lib/session";
-import type { LiveScan } from "@/features/faces/live-scan";
+import type { LiveScan, LiveScanResponse } from "@/features/faces/live-scan";
 
 const displayTimeMs = 15_000;
 type Viewer = { id: string; role: Role; displayDeviceId?: string };
@@ -34,8 +34,8 @@ export async function getDisplayViewer() {
   return user ? { ...user, displayDeviceId: session.displayDeviceId } : null;
 }
 
-export async function getLiveScan(viewer: Viewer, deviceId: string | null) {
-  const empty = { scan: null, history: [], paused: true };
+export async function getLiveScan(viewer: Viewer, deviceId: string | null): Promise<LiveScanResponse> {
+  const empty = { scan: null, history: [], paused: true, showHistory: false };
   if (viewer.displayDeviceId && viewer.displayDeviceId !== deviceId) return empty;
   const device = deviceId && await prisma.scannerDevice.findFirst({
     where: { ...deviceScope(viewer), id: deviceId },
@@ -68,5 +68,5 @@ export async function getLiveScan(viewer: Viewer, deviceId: string | null) {
       alreadyRecorded: e.result.startsWith("already"), visibleForMs: Math.min(e.createdAt.getTime(), e.capturedAt.getTime()) + displayTimeMs - Date.now() }];
   });
   const scan = rows[0]?.visibleForMs > 0 ? rows[0] : null;
-  return { paused: false, scan, history: device.showScanHistory ? rows.filter(row => row !== scan).slice(0,5) : [] };
+  return { paused: false, scan, showHistory: device.showScanHistory, history: device.showScanHistory ? rows.filter(row => row !== scan).slice(0, 5) : [] };
 }

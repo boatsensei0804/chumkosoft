@@ -22,6 +22,7 @@ export async function findOfferingsForTerm(termId: string, teacherId?: string | 
       classroomId: true,
       course: { select: { name: true } },
       classroom: { select: { code: true } },
+      timetableSlots: { where: { isDeleted: false }, select: { dayOfWeek: true } },
     },
   });
 }
@@ -72,21 +73,18 @@ export async function findAttendance(offeringId: string, date: Date) {
 }
 
 /** Attendance records for a calendar month. Dates are stored at UTC midnight. */
-export async function findAttendanceInRange(offeringId: string, start: Date, endExclusive: Date) {
+export async function findAttendanceInRange(offeringIds: string[], start: Date, endExclusive: Date) {
   return prisma.classAttendance.findMany({
-    where: { courseOfferingId: offeringId, date: { gte: start, lt: endExclusive }, isDeleted: false },
-    select: { studentId: true, date: true, status: true },
+    where: { courseOfferingId: { in: offeringIds }, date: { gte: start, lt: endExclusive }, isDeleted: false },
+    select: { courseOfferingId: true, studentId: true, date: true, status: true },
   });
 }
 
-/** Weekdays on which this offering is scheduled. */
-export async function findScheduledWeekdays(offeringId: string) {
-  const slots = await prisma.timetableSlot.findMany({
-    where: { courseOfferingId: offeringId, isDeleted: false },
-    select: { dayOfWeek: true },
-    distinct: ["dayOfWeek"],
+export function findAttendanceEnrollmentKeys(termId: string, classroomIds: string[]) {
+  return prisma.enrollment.findMany({
+    where: { termId, classroomId: { in: classroomIds }, isDeleted: false, student: { isDeleted: false } },
+    select: { classroomId: true, studentId: true },
   });
-  return slots.map((slot) => slot.dayOfWeek);
 }
 
 export async function getStaffIdForUser(userId: string): Promise<string | null> {

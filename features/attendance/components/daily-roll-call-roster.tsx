@@ -3,7 +3,7 @@
 import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { ArrowLeft, Check, RefreshCw, Save } from "lucide-react";
+import { Check, RefreshCw, Save } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { saveDailyRollCallAction } from "@/features/attendance/daily-roll-call-actions";
 import {
@@ -24,15 +24,15 @@ const STATUS_STYLE: Record<DailyRollCallStatusKey, { idle: string; active: strin
 
 type RosterFilter = "all" | "unchecked" | DailyRollCallStatusKey;
 
-export default function DailyRollCallRoster({ roster, month = roster.date.slice(0, 7), initialFilter }: { roster: DailyClassRoster; month?: string; initialFilter?: string }): React.ReactNode {
+export default function DailyRollCallRoster({ roster, initialFilter }: { roster: DailyClassRoster; initialFilter?: string }): React.ReactNode {
   const filter = initialFilter === "unchecked"
     ? "unchecked"
     : DAILY_ROLL_CALL_STATUSES.find((status) => status === initialFilter) ?? "all";
   const rosterKey = `${roster.date}:${roster.classroomId}:${roster.students.map((student) => `${student.studentId}:${student.status ?? "unchecked"}`).join(",")}`;
-  return <DailyRollCallRosterEditor key={`${rosterKey}:${filter}`} roster={roster} month={month} initialFilter={filter} />;
+  return <DailyRollCallRosterEditor key={`${rosterKey}:${filter}`} roster={roster} initialFilter={filter} />;
 }
 
-function DailyRollCallRosterEditor({ roster, month, initialFilter }: { roster: DailyClassRoster; month: string; initialFilter: RosterFilter }): React.ReactNode {
+function DailyRollCallRosterEditor({ roster, initialFilter }: { roster: DailyClassRoster; initialFilter: RosterFilter }): React.ReactNode {
   const router = useRouter();
   const [statuses, setStatuses] = useState<Record<string, DailyRollCallStatusKey | null>>(() =>
     Object.fromEntries(roster.students.map((student) => [student.studentId, student.status])),
@@ -87,9 +87,6 @@ function DailyRollCallRosterEditor({ roster, month, initialFilter }: { roster: D
           <h2 className="mt-0.5 text-base font-semibold text-ink-strong">ห้อง {roster.classroomCode}</h2>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <Button variant="outline" size="sm" onClick={() => router.push(`/dashboard/attendance?${new URLSearchParams({ mode: "homeroom", date: roster.date, month })}`)}>
-            <ArrowLeft className="size-4" /> ภาพรวมห้อง
-          </Button>
           <Button variant="outline" size="sm" disabled={isRefreshing || isSaving || changedEntries.length > 0} onClick={() => startRefresh(() => router.refresh())}>
             <RefreshCw className="size-4" /> {isRefreshing ? "กำลังอัปเดต…" : "อัปเดตผลสแกน"}
           </Button>

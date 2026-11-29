@@ -23,7 +23,7 @@ describe("dedicated kiosk display", () => {
   });
   it("scopes devices to the account and skips attendance queries while asleep", async () => {
     device.mockResolvedValue({ displayOverride: "OFF" });
-    expect(await getLiveScan(viewer, "device")).toEqual({ paused: true, scan: null, history: [] });
+    expect(await getLiveScan(viewer, "device")).toEqual({ paused: true, scan: null, history: [], showHistory: false });
     expect(device.mock.calls.at(-1)?.[0].where).toMatchObject({ kioskUserId: viewer.id, removedAt: null });
     expect(events).not.toHaveBeenCalled();
   });
@@ -36,10 +36,10 @@ describe("dedicated kiosk display", () => {
       expect(await decryptSession(token, true)).toEqual(payload);
       device.mockClear();
       const boundViewer = { ...viewer, displayDeviceId: deviceId };
-      expect(await getLiveScan(boundViewer, "bcef2286-8c85-40a1-87cf-ffdef46f318e")).toEqual({ paused: true, scan: null, history: [] });
+      expect(await getLiveScan(boundViewer, "bcef2286-8c85-40a1-87cf-ffdef46f318e")).toEqual({ paused: true, scan: null, history: [], showHistory: false });
       expect(device).not.toHaveBeenCalled();
       device.mockResolvedValue({ displayOverride: "OFF" });
-      expect(await getLiveScan(boundViewer, deviceId)).toEqual({ paused: true, scan: null, history: [] });
+      expect(await getLiveScan(boundViewer, deviceId)).toEqual({ paused: true, scan: null, history: [], showHistory: false });
       expect(device.mock.calls.at(-1)?.[0].where).toMatchObject({ id: deviceId, kioskUserId: viewer.id, removedAt: null });
     } finally { vi.unstubAllEnvs(); }
   });
@@ -51,7 +51,18 @@ describe("dedicated kiosk display", () => {
     })));
     students.mockResolvedValue([{ id: "student", firstName: "Example", lastName: "Student" }]);
     const response = await getLiveScan(viewer, "device");
+    expect(response.showHistory).toBe(true);
     expect(response.scan).toMatchObject({ direction: "out", firstName: "", time: "" });
     expect(response.history).toMatchObject([{ direction: "in", firstName: "", time: "" }]);
+  });
+  it("lets the display distinguish a hidden history from an empty history", async () => {
+    events.mockResolvedValue([]);
+    students.mockResolvedValue([]);
+    device.mockResolvedValue({ displayOverride: "ON", showScanHistory: true });
+    expect(await getLiveScan(viewer, "device")).toMatchObject({ showHistory: true, history: [] });
+
+    device.mockResolvedValue({ displayOverride: "ON", showScanHistory: false });
+    expect(await getLiveScan(viewer, "device")).toMatchObject({ showHistory: false, history: [] });
+    expect(events.mock.calls.at(-1)?.[0].take).toBe(1);
   });
 });

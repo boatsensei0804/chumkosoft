@@ -11,7 +11,10 @@ export const ATTENDANCE_LABELS: Record<AttendanceStatusKey, string> = {
 
 export interface AttendanceOffering {
   id: string;
-  label: string;
+  classroomId: string;
+  classroomCode: string;
+  course: string;
+  day: AttendanceCalendarDay;
 }
 
 export interface RosterStudent {

@@ -90,7 +90,7 @@ export default function SchoolEntryRoster({ roster, month, filter, preview, canR
             if (roster.classroomId) params.set("classroom", roster.classroomId);
             if (key !== "all") params.set("filter", key);
             return (
-              <Link key={key} href={`/dashboard/attendance?${params}`} prefetch={false} scroll={false}
+              <Link key={key} href={`/dashboard/attendance?${params}`} replace prefetch={false} scroll={false}
                 aria-current={selectedFilter === key ? "true" : undefined}
                 className={cn("inline-flex min-h-11 items-center gap-2 rounded-xl border px-3 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand", selectedFilter === key ? "border-brand bg-brand-soft text-brand-ink" : "border-line text-ink hover:bg-surface-sunken")}
               >

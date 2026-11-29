@@ -1,14 +1,21 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { Check, LogIn, LogOut, Maximize, Minimize, ScanFace } from "lucide-react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { CheckCircle2, Clock3, History, LogIn, LogOut, Maximize, Minimize, ScanFace } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import Mascot from "@/components/ui/mascot";
-import type { LiveScan } from "@/features/faces/live-scan";
+import BrandMark from "@/features/dashboard/components/brand-mark";
+import type { LiveScan, LiveScanResponse } from "@/features/faces/live-scan";
 
-export default function LiveScanDisplay({ deviceId, deviceName, hasDevices }: { deviceId: string | null; deviceName?: string; hasDevices: boolean }) {
+export default function LiveScanDisplay({ deviceId, deviceName, controls }: {
+  deviceId: string | null;
+  deviceName?: string;
+  controls: ReactNode;
+}) {
+  const hasDevice = deviceId !== null;
   const [scan, setScan] = useState<LiveScan | null>(null);
   const [history, setHistory] = useState<LiveScan[]>([]);
+  const [showHistory, setShowHistory] = useState(false);
   const [paused, setPaused] = useState(false);
   const [connection, setConnection] = useState<"connecting" | "ready" | "error" | "expired">("connecting");
   const [fullScreen, setFullScreen] = useState(false);
@@ -22,7 +29,7 @@ export default function LiveScanDisplay({ deviceId, deviceName, hasDevices }: { 
   }, []);
 
   useEffect(() => {
-    if (!hasDevices) return;
+    if (!hasDevice) return;
     let active = true;
     let request: AbortController | undefined;
     let pollTimer: number | undefined;
@@ -40,14 +47,16 @@ export default function LiveScanDisplay({ deviceId, deviceName, hasDevices }: { 
         });
         if (!active) return;
         if (response.status === 401 || response.status === 403) {
+          setShowHistory(false);
           setHistory([]);
           setScan(null);
           setConnection("expired");
           return;
         }
         if (!response.ok) throw new Error("Live scan unavailable");
-        const { scan: next, history: recent, paused: asleep }: { scan: LiveScan | null; history: LiveScan[]; paused: boolean } = await response.json();
+        const { scan: next, history: recent, paused: asleep, showHistory }: LiveScanResponse = await response.json();
         if (!active) return;
+        setShowHistory(showHistory);
         setHistory(recent);
         setPaused(asleep);
         const remaining = next ? next.visibleForMs - (performance.now() - started) : 0;
@@ -59,6 +68,7 @@ export default function LiveScanDisplay({ deviceId, deviceName, hasDevices }: { 
         if (!active) return;
         setScan(null);
         setHistory([]);
+        setShowHistory(false);
         setConnection("error");
       } finally {
         window.clearTimeout(requestTimeout);
@@ -73,19 +83,28 @@ export default function LiveScanDisplay({ deviceId, deviceName, hasDevices }: { 
       window.clearTimeout(pollTimer);
       window.clearTimeout(clearTimer);
     };
-  }, [deviceId, hasDevices]);
+  }, [deviceId, hasDevice]);
 
+  const status = !hasDevice ? { label: "ยังไม่ได้เลือกเครื่อง", dot: "bg-slate-300" }
+    : connection === "ready" ? { label: "จอพร้อมรับผล", dot: "bg-emerald-300" }
+    : connection === "expired" ? { label: "หมดเวลาการเข้าสู่ระบบ", dot: "bg-amber-300" }
+    : connection === "error" ? { label: "เชื่อมต่อจอขัดข้อง", dot: "bg-rose-300" }
+    : { label: "กำลังเชื่อมต่อจอ", dot: "bg-sky-300" };
   const leaving = scan?.direction === "out";
-  const readyText = !hasDevices ? "ยังไม่มีเครื่องที่เชื่อมไว้"
-    : connection === "expired" ? "กรุณาเข้าสู่ระบบจุดสแกนอีกครั้ง"
-    : connection === "error" ? "กำลังลองเชื่อมต่อใหม่"
-    : connection === "connecting" ? "กำลังเชื่อมต่อ" : "รอการสแกน";
-  const ResultIcon = !scan ? ScanFace : leaving ? LogOut : LogIn;
+  const heading = scan ? (scan.firstName || "สแกนสำเร็จ")
+    : !hasDevice ? "ยังไม่มีเครื่องสแกน"
+    : connection === "ready" ? "พร้อมสแกนแล้ว"
+    : connection === "expired" ? "เข้าสู่จออีกครั้ง"
+    : connection === "error" ? "กำลังเชื่อมต่อใหม่" : "กำลังเปิดจอแสดงผล";
+  const directions = scan ? (leaving ? "บันทึกออกโรงเรียนแล้ว" : "บันทึกเข้าโรงเรียนแล้ว") : "สแกนเข้า–ออกโรงเรียน";
+  const ResultIcon = scan ? CheckCircle2 : ScanFace;
 
   async function toggleFullScreen() {
+    const element = screen.current;
     try {
-      if (document.fullscreenElement) await document.exitFullscreen();
-      else await screen.current?.requestFullscreen();
+      if (document.fullscreenElement === element) await document.exitFullscreen();
+      else if (element?.requestFullscreen) await element.requestFullscreen();
+      else throw new Error("Fullscreen unavailable");
       setFullScreenError(false);
     } catch {
       setFullScreenError(true);
@@ -93,60 +112,121 @@ export default function LiveScanDisplay({ deviceId, deviceName, hasDevices }: { 
   }
 
   return (
-    <main ref={screen} className="relative isolate flex flex-1 flex-col bg-card fullscreen:overflow-y-auto">
-      {paused && connection === "ready" ? <div className="fixed inset-0 z-50 grid place-items-center bg-slate-950 text-slate-400">พักหน้าจอ</div> : <section aria-labelledby="scanner-display-title" className="mx-auto flex w-full max-w-7xl flex-1 flex-col px-6 py-5 sm:px-10 md:py-7">
-        <div className="relative z-10 flex flex-wrap items-center justify-between gap-3">
-          <div className="min-w-0">
-            <h1 id="scanner-display-title" className="text-base font-semibold text-ink-strong">จอแสดงผลการสแกน</h1>
-            {deviceName && <p className="wrap-break-word text-sm text-muted">{deviceName}</p>}
-          </div>
-          <Button variant="outline" className="min-h-11 rounded-full px-4 shadow-none" onClick={toggleFullScreen}>
-            {fullScreen ? <Minimize aria-hidden="true" /> : <Maximize aria-hidden="true" />}
-            {fullScreen ? "ออกจากเต็มจอ" : "เปิดเต็มจอ"}
-          </Button>
+    <main ref={screen} className="flex min-h-dvh flex-col bg-surface text-ink fullscreen:h-dvh fullscreen:overflow-y-auto">
+      {paused && connection === "ready" ? (
+        <div className="fixed inset-0 grid place-items-center bg-slate-950 text-slate-400">
+          <p role="status">พักหน้าจอ</p>
         </div>
-        {fullScreenError && <p className="mt-2 text-sm text-muted" role="status">เบราว์เซอร์นี้เปิดโหมดเต็มจอไม่ได้</p>}
-
-        <div className="grid min-h-0 flex-1 items-center md:grid-cols-[minmax(0,1fr)_minmax(0,0.88fr)]">
-          <div role="status" aria-live="polite" aria-atomic="true" className="relative z-10 min-w-0 pt-10 pb-5 md:py-12">
-            <div className={`mb-6 flex w-fit items-center gap-2.5 rounded-full px-4 py-2.5 text-sm font-semibold sm:text-base ${scan && !leaving ? "bg-success-soft text-success" : "bg-brand-soft text-brand-ink"}`}>
-              <ResultIcon className="size-5 shrink-0" aria-hidden="true" />
-              {scan ? leaving ? "บันทึกออกจากโรงเรียนแล้ว" : "บันทึกเข้าโรงเรียนแล้ว" : "สแกนเข้า–ออกโรงเรียน"}
+      ) : (
+        <>
+          <header className="bg-nav-surface text-nav-ink">
+            <div className="flex w-full flex-wrap items-center justify-between gap-x-6 gap-y-4 px-4 py-3 sm:px-6 lg:px-8">
+              <div className="flex min-w-0 items-center gap-3.5">
+                <BrandMark compact inverse />
+                <div className="min-w-0">
+                  <h1 className="text-lg font-bold sm:text-xl">จอสแกนเข้า–ออกโรงเรียน</h1>
+                  <p className="wrap-break-word text-sm text-nav-muted">{deviceName ?? "Chumkosoft Kiosk"}</p>
+                </div>
+              </div>
+              <div className="flex min-w-0 flex-wrap items-center gap-3 sm:gap-4">
+                <span className="inline-flex items-center gap-2 rounded-full border border-nav-line px-3 py-1.5 text-sm font-medium">
+                  <span aria-hidden="true" className={`size-2 shrink-0 rounded-full ${status.dot}`} />
+                  {status.label}
+                </span>
+                <BangkokClock />
+                <Button variant="ghost" className="min-h-11 px-2 text-nav-ink hover:bg-nav-hover hover:text-nav-ink focus-visible:ring-sky-accent" onClick={toggleFullScreen}>
+                  {fullScreen ? <Minimize aria-hidden="true" /> : <Maximize aria-hidden="true" />}
+                  {fullScreen ? "ออกจากเต็มจอ" : "เปิดเต็มจอ"}
+                </Button>
+              </div>
             </div>
-            {scan ? (
-              <>
-                <h2 className="wrap-break-word text-5xl font-bold leading-tight text-ink-strong sm:text-[clamp(3.4rem,6vw,6rem)]">{scan.firstName || "สแกนสำเร็จ"}</h2>
-                {(scan.alreadyRecorded || scan.time) && <p className="mt-4 flex items-center gap-2 text-xl font-semibold tabular-nums text-muted sm:text-2xl">
-                  <Check className="size-5 shrink-0 text-success" aria-hidden="true" />
-                  {scan.alreadyRecorded && "สแกนซ้ำ"}{scan.alreadyRecorded && scan.time && " · "}{scan.time && scan.time + " น."}
-                </p>}
-              </>
-            ) : (
-              <>
-                <h2 className="text-balance text-4xl font-bold leading-tight text-ink-strong sm:text-[clamp(3rem,5.5vw,5.5rem)]">{readyText}</h2>
-                {hasDevices && connection === "ready" && <p className="mt-4 max-w-[32ch] text-pretty text-base leading-relaxed text-muted sm:text-xl">สแกนที่เครื่องในโหมดเข้าโรงเรียนหรือออกโรงเรียน แล้วดูผลบนจอนี้</p>}
-              </>
-            )}
-          </div>
+          </header>
 
-          <div className="relative grid min-h-65 place-items-center md:min-h-[min(64vh,620px)]">
-            <div aria-hidden="true" className="absolute top-1/2 left-1/2 -z-10 aspect-square w-[88%] max-w-[34rem] -translate-x-1/2 -translate-y-1/2 rounded-full border border-line bg-linear-to-br from-card via-surface to-brand-soft" />
-            <div aria-hidden="true" className="absolute top-1/2 left-1/2 -z-10 aspect-square w-[72%] max-w-[28rem] -translate-x-1/2 -translate-y-1/2 rounded-full border border-line bg-surface/70" />
-            <Mascot
-              pose={scan ? (leaving ? "checkout" : "success") : "scan"}
-              size={420}
-              decorative
-              className="size-58 sm:size-76 lg:size-105"
-              priority
-            />
+          <div className="flex w-full flex-1 flex-col px-3 pt-3 pb-2 sm:px-5 sm:pt-4 lg:px-6">
+            {fullScreenError && <p className="mb-3 text-sm text-muted" role="status">เบราว์เซอร์นี้เปิดโหมดเต็มจอไม่ได้</p>}
+            <div className={`grid flex-1 items-stretch gap-3 lg:gap-4 ${showHistory ? "lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]" : ""}`}>
+              <section aria-label="ผลสแกนปัจจุบัน" className="flex min-w-0 flex-col overflow-hidden rounded-2xl border border-school-panel-border bg-card">
+                <div className="flex items-center gap-2 border-b border-line px-4 py-3.5 text-sm font-semibold text-brand-ink sm:px-6">
+                  <ScanFace className="size-5" aria-hidden="true" /> ผลสแกนปัจจุบัน
+                </div>
+                <div className={`grid min-h-[19rem] flex-1 grid-cols-1 items-center gap-x-3 gap-y-2 px-5 py-6 sm:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] sm:px-7 xl:px-9 ${scan && !leaving ? "bg-success-soft" : "bg-brand-softer"}`}>
+                  <div role="status" aria-live="polite" aria-atomic="true" className="min-w-0">
+                    <span className={`inline-flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-bold ${scan && !leaving ? "bg-card text-success" : "bg-brand-soft text-brand-ink"}`}>
+                      <ResultIcon className="size-5 shrink-0" aria-hidden="true" /> {directions}
+                    </span>
+                    <h2 className="mt-4 wrap-break-word text-3xl leading-tight font-bold text-ink-strong sm:text-4xl xl:text-5xl">{heading}</h2>
+                    {scan && (scan.time || scan.alreadyRecorded) && (
+                      <p className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-lg font-semibold text-ink">
+                        {scan.time && <span className="inline-flex items-center gap-2 tabular-nums"><Clock3 className="size-5" aria-hidden="true" /> {scan.time} น.</span>}
+                        {scan.alreadyRecorded && <span className="rounded-md bg-card px-2 py-1 text-sm text-muted">บันทึกไว้แล้ว</span>}
+                      </p>
+                    )}
+                    {!scan && connection === "ready" && <p className="mt-3 max-w-[30ch] text-base text-muted sm:text-lg">มองกล้องที่เครื่องสแกน แล้วดูผลการบันทึกบนจอนี้</p>}
+                    {connection === "expired" && <a href={deviceId ? `/kiosk/login?device=${encodeURIComponent(deviceId)}` : "/kiosk/login"} className="mt-3 inline-flex min-h-11 items-center font-semibold text-brand-ink underline underline-offset-4">เข้าสู่จอแสดงผล</a>}
+                  </div>
+                  <Mascot pose={scan ? (leaving ? "checkout" : "success") : "scan"} size={320} decorative priority className="mx-auto size-40 max-w-full sm:size-56 lg:size-64 xl:size-72" />
+                </div>
+              </section>
+              {showHistory && <ScanHistory rows={history} />}
+            </div>
+            {!fullScreen && controls}
           </div>
-        </div>
-        {history.length > 0 && <section className="mb-5 rounded-xl border border-line p-4"><h2 className="font-bold">รายการสแกนก่อนหน้า</h2>
-          <ul className="mt-2 divide-y divide-line">{history.map(row => <li key={row.id} className="flex flex-wrap justify-between gap-3 py-2">
-            {row.firstName && <span className="wrap-break-word font-medium">{row.firstName}</span>}<span>{row.direction === "in" ? "เข้าโรงเรียน" : "ออกโรงเรียน"} {row.time && row.time + " น."}</span>
-          </li>)}</ul></section>}
-        {connection === "expired" && <a href={deviceId ? `/kiosk/login?device=${encodeURIComponent(deviceId)}` : "/kiosk/login"} className="text-brand underline">เข้าสู่จอแสดงผลอีกครั้ง</a>}
-      </section>}
+        </>
+      )}
     </main>
+  );
+}
+
+const bangkokClock = new Intl.DateTimeFormat("th-TH", {
+  timeZone: "Asia/Bangkok", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23",
+});
+
+function BangkokClock(): ReactNode {
+  const [time, setTime] = useState("");
+  useEffect(() => {
+    const update = () => setTime(bangkokClock.format(new Date()));
+    update();
+    const timer = window.setInterval(update, 1000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  return (
+    <span className="inline-flex items-center gap-2 text-nav-muted">
+      <Clock3 className="hidden size-4 sm:block" aria-hidden="true" />
+      <span className="min-w-[8ch] text-lg font-semibold tabular-nums text-nav-ink sm:text-2xl" aria-label={time ? `เวลาไทย ${time}` : "เวลาไทย"}>{time || "–:–:–"}</span>
+    </span>
+  );
+}
+
+function ScanHistory({ rows }: { rows: LiveScan[] }): ReactNode {
+  return (
+    <section aria-labelledby="scan-history-heading" className="flex min-w-0 flex-col overflow-hidden rounded-2xl border border-school-panel-border bg-card">
+      <h2 id="scan-history-heading" className="flex items-center gap-2 border-b border-line px-4 py-3.5 text-base font-bold text-ink-strong sm:px-5">
+        <History className="size-5 text-brand-ink" aria-hidden="true" /> รายการสแกนล่าสุด
+      </h2>
+      {rows.length ? (
+        <ol className="divide-y divide-line">
+          {rows.map((row) => {
+            const out = row.direction === "out";
+            const Icon = out ? LogOut : LogIn;
+            const label = out ? "ออกโรงเรียน" : "เข้าโรงเรียน";
+            return (
+              <li key={row.id} className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 px-4 py-3.5 sm:px-5">
+                <span className={`grid size-10 shrink-0 place-items-center rounded-lg ${out ? "bg-brand-soft text-brand-ink" : "bg-success-soft text-success"}`}>
+                  <Icon className="size-5" aria-hidden="true" />
+                </span>
+                <div className="min-w-0">
+                  {row.firstName && <p className="wrap-break-word text-base font-bold text-ink-strong">{row.firstName}</p>}
+                  <p className={row.firstName ? "text-sm text-muted" : "font-semibold text-ink-strong"}>{label}{row.alreadyRecorded && " · สแกนซ้ำ"}</p>
+                </div>
+                {row.time && <span className="shrink-0 whitespace-nowrap text-sm font-semibold tabular-nums text-ink sm:text-base">{row.time} น.</span>}
+              </li>
+            );
+          })}
+        </ol>
+      ) : (
+        <p className="px-4 py-8 text-sm text-muted sm:px-5">รายการก่อนหน้าของวันนี้จะแสดงที่นี่</p>
+      )}
+    </section>
   );
 }

@@ -9,6 +9,9 @@ import { getAdmsNetworks, normalizeAdmsIp, parseAdmsIpList, readDeviceAdmsIps } 
 import type { AdmsUploadResult } from "@/features/faces/zkteco-upload-result";
 import { processScannerBatch, scannerBatchSchema } from "@/features/faces/services/scanner-sync";
 
+import { recordVerificationScans, type VerificationScan } from "@/features/faces/services/zkteco-verification";
+import { admsUserIdPattern, findStudentCodesByUserId } from "@/features/faces/services/zkteco-user-id";
+
 type AdmsTransport = "gateway" | "tunnel";
 const maxBytes = 64 * 1024;
 const batchSize = 20;
@@ -19,7 +22,6 @@ const uploadErrors = {
   unmapped_pin: "Unmapped attendance PIN",
   attendance_rule: "Attendance record rejected by Chumkosoft",
 } as const;
-const pinPattern = /^\d{1,9}$/u;
 const timestampPattern = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/u;
 
 function reply(body: string, status = 200): Response {
@@ -96,26 +98,6 @@ function logEventId(deviceId: string, pin: string, capturedAt: string, isExit: b
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
 
-async function findStudentCodesByUserId(pins: string[]) {
-  const candidates = pins.flatMap((pin) => {
-    const codes = [pin];
-    for (let position = 1; position < pin.length; position++) {
-      codes.push(`${pin.slice(0, position)}-${pin.slice(position)}`);
-    }
-    return codes;
-  });
-  const students = candidates.length ? await prisma.student.findMany({
-    where: { isDeleted: false, studentCode: { in: candidates } },
-    select: { studentCode: true },
-  }) : [];
-  const codesByPin = new Map<string, string | null>();
-  for (const { studentCode } of students) {
-    const pin = studentCode.replace("-", "");
-    codesByPin.set(pin, codesByPin.has(pin) ? null : studentCode);
-  }
-  return codesByPin;
-}
-
 async function readAttendanceBody(request: Request): Promise<string | Response> {
   const reader = request.body?.getReader();
   if (!reader) return reply("Missing attendance body", 400);
@@ -158,6 +140,7 @@ export async function readAdms(request: Request, command: string, transport: Adm
 }
 
 export async function receiveAdms(request: Request, command: string, transport: AdmsTransport): Promise<Response> {
+  const receivedAt = new Date();
   if (command !== "cdata") return reply("Unknown ADMS command", 404);
   const query = new URL(request.url).searchParams;
   const device = await configuredDevice(request, query, transport);
@@ -192,11 +175,11 @@ export async function receiveAdms(request: Request, command: string, transport: 
 
     let failure: keyof typeof uploadErrors | undefined;
     let skipped: AdmsUploadResult | undefined;
-    const scans: { eventId: string; pin: string; capturedAt: string; localDate: string; isExit: boolean }[] = [];
+    const scans: (VerificationScan & { eventId: string; localDate: string; status: string; isExit: boolean })[] = [];
     for (const line of lines) {
       const [rawPin, timestamp, status, verification] = line.split("\t");
       const pin = rawPin.replace(/^PIN=/u, "").trim();
-      if (!pinPattern.test(pin) || !timestampPattern.test(timestamp ?? "") || !/^\d+$/u.test(status ?? "") ||
+      if (!admsUserIdPattern.test(pin) || !timestampPattern.test(timestamp ?? "") || !/^\d+$/u.test(status ?? "") ||
           !/^\d+$/u.test(verification ?? "")) {
         failure ??= "invalid_row";
         continue;
@@ -207,27 +190,21 @@ export async function receiveAdms(request: Request, command: string, transport: 
         failure ??= "invalid_timestamp";
         continue;
       }
-      // PUSH SDK Appendix 7 reserves 15 for face and 0 for ambiguous automatic identification.
-      if ((status !== "0" && status !== "1") || verification !== "15") {
-        skipped ??= {
-          outcome: "status_or_verification",
-          status: status.length <= 3 ? Number(status) : null,
-          verification: verification.length <= 3 ? Number(verification) : null,
-        };
-        continue;
-      }
       const isExit = status === "1";
       const capturedAt = `${localTime}+07:00`;
       const eventId = logEventId(deviceId, pin, capturedAt, isExit);
-      scans.push({ eventId, pin, capturedAt, localDate: localTime.slice(0, 10), isExit });
+      const eventKey = JSON.stringify([eventId, status, verification]);
+      scans.push({ eventId, eventKey, pin, capturedAt, status, verification, localDate: localTime.slice(0, 10), isExit });
     }
+
+    const attendance = scans.filter(({ status, verification }) => (status === "0" || status === "1") && verification === "15");
 
     // An acknowledged upload keeps its original student even if the User ID
     // was reassigned or the student code was edited before a retry.
-    const recorded = scans.length ? await prisma.scannerSyncEvent.findMany({
+    const recorded = attendance.length ? await prisma.scannerSyncEvent.findMany({
       where: {
         deviceId,
-        eventId: { in: [...new Set(scans.map(({ eventId }) => eventId))] },
+        eventId: { in: [...new Set(attendance.map(({ eventId }) => eventId))] },
         result: { in: ["checked_in", "checked_out", "already", "already_in", "already_out"] },
       },
       select: { eventId: true },
@@ -235,7 +212,17 @@ export async function receiveAdms(request: Request, command: string, transport: 
     const recordedIds = new Set(recorded.map(({ eventId }) => eventId));
     synced = recordedIds.size > 0;
 
-    const pending = scans.filter(({ eventId }) => !recordedIds.has(eventId));
+    const tests = await recordVerificationScans(deviceId, scans.filter(({ eventId }) => !recordedIds.has(eventId)), receivedAt);
+    const pending = attendance.filter(({ eventId, eventKey }) => !recordedIds.has(eventId) && !tests.has(eventKey));
+    for (const { status, verification, eventKey } of scans) {
+      if (tests.has(eventKey) || ((status === "0" || status === "1") && verification === "15")) continue;
+      skipped ??= { outcome: "status_or_verification", status: status.length <= 3 ? Number(status) : null,
+        verification: verification.length <= 3 ? Number(verification) : null };
+    }
+    if (tests.size > 0 && !pending.length && !synced && !failure && !skipped) {
+      await prisma.scannerDevice.updateMany({ where: { id: deviceId }, data: { admsLastSeenAt: new Date() } });
+      return reply(`OK: ${lines.length}`);
+    }
     const studentCodesByPin = await findStudentCodesByUserId([...new Set(pending.map(({ pin }) => pin))]);
     const events: z.infer<typeof scannerBatchSchema>["events"] = [];
     for (const { eventId, pin, capturedAt, localDate, isExit } of pending) {

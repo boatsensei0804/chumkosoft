@@ -41,6 +41,6 @@ describe("durable LINE delivery control", () => {
   it("validates untrusted values and refreshes all control surfaces after saving", async () => {
     expect((await saveLineDeliveryAction("false" as unknown as boolean)).ok).toBe(false); expect(m.transaction).not.toHaveBeenCalled();
     expect(await saveLineDeliveryAction(false)).toMatchObject({ ok: true, state: { enabled: false } });
-    for (const path of ["/dashboard/line", "/dashboard/line-announcements", "/dashboard/settings"]) expect(m.revalidate).toHaveBeenCalledWith(path);
+    expect(m.revalidate).toHaveBeenCalledWith("/dashboard/line");
   });
 });

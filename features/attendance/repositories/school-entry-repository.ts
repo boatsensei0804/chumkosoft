@@ -49,6 +49,14 @@ export async function findEnrolledStudents(termId: string, classroomId?: string,
   return enrollments.map((e) => ({ ...e.student, classroomCode: e.classroom.code }));
 }
 
+/** Enrollment keys for the already-authorized classroom summaries. */
+export function findEntryEnrollmentKeys(termId: string, classroomIds: string[]) {
+  return prisma.enrollment.findMany({
+    where: { termId, classroomId: { in: classroomIds }, isDeleted: false, student: { isDeleted: false } },
+    select: { studentId: true, classroomId: true },
+  });
+}
+
 /** Gate records for a date, keyed by student. */
 export async function findEntries(termId: string, date: Date) {
   return prisma.schoolEntry.findMany({

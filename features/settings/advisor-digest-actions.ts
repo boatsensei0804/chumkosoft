@@ -10,7 +10,7 @@ export async function saveAdvisorDigestTime(value: string): Promise<{ ok: boolea
     return { ok: false, message: "เลือกเวลาเป็นช่วงครึ่งชั่วโมง เช่น 09:00 หรือ 09:30" };
   }
   await prisma.advisorDigestSetting.upsert({ where: { id: 1 }, create: { id: 1, sendTime: value }, update: { sendTime: value } });
-  revalidatePath("/dashboard/settings");
+  revalidatePath("/dashboard/line");
   return { ok: true, message: `บันทึกเวลาส่งสรุป ${value} น. แล้ว` };
 }
 
@@ -28,7 +28,7 @@ export async function saveLineOaFriendUrl(value: string): Promise<{ ok: boolean;
     }
   }
   await prisma.advisorDigestSetting.upsert({ where: { id: 1 }, create: { id: 1, oaAddFriendUrl: normalized || null }, update: { oaAddFriendUrl: normalized || null } });
-  revalidatePath("/dashboard/settings");
+  revalidatePath("/dashboard/line");
   revalidatePath("/dashboard/my-line");
   return { ok: true, message: normalized ? "บันทึกลิงก์เพิ่มเพื่อน LINE OA แล้ว" : "นำลิงก์เพิ่มเพื่อน LINE OA ออกแล้ว" };
 }

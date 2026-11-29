@@ -28,6 +28,7 @@ const healthyScanner = {
   admsLastSeenAt: new Date("2026-11-30T07:59:45Z"),
   admsLastUploadAt: null,
   admsLastUploadResult: null,
+  verificationSessions: [],
   kioskUser: { role: "KIOSK", isActive: true, isDeleted: false },
 };
 
@@ -66,6 +67,12 @@ describe("absence preview", () => {
 });
 
 describe("absence round writes", () => {
+  it("holds the round while a scanner is reserved for verification", async () => {
+    db.scannerDevice.findMany.mockResolvedValue([{ ...healthyScanner, verificationSessions: [{ id: "test-round" }] }]);
+    expect(await runAbsenceRound({ now })).toEqual({ status: "held" });
+    expect(db.behaviorPointEntry.createMany).not.toHaveBeenCalled();
+  });
+
   it("records only absent eligible students and skips a round already completed", async () => {
     expect(await runAbsenceRound({ now })).toEqual({ status: "completed", count: 1 });
     expect(db.enrollment.findMany).toHaveBeenCalledWith(expect.objectContaining({

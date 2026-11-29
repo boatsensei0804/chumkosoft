@@ -855,13 +855,45 @@ model ScannerDevice {
   admsLastSyncAt           DateTime?
   admsLastUploadAt         DateTime?
   admsLastUploadResult     Json?
+  verificationUserIds      Json?
+  verificationInventoryAt  DateTime?
   syncEvents               ScannerSyncEvent[]
+  verificationSessions     ScannerVerificationSession[]
   pinMappings              ScannerPinMapping[]
   emergencyIncidents       EmergencyIncident[]
   createdAt                DateTime @default(now())
   updatedAt                DateTime @updatedAt
 
   @@index([kioskUserId])
+}
+
+model ScannerVerificationSession {
+  id                String        @id @default(cuid())
+  deviceId          String        @db.Uuid
+  device            ScannerDevice @relation(fields: [deviceId], references: [id])
+  expectedStudentId String
+  expectedCode      String
+  expectedName      String
+  startedById       String
+  startedAt         DateTime
+  endsAt            DateTime
+  observations      ScannerVerificationObservation[]
+
+  @@index([deviceId, startedAt, endsAt])
+}
+
+model ScannerVerificationObservation {
+  sessionId     String
+  session       ScannerVerificationSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  eventKey      String
+  capturedAt    DateTime
+  userId        String
+  method        String
+  outcome       String
+  matchedCode   String?
+
+  @@id([sessionId, eventKey])
+  @@index([eventKey])
 }
 
 // A row with no student suppresses the legacy mapping for this PIN.

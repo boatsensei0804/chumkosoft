@@ -5,16 +5,15 @@ import { Button } from "@/components/ui/button";
 import MascotEmptyState from "@/components/ui/mascot-empty-state";
 import PageHeader from "@/features/dashboard/components/page-header";
 import AttendanceModeTabs from "@/features/attendance/components/attendance-mode-tabs";
-import AttendanceControls from "@/features/attendance/components/attendance-controls";
 import AttendanceRoster from "@/features/attendance/components/attendance-roster";
-import SchoolEntryControls from "@/features/attendance/components/school-entry-controls";
 import SchoolEntryRoster from "@/features/attendance/components/school-entry-roster";
-import SchoolEntrySummary from "@/features/attendance/components/school-entry-summary";
-import AttendanceDateOverview from "@/features/attendance/components/attendance-date-overview";
-import DailyRollCallOverview from "@/features/attendance/components/daily-roll-call-overview";
+import AttendanceDateOverview, { attendanceDateLabel } from "@/features/attendance/components/attendance-date-overview";
+import AttendanceRoomCards, { attendanceUrl, gateDistribution, homeroomDistribution, rosterTriggerId } from "@/features/attendance/components/attendance-room-cards";
+import AttendanceRosterDialog from "@/features/attendance/components/attendance-roster-dialog";
+import type { DailyClassSummary } from "@/features/attendance/types";
 import DailyRollCallRoster from "@/features/attendance/components/daily-roll-call-roster";
-import { listAttendanceOfferings, getAttendanceCalendar, getNextTeachingSlot, getRoster } from "@/features/attendance/services/attendance-service";
-import { listEntryClassrooms, getSchoolEntryCalendar, getSchoolEntryRoster } from "@/features/attendance/services/school-entry-service";
+import { getClassAttendanceOverview, getNextTeachingSlot, getRoster } from "@/features/attendance/services/attendance-service";
+import { getSchoolEntryOverview, getSchoolEntryCalendar, getSchoolEntryRoster } from "@/features/attendance/services/school-entry-service";
 import { getDailyRollCallCalendar, getDailyRollCallOverview, getDailyClassRoster } from "@/features/attendance/services/daily-roll-call-service";
 import { getAbsencePreview } from "@/features/behavior/services/absence-service";
 import { requireRoles } from "@/lib/dal";
@@ -43,7 +42,7 @@ interface AttendancePageProps {
 }
 
 const attendanceDescriptions = {
-  class: "เลือกวิชาและวันที่เพื่อบันทึกการเข้าเรียนรายคาบ",
+  class: "เลือกวันที่และวิชาเพื่อบันทึกการเข้าเรียนรายคาบ",
   homeroom: "บันทึกสถานะนักเรียนประจำวันและติดตามห้องที่เช็คชื่อแล้ว",
   school: "ดูเวลาเข้า–ออกโรงเรียนจากจุดสแกนและรายการที่ครูบันทึก",
 };
@@ -55,7 +54,7 @@ export default async function AttendancePage({ searchParams }: AttendancePagePro
   const teacherScope = user.role === "ADMIN" ? null : user.staffId ?? "__no_staff__";
 
   const params = await searchParams;
-  const mode = params.mode === "school" ? "school" : params.mode === "homeroom" ? "homeroom" : "class";
+  const mode = params.mode === "school" ? "school" : params.mode === "class" || (!params.mode && params.offering) ? "class" : "homeroom";
   const date = attendanceDate(params.date);
   const classroomId = typeof params.classroom === "string" ? params.classroom : "";
   const month = typeof params.month === "string" && /^\d{4}-(0[1-9]|1[0-2])$/.test(params.month) ? params.month : date.slice(0, 7);
@@ -82,7 +81,7 @@ export default async function AttendancePage({ searchParams }: AttendancePagePro
           </span>
         </div>
         {mode === "class" ? (
-          <ClassMode selectedOfferingId={params.offering ?? ""} date={date} month={month} teacherScope={teacherScope} />
+          <ClassMode selectedOfferingId={typeof params.offering === "string" ? params.offering : ""} date={date} month={month} teacherScope={teacherScope} />
         ) : mode === "school" ? (
           <SchoolMode classroomId={classroomId} date={date} month={month} teacherScope={teacherScope} filter={params.filter} />
         ) : (
@@ -93,119 +92,131 @@ export default async function AttendancePage({ searchParams }: AttendancePagePro
   );
 }
 
-async function HomeroomMode({
-  classroomId,
-  date,
-  month,
-  teacherScope,
-  filter,
-}: {
-  classroomId: string;
-  date: string;
-  month: string;
-  teacherScope: string | null;
-  filter?: string;
-}): Promise<React.ReactNode> {
-  if (classroomId) {
-    const [roster, calendar] = await Promise.all([getDailyClassRoster(date, classroomId, teacherScope), getDailyRollCallCalendar(month, teacherScope, classroomId)]);
-    if (!roster) return <PromptCard title="ไม่พบห้องเรียน" message="ห้องเรียนนี้ไม่มีในภาคเรียนปัจจุบัน หรือคุณไม่มีสิทธิ์เข้าถึง" />;
-    return (
-      <>
-        <DailyRollCallRoster roster={roster} month={month} initialFilter={filter} />
-        {calendar && <AttendanceDateOverview mode="homeroom" month={month} selectedDate={date} days={calendar} classroomId={classroomId} />}
-      </>
-    );
-  }
+type OverviewProps = { date: string; month: string; teacherScope: string | null };
+type RoomModeProps = OverviewProps & { classroomId: string; filter?: string };
 
-  const [calendar, rooms] = await Promise.all([
+async function HomeroomMode({ classroomId, date, month, teacherScope, filter }: RoomModeProps): Promise<React.ReactNode> {
+  const [calendar, rooms, roster] = await Promise.all([
     getDailyRollCallCalendar(month, teacherScope),
     getDailyRollCallOverview(date, teacherScope),
+    classroomId ? getDailyClassRoster(date, classroomId, teacherScope) : null,
   ]);
+  const visibleRooms = rooms ?? [];
+  const totals = visibleRooms.reduce((all, room) => {
+    all.present += room.present;
+    all.late += room.late;
+    all.absent += room.absent;
+    all.sickLeave += room.sickLeave;
+    all.personalLeave += room.personalLeave;
+    all.unchecked += room.unchecked;
+    return all;
+  }, { present: 0, late: 0, absent: 0, sickLeave: 0, personalLeave: 0, unchecked: 0 });
+  const cards = visibleRooms.map((room: DailyClassSummary) => ({
+    id: room.classroomId,
+    title: `ห้อง ${room.classroomCode}`,
+    subtitle: room.gradeLevel,
+    total: room.total,
+    items: homeroomDistribution(room),
+    href: attendanceUrl("homeroom", date, month, { classroom: room.classroomId }),
+  }));
+
   return (
     <>
-      {rooms && <DailyRollCallOverview date={date} rooms={rooms} />}
-      {calendar && <AttendanceDateOverview mode="homeroom" month={month} selectedDate={date} days={calendar} />}
+      <AttendanceDateOverview mode="homeroom" month={month} selectedDate={date} days={calendar ?? []} distribution={homeroomDistribution(totals)} />
+      <AttendanceRoomCards cards={cards} />
+      {classroomId && (
+        <AttendanceRosterDialog key={`homeroom:${date}:${classroomId}`} title={roster ? `รายชื่อห้อง ${roster.classroomCode}` : "ไม่พบห้องเรียน"}
+          description={attendanceDateLabel(date)} overviewHref={attendanceUrl("homeroom", date, month)} returnFocusId={rosterTriggerId(classroomId)}>
+          {roster ? <DailyRollCallRoster roster={roster} initialFilter={filter} /> : (
+            <PromptCard title="เปิดรายชื่อไม่ได้" message="เลือกห้องที่คุณรับผิดชอบในภาคเรียนปัจจุบัน" />
+          )}
+        </AttendanceRosterDialog>
+      )}
     </>
   );
 }
 
-async function ClassMode({
-  selectedOfferingId,
-  date,
-  month,
-  teacherScope,
-}: {
-  selectedOfferingId: string;
-  date: string;
-  month: string;
-  teacherScope: string | null;
-}): Promise<React.ReactNode> {
-  const [offerings, nextSlot] = await Promise.all([
-    listAttendanceOfferings(teacherScope),
-    !selectedOfferingId && teacherScope ? getNextTeachingSlot(date, teacherScope) : null,
+async function ClassMode({ selectedOfferingId, date, month, teacherScope }: OverviewProps & { selectedOfferingId: string }): Promise<React.ReactNode> {
+  const [{ days, offerings }, nextSlot, roster] = await Promise.all([
+    getClassAttendanceOverview(month, date, teacherScope),
+    teacherScope ? getNextTeachingSlot(date, teacherScope) : null,
+    selectedOfferingId ? getRoster(selectedOfferingId, date, teacherScope) : null,
   ]);
-  const nextOffering = nextSlot && offerings.find((offering) => offering.id === nextSlot.courseOfferingId);
-  const [roster, calendar] = selectedOfferingId
-    ? await Promise.all([getRoster(selectedOfferingId, date, teacherScope), getAttendanceCalendar(selectedOfferingId, month, teacherScope)])
-    : [null, null];
+  const nextOffering = offerings.find((offering) => offering.id === nextSlot?.courseOfferingId);
+  const selected = offerings.find((offering) => offering.id === selectedOfferingId);
+  const scheduled = offerings.filter(({ day }) => day.state !== "no-session");
+  const unscheduled = offerings.filter(({ day }) => day.state === "no-session");
+  const cards = [...scheduled, ...unscheduled].map(({ id, classroomCode, course, day }) => ({
+    id,
+    title: `ห้อง ${classroomCode}`,
+    subtitle: course,
+    total: day.total,
+    note: day.state === "no-session" ? "ไม่มีคาบตามตารางในวันที่เลือก" : undefined,
+    items: day.state !== "no-session" ? [
+      { label: "เช็กแล้ว", value: day.checked - day.late, tone: "brand" as const },
+      { label: "มาสาย", value: day.late, tone: "warning" as const },
+      { label: "ยังไม่เช็ก", value: day.unchecked, tone: "slate" as const },
+    ] : [],
+    href: attendanceUrl("class", date, month, { offering: id }),
+  }));
 
   return (
     <>
+      <AttendanceDateOverview mode="class" month={month} selectedDate={date} days={days} />
       {nextSlot && nextOffering && (
-        <Link href={`/dashboard/attendance?${new URLSearchParams({ mode: "class", offering: nextOffering.id, date })}`} className="group flex min-h-11 flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-line bg-brand-soft p-3 text-sm text-brand-ink transition-colors hover:border-brand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand sm:p-4">
+        <Link href={attendanceUrl("class", date, month, { offering: nextOffering.id })} scroll={false} prefetch={false} className="flex min-h-11 flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-line bg-brand-soft p-3 text-sm text-brand-ink hover:border-brand sm:p-4">
           <Clock3 className="size-5 shrink-0" aria-hidden="true" />
           <span className="min-w-0 grow">
             <strong className="block">{nextSlot.inProgress ? "คาบปัจจุบัน" : "คาบถัดไปวันนี้"}</strong>
-            <span className="mt-0.5 block break-words">{nextOffering.label} · {nextSlot.period.startTime}–{nextSlot.period.endTime} น.</span>
+            <span className="mt-0.5 block break-words">{nextOffering.classroomCode} · {nextOffering.course} · {nextSlot.period.startTime}–{nextSlot.period.endTime} น.</span>
           </span>
-          <span className="flex items-center gap-1.5 font-bold group-hover:underline">เปิดเช็คชื่อ <ArrowRight className="size-4" aria-hidden="true" /></span>
+          <span className="flex items-center gap-1.5 font-bold">เปิดเช็กชื่อ <ArrowRight className="size-4" aria-hidden="true" /></span>
         </Link>
       )}
-      <AttendanceControls offerings={offerings} selectedOfferingId={selectedOfferingId} date={date} />
-      {offerings.length === 0 ? (
-        <PromptCard title="ยังไม่มีรายวิชาที่เปิดสอน" message="กรุณาเปิดรายวิชาและจัดตารางสอนในภาคเรียนปัจจุบันก่อนเริ่มเช็คชื่อ" />
-      ) : !selectedOfferingId ? (
-        <PromptCard title="เลือกชั้นเรียนเพื่อเริ่มเช็คชื่อ" message="เลือกรายวิชาและวันที่จากด้านบน แล้วระบบจะแสดงรายชื่อนักเรียน" />
-      ) : roster ? (
-        <AttendanceRoster roster={roster} />
-      ) : (
-        <PromptCard title="ไม่พบข้อมูล" message="ไม่พบรายวิชาที่เลือก หรือรายวิชานี้ไม่ใช่ของคุณ กรุณาเลือกใหม่อีกครั้ง" />
+      <AttendanceRoomCards cards={cards} title="รายวิชาแยกตามห้อง" emptyTitle="ยังไม่มีรายวิชาที่เปิดสอน" />
+      {selectedOfferingId && (
+        <AttendanceRosterDialog key={`class:${date}:${selectedOfferingId}`} title={selected ? `ห้อง ${selected.classroomCode} · ${selected.course}` : "ไม่พบรายวิชา"}
+          description={attendanceDateLabel(date)} overviewHref={attendanceUrl("class", date, month)} returnFocusId={rosterTriggerId(selectedOfferingId)}>
+          {roster && selected ? <AttendanceRoster roster={roster} /> : <PromptCard title="เปิดรายชื่อไม่ได้" message="เลือกรายวิชาที่คุณสอนในภาคเรียนปัจจุบัน" />}
+        </AttendanceRosterDialog>
       )}
-      {calendar && <AttendanceDateOverview mode="class" month={month} selectedDate={date} days={calendar} offeringId={selectedOfferingId} />}
     </>
   );
 }
 
-async function SchoolMode({
-  classroomId,
-  date,
-  month,
-  teacherScope,
-  filter,
-}: {
-  classroomId: string;
-  date: string;
-  month: string;
-  teacherScope: string | null;
-  filter?: string;
-}): Promise<React.ReactNode> {
-  const [classrooms, roster, calendar] = await Promise.all([
-    listEntryClassrooms(teacherScope),
-    getSchoolEntryRoster(date, classroomId, teacherScope),
-    getSchoolEntryCalendar(month, classroomId, teacherScope),
+async function SchoolMode({ classroomId, date, month, teacherScope, filter }: RoomModeProps): Promise<React.ReactNode> {
+  const [rooms, calendar] = await Promise.all([
+    getSchoolEntryOverview(date, teacherScope),
+    getSchoolEntryCalendar(month, "", teacherScope),
   ]);
+  const selected = rooms.find((room) => room.id === classroomId);
+  const roster = selected ? await getSchoolEntryRoster(date, selected.id, teacherScope) : null;
   const preview = roster ? await getAbsencePreview(date, roster.students.map((student) => student.studentId)) : null;
+  const totals = rooms.reduce((all, room) => ({
+    total: all.total + room.total, present: all.present + room.present, late: all.late + room.late,
+  }), { total: 0, present: 0, late: 0 });
+  const cards = rooms.map((room) => ({
+    id: room.id,
+    title: `ห้อง ${room.code}`,
+    subtitle: room.gradeLevel,
+    total: room.total,
+    note: `บันทึกออกแล้ว ${room.left.toLocaleString("th-TH")} คน`,
+    items: gateDistribution(room),
+    href: attendanceUrl("school", date, month, { classroom: room.id }),
+  }));
 
   return (
     <>
-      <SchoolEntryControls classrooms={classrooms} classroomId={classroomId} date={date} />
-      {roster && <SchoolEntrySummary roster={roster} month={month} classrooms={classrooms.filter((room) => !classroomId || room.id === classroomId)} />}
-      {roster ? (
-        <SchoolEntryRoster roster={roster} month={month} filter={filter} preview={preview} canReviewRound={teacherScope === null} />
-      ) : (
-        <PromptCard title="วันที่ไม่ถูกต้อง" message="กรุณาเลือกวันที่ใหม่อีกครั้ง" />
+      <AttendanceDateOverview mode="school" month={month} selectedDate={date} days={calendar ?? []} distribution={gateDistribution(totals)} />
+      <AttendanceRoomCards cards={cards} />
+      {classroomId && (
+        <AttendanceRosterDialog key={`school:${date}:${classroomId}`} title={selected ? `รายการเข้า–ออก ห้อง ${selected.code}` : "ไม่พบห้องเรียน"}
+          description={attendanceDateLabel(date)} overviewHref={attendanceUrl("school", date, month)} returnFocusId={rosterTriggerId(classroomId)}>
+          {roster ? <SchoolEntryRoster roster={roster} month={month} filter={filter} preview={preview} canReviewRound={teacherScope === null} /> : (
+            <PromptCard title="เปิดรายชื่อไม่ได้" message="เลือกห้องที่คุณรับผิดชอบในภาคเรียนปัจจุบัน" />
+          )}
+        </AttendanceRosterDialog>
       )}
-      {calendar && <AttendanceDateOverview mode="school" month={month} selectedDate={date} days={calendar} classroomId={classroomId} />}
     </>
   );
 }

@@ -44,61 +44,74 @@ function monthRange(month: string): { start: Date; end: Date; year: number; mont
   };
 }
 
-/** Persisted roll-call counts for each scheduled day in a month. */
-export async function getAttendanceCalendar(
-  offeringId: string,
+/** Daily records are counted once per offering. Only scheduled offerings and saved sessions enter the daily total. */
+export async function getClassAttendanceOverview(
   month: string,
+  selectedDate: string,
   teacherStaffId?: string | null,
-): Promise<AttendanceCalendarDay[] | null> {
-  const range = monthRange(month);
-  if (!range) return null;
+): Promise<{ days: AttendanceCalendarDay[]; offerings: AttendanceOffering[] }> {
+  const monthDates = monthRange(month);
+  const selected = parseCalendarDate(selectedDate);
+  const term = monthDates && selected ? await repo.getActiveTerm() : null;
+  if (!term || !monthDates || !selected) return { days: [], offerings: [] };
+  const { start, end, year, monthIndex } = monthDates;
+  const offerings = await repo.findOfferingsForTerm(term.id, teacherStaffId);
+  if (!offerings.length) return { days: [], offerings: [] };
 
-  const [term, offering] = await Promise.all([repo.getActiveTerm(), repo.getOfferingRef(offeringId)]);
-  if (!term || !offering || offering.termId !== term.id) return null;
-  if (teacherStaffId && offering.teacherId !== teacherStaffId) return null;
-
-  const [students, records, weekdays] = await Promise.all([
-    repo.findEnrolledStudents(offering.classroomId, term.id),
-    repo.findAttendanceInRange(offeringId, range.start, range.end),
-    repo.findScheduledWeekdays(offeringId),
+  const [enrollments, records] = await Promise.all([
+    repo.findAttendanceEnrollmentKeys(term.id, [...new Set(offerings.map((offering) => offering.classroomId))]),
+    repo.findAttendanceInRange(
+      offerings.map((offering) => offering.id),
+      selected.date < start ? selected.date : start,
+      selected.date >= end ? new Date(selected.date.getTime() + 86_400_000) : end,
+    ),
   ]);
-  const total = students.length;
-  const byDate = new Map<string, typeof records>();
-  for (const record of records) {
-    const key = record.date.toISOString().slice(0, 10);
-    const group = byDate.get(key) ?? [];
-    group.push(record);
-    byDate.set(key, group);
+  const studentsByRoom = new Map<string, Set<string>>();
+  for (const { classroomId, studentId } of enrollments) {
+    const students = studentsByRoom.get(classroomId) ?? new Set<string>();
+    students.add(studentId);
+    studentsByRoom.set(classroomId, students);
   }
 
-  const scheduled = new Set(weekdays);
-  const numberOfDays = new Date(Date.UTC(range.year, range.monthIndex + 1, 0)).getUTCDate();
-  return Array.from({ length: numberOfDays }, (_, index): AttendanceCalendarDay => {
-    const date = new Date(Date.UTC(range.year, range.monthIndex, index + 1));
-    const iso = date.toISOString().slice(0, 10);
-    const saved = byDate.get(iso) ?? [];
-    const hasSession = scheduled.has(WEEKDAY_BY_INDEX[date.getUTCDay()]) || saved.length > 0;
-    const checked = saved.length;
-    return {
-      date: iso,
-      total,
-      checked,
-      unchecked: Math.max(0, total - checked),
-      late: saved.filter((row) => row.status === "LATE").length,
-      state: !hasSession ? "no-session" : checked === 0 ? "empty" : checked >= total ? "complete" : "partial",
-    };
-  });
-}
+  const offeringRooms = new Map(offerings.map((offering) => [offering.id, offering.classroomId]));
+  const saved = new Map<string, { checked: number; late: number }>();
+  for (const record of records) {
+    const classroom = offeringRooms.get(record.courseOfferingId);
+    if (!classroom || !studentsByRoom.get(classroom)?.has(record.studentId)) continue;
+    const key = `${record.courseOfferingId}:${record.date.toISOString().slice(0, 10)}`;
+    const counts = saved.get(key) ?? { checked: 0, late: 0 };
+    counts.checked += 1;
+    if (record.status === "LATE") counts.late += 1;
+    saved.set(key, counts);
+  }
 
-/**
- * Course offerings in the active term, labelled "ชั้น · วิชา".
- * `teacherStaffId` scopes to one teacher's classes (null/undefined = admin, sees all).
- */
-export async function listAttendanceOfferings(teacherStaffId?: string | null): Promise<AttendanceOffering[]> {
-  const term = await repo.getActiveTerm();
-  if (!term) return [];
-  const offerings = await repo.findOfferingsForTerm(term.id, teacherStaffId);
-  return offerings.map((o) => ({ id: o.id, label: `${o.classroom.code} · ${o.course.name}` }));
+  function summarize(date: string, weekday: DayOfWeek, offering: (typeof offerings)[number]): AttendanceCalendarDay {
+    const total = studentsByRoom.get(offering.classroomId)?.size ?? 0;
+    const { checked, late } = saved.get(`${offering.id}:${date}`) ?? { checked: 0, late: 0 };
+    const hasSession = checked > 0 || offering.timetableSlots.some((slot) => slot.dayOfWeek === weekday);
+    return { date, total, checked, late, unchecked: total - checked,
+      state: !hasSession ? "no-session" : checked === 0 ? "empty" : checked === total ? "complete" : "partial" };
+  }
+
+  const days = Array.from({ length: new Date(Date.UTC(year, monthIndex + 1, 0)).getUTCDate() }, (_, index): AttendanceCalendarDay => {
+    const date = new Date(Date.UTC(year, monthIndex, index + 1));
+    const iso = date.toISOString().slice(0, 10);
+    const rows = offerings
+      .map((offering) => summarize(iso, WEEKDAY_BY_INDEX[date.getUTCDay()], offering))
+      .filter((day) => day.state !== "no-session");
+    const total = rows.reduce((sum, day) => sum + day.total, 0);
+    const checked = rows.reduce((sum, day) => sum + day.checked, 0);
+    const late = rows.reduce((sum, day) => sum + day.late, 0);
+    return { date: iso, total, checked, late, unchecked: total - checked,
+      state: !rows.length ? "no-session" : checked === 0 ? "empty" : checked === total ? "complete" : "partial" };
+  });
+  return {
+    days,
+    offerings: offerings.map((offering) => ({
+      id: offering.id, classroomId: offering.classroomId, classroomCode: offering.classroom.code,
+      course: offering.course.name, day: summarize(selectedDate, selected.day, offering),
+    })),
+  };
 }
 
 export async function getNextTeachingSlot(dateISO: string, teacherId: string, now = new Date()) {

@@ -6,3 +6,10 @@ export interface LiveScan {
   time: string;
   visibleForMs: number;
 }
+
+export interface LiveScanResponse {
+  scan: LiveScan | null;
+  history: LiveScan[];
+  paused: boolean;
+  showHistory: boolean;
+}

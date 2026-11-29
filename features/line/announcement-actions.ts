@@ -5,7 +5,7 @@ import { unstable_rethrow } from "next/navigation";
 import { requireRoles } from "@/lib/dal";
 import { createAndSendLineAnnouncement, deliverLineAnnouncement, deleteLineAnnouncement, type AnnouncementInput, type AnnouncementResult } from "@/features/line/services/line-announcements";
 
-const PATH = "/dashboard/line-announcements";
+const PATH = "/dashboard/line";
 
 export async function sendLineAnnouncementAction(input: AnnouncementInput, attachment?: FormData): Promise<AnnouncementResult> {
   const user = await requireRoles(["ADMIN"]);
