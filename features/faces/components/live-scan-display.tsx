@@ -17,6 +17,7 @@ export default function LiveScanDisplay({ deviceId, deviceName, holdLatest, cont
   const [scan, setScan] = useState<LiveScan | null>(null);
   const [history, setHistory] = useState<LiveScan[]>([]);
   const [showHistory, setShowHistory] = useState(false);
+  const [nextReport, setNextReport] = useState("");
   const [paused, setPaused] = useState(false);
   const [connection, setConnection] = useState<"connecting" | "ready" | "error" | "expired">("connecting");
   const [fullScreen, setFullScreen] = useState(false);
@@ -63,7 +64,7 @@ export default function LiveScanDisplay({ deviceId, deviceName, holdLatest, cont
           return;
         }
         if (!response.ok) throw new Error("Live scan unavailable");
-        const { scan: next, history: recent, paused: asleep, slides: playlist, slideSeconds: interval, showHistory }: LiveScanResponse = await response.json();
+        const { scan: next, history: recent, paused: asleep, nextReport: upcoming, reportActive: activeReport, slides: playlist, slideSeconds: interval, showHistory }: LiveScanResponse = await response.json();
         if (!active) return;
         setShowHistory(showHistory);
         setHistory(recent);
@@ -71,7 +72,8 @@ export default function LiveScanDisplay({ deviceId, deviceName, holdLatest, cont
         setSlides(playlist ?? []);
         setSlideSeconds(interval ?? 8);
         const remaining = next ? next.visibleForMs - (performance.now() - started) : 0;
-        const hold = holdLatest && !asleep;
+        const hold = Boolean(activeReport);
+        setNextReport(upcoming ?? "");
         setScan(hold || remaining > 0 ? next : null);
         setConnection("ready");
         window.clearTimeout(clearTimer);
@@ -105,7 +107,7 @@ export default function LiveScanDisplay({ deviceId, deviceName, holdLatest, cont
   const leaving = scan?.direction === "out";
   const heading = scan ? (scan.firstName || "สแกนสำเร็จ")
     : !hasDevice ? "ยังไม่มีเครื่องสแกน"
-    : connection === "ready" ? "พร้อมสแกนแล้ว"
+    : connection === "ready" ? (nextReport ? "รอรอบรายงานถัดไป" : "พร้อมสแกนแล้ว")
     : connection === "expired" ? "เข้าสู่จออีกครั้ง"
     : connection === "error" ? "กำลังเชื่อมต่อใหม่" : "กำลังเปิดจอแสดงผล";
   const directions = scan ? (leaving ? "บันทึกออกโรงเรียนแล้ว" : "บันทึกเข้าโรงเรียนแล้ว") : "สแกนเข้า–ออกโรงเรียน";
@@ -125,7 +127,7 @@ export default function LiveScanDisplay({ deviceId, deviceName, holdLatest, cont
 
   return (
     <main ref={screen} className="flex min-h-dvh flex-col bg-surface text-ink fullscreen:h-dvh fullscreen:overflow-y-auto">
-      {!scan && connection === "ready" && (paused || (!holdLatest && slides.length > 0)) ? (
+      {!holdLatest && !scan && connection === "ready" && (paused || slides.length > 0) ? (
         <button type="button" onClick={toggleFullScreen} aria-label="สลับโหมดเต็มจอ" className="fixed inset-0 h-dvh w-full bg-black">
           {!paused && slides.length > 0 && <img src={`/api/scanner/slides/${slides[slideIndex % slides.length]}`} alt="ภาพพักจอ" className="size-full object-contain" />}
         </button>
@@ -159,7 +161,7 @@ export default function LiveScanDisplay({ deviceId, deviceName, holdLatest, cont
             <div className={`grid flex-1 items-stretch gap-3 lg:gap-4 ${showHistory ? "lg:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)]" : ""}`}>
               <section aria-label="ผลสแกนปัจจุบัน" className="flex min-w-0 flex-col overflow-hidden rounded-2xl border border-school-panel-border bg-card">
                 <div className="flex items-center gap-2 border-b border-line px-4 py-3.5 text-sm font-semibold text-brand-ink sm:px-6">
-                  <ScanFace className="size-5" aria-hidden="true" /> {holdLatest ? "โหมดค้างผลล่าสุดของวันนี้" : "โหมดแสดงผลสแกน 15 วินาที"}
+                  <ScanFace className="size-5" aria-hidden="true" /> {holdLatest ? "รายงานเข้า–ออกโรงเรียนวันนี้" : "โหมดแสดงผลสแกน 15 วินาที"}
                 </div>
                 <div className={`grid min-h-[19rem] flex-1 grid-cols-1 items-center gap-x-3 gap-y-2 px-5 py-6 sm:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] sm:px-7 xl:px-9 ${scan && !leaving ? "bg-success-soft" : "bg-brand-softer"}`}>
                   <div role="status" aria-live="polite" aria-atomic="true" className="min-w-0">
@@ -173,7 +175,7 @@ export default function LiveScanDisplay({ deviceId, deviceName, holdLatest, cont
                         {scan.alreadyRecorded && <span className="rounded-md bg-card px-2 py-1 text-sm text-muted">บันทึกไว้แล้ว</span>}
                       </p>
                     )}
-                    {!scan && connection === "ready" && <p className="mt-3 max-w-[30ch] text-base text-muted sm:text-lg lg:text-[clamp(1.15rem,1.5vw,2.5rem)]">มองกล้องที่เครื่องสแกน แล้วดูผลการบันทึกบนจอนี้</p>}
+                    {!scan && connection === "ready" && <p className="mt-3 max-w-[30ch] text-base text-muted sm:text-lg lg:text-[clamp(1.15rem,1.5vw,2.5rem)]">{nextReport ? `เริ่มรอบถัดไป ${nextReport}` : "มองกล้องที่เครื่องสแกน แล้วดูผลการบันทึกบนจอนี้"}</p>}
                     {connection === "expired" && <a href={deviceId ? `/kiosk/login?device=${encodeURIComponent(deviceId)}` : "/kiosk/login"} className="mt-3 inline-flex min-h-11 items-center font-semibold text-brand-ink underline underline-offset-4">เข้าสู่จอแสดงผล</a>}
                   </div>
                   <Mascot pose={scan ? (leaving ? "checkout" : "success") : "scan"} size={320} decorative priority className="mx-auto size-40 max-w-full sm:size-56 lg:size-[min(19vw,32vh)]" />

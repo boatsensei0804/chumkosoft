@@ -11,6 +11,8 @@ export interface LiveScanResponse {
   scan: LiveScan | null;
   history: LiveScan[];
   slideSeconds?: number;
+  nextReport?: string;
+  reportActive?: boolean;
   slides?: string[];
   paused: boolean;
   showHistory: boolean;

@@ -15,11 +15,11 @@ export default function DisplayModeButtons({ deviceId, from }: { deviceId: strin
       </div>
       <div>
         <Button type="submit" name="view" value="latest" variant="outline" aria-describedby={`latest-${deviceId}`} className="min-h-11">
-          <Monitor aria-hidden="true" /> เปิดจอค้างผลล่าสุด
+          <Monitor aria-hidden="true" /> เปิดจอรายงานเข้า–ออก
         </Button>
-        <p id={`latest-${deviceId}`} className="mt-2 text-sm text-muted">แสดงรายการล่าสุดของวันนี้ทันที โดยแสดงชื่อ–นามสกุลและเวลาตามที่ตั้งไว้ เมื่อมีคนสแกน จอจะเปลี่ยนเป็นรายการใหม่</p>
+        <p id={`latest-${deviceId}`} className="mt-2 text-sm text-muted">ค้างรายงานเวลา 06:00–08:00 และ 16:30–18:00 น. ทุกวัน แสดงชื่อ–นามสกุล เวลา และสถานะเข้า–ออกตามรายการสแกน</p>
       </div>
-      <p className="text-xs text-muted sm:col-span-2">เมื่อถึงเวลาพักจอตามตาราง ทั้งสองโหมดจะกลับไปจอดำหลังแสดงผลสแกน</p>
+      <p className="text-xs text-muted sm:col-span-2">จอรายงานจะแสดงเวลาเริ่มรอบถัดไปเมื่ออยู่นอกช่วงรายงาน</p>
     </form>
   );
 }
