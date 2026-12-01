@@ -18,7 +18,7 @@ export default async function ScannerDeviceManagement({ user }: { user: Pick<Cur
   const [devices, scanTime, clock] = await Promise.all([
     prisma.scannerDevice.findMany({
       where: { removedAt: null, ...(user.role === "KIOSK" && { kioskUserId: user.id }) },
-      include: { _count: { select: { slides: true } }, kioskUser: { select: { email: true, role: true, isActive: true, isDeleted: true } } },
+      include: { slides: { select: { id: true }, orderBy: { position: "asc" } }, kioskUser: { select: { email: true, role: true, isActive: true, isDeleted: true } } },
       orderBy: { createdAt: "desc" },
     }),
     getScanSetting(),
@@ -96,8 +96,17 @@ export default async function ScannerDeviceManagement({ user }: { user: Pick<Cur
                   <label className="text-sm font-semibold">เวลาเปิดหน้าจอ<input type="time" name="displayOnTime" defaultValue={device.displayOnTime} required className={field} /></label>
                   <label className="text-sm font-semibold">เวลาพักหน้าจอ<input type="time" name="displayOffTime" defaultValue={device.displayOffTime} required className={field} /></label>
 
-                  <label className="sm:col-span-2">เปลี่ยนชุดภาพพักจอ ({device._count.slides} ภาพ) <input type="file" multiple name="slides" accept="image/jpeg,image/png,image/webp" className={field} /><small>เลือกได้สูงสุด 8 ภาพ รวม 3 MB วนภาพละ 8 วินาทีในช่วงเปิดจอ เปิดใช้ตารางเพื่อให้จอดำนอกเวลา</small></label>
-                  {device._count.slides > 0 && <label><input type="checkbox" name="clearSlides" /> ล้างชุดภาพพักจอ</label>}
+                  <fieldset className="sm:col-span-2">
+                    <legend className="mb-2 font-semibold">ภาพพักจอตามลำดับที่เล่น</legend>
+                    {device.slides.length ? <ol className="grid grid-cols-2 gap-3">
+                      {device.slides.map((slide, index) => <li key={slide.id} className="overflow-hidden rounded-lg border border-line">
+                        <img src={`/api/scanner/slides/${slide.id}?preview=manage`} alt={`ภาพพักจอลำดับที่ ${index + 1}`} loading="lazy" className="aspect-video w-full bg-surface object-contain" />
+                        <label className="flex min-h-11 items-center gap-2 px-2 text-sm"><input type="checkbox" name="removeSlide" value={slide.id} /> ลบภาพที่ {index + 1}</label>
+                      </li>)}
+                    </ol> : <p className="text-sm text-muted">เครื่องนี้ยังไม่มีภาพพักจอ</p>}
+                  </fieldset>
+                  <label className="sm:col-span-2">เปลี่ยนชุดภาพพักจอ ({device.slides.length} ภาพ) <input type="file" multiple name="slides" accept="image/jpeg,image/png,image/webp" className={field} /><small>เลือกได้สูงสุด 8 ภาพ รวม 3 MB วนภาพละ 8 วินาทีในช่วงเปิดจอ เปิดใช้ตารางเพื่อให้จอดำนอกเวลา</small></label>
+                  {device.slides.length > 0 && <label><input type="checkbox" name="clearSlides" /> ล้างชุดภาพพักจอ</label>}
                 </DeviceSettingsDialog>
                 {user.role === "ADMIN" && <details className="mt-3"><summary className="cursor-pointer text-sm font-semibold text-danger">ลบเครื่อง</summary>
                   <form action={removeScannerDevice} className="mt-2 flex flex-wrap items-center gap-3"><input type="hidden" name="id" value={device.id} />
@@ -105,7 +114,7 @@ export default async function ScannerDeviceManagement({ user }: { user: Pick<Cur
                     <Button variant="outline">ยืนยันลบเครื่อง</Button></form></details>}
                 <DisplayControlPreview id={device.id} name={device.name} current={device.displayOverride}
                   scheduled={device.displayScheduleEnabled} on={device.displayOnTime} off={device.displayOffTime}
-                  hasSlides={device._count.slides > 0} showName={device.showStudentName} showTime={device.showScanTime} />
+                  hasSlides={device.slides.length > 0} showName={device.showStudentName} showTime={device.showScanTime} />
                   </div>
                 </details>
               </li>

@@ -33,6 +33,7 @@ export async function saveScannerDevice(formData: FormData): Promise<void> {
   const { id, ...data } = parsed.data;
   const files = formData.getAll("slides").filter((file): file is File => file instanceof File && file.size > 0);
   if (files.length > 8 || files.reduce((sum, file) => sum + file.size, 0) > 3_000_000) throw new Error("เลือกได้สูงสุด 8 รูป รวมไม่เกิน 3 MB");
+  const removeIds = z.array(z.uuid()).max(8).parse(formData.getAll("removeSlide"));
   const images: Uint8Array<ArrayBuffer>[] = [];
   for (const file of files) {
     const image = sharp(Buffer.from(await file.arrayBuffer()), { limitInputPixels: 24_000_000 });
@@ -47,6 +48,8 @@ export async function saveScannerDevice(formData: FormData): Promise<void> {
     if (images.length || formData.get("clearSlides") === "on") {
       await tx.scannerSlide.deleteMany({ where: { deviceId: id } });
       if (images.length) await tx.scannerSlide.createMany({ data: images.map((image, position) => ({ deviceId: id, position, image })) });
+    } else if (removeIds.length) {
+      await tx.scannerSlide.deleteMany({ where: { deviceId: id, id: { in: removeIds } } });
     }
   });
   revalidatePath("/scanner-devices");
