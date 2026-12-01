@@ -34,7 +34,7 @@ export async function getDisplayViewer() {
   return user ? { ...user, displayDeviceId: session.displayDeviceId } : null;
 }
 
-export async function getLiveScan(viewer: Viewer, deviceId: string | null, holdLatest = false): Promise<LiveScanResponse> {
+export async function getLiveScan(viewer: Viewer, deviceId: string | null): Promise<LiveScanResponse> {
   const empty = { scan: null, history: [], paused: true, showHistory: false };
   if (viewer.displayDeviceId && viewer.displayDeviceId !== deviceId) return empty;
   const device = deviceId && await prisma.scannerDevice.findFirst({
@@ -48,7 +48,8 @@ export async function getLiveScan(viewer: Viewer, deviceId: string | null, holdL
   const time = formatBangkokTime(now);
   const { displayOnTime: on, displayOffTime: off } = device;
   const inSchedule = on < off ? time >= on && time < off : time >= on || time < off;
-  if (!holdLatest && device.displayOverride === "OFF") return empty;
+  const holdLatest = device.displayOverride === "REPORT";
+  if (device.displayOverride === "OFF") return empty;
   const reportActive = holdLatest && ((time >= "06:00" && time < "08:00") || (time >= "16:30" && time < "18:00"));
   if (holdLatest && !reportActive) {
     const nextReport = time < "06:00" ? "วันนี้ 06:00 น." : time < "16:30" ? "วันนี้ 16:30 น." : "พรุ่งนี้ 06:00 น.";

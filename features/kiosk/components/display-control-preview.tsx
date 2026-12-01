@@ -8,6 +8,7 @@ import { setScannerDisplayOverride } from "@/app/scanner-devices/actions";
 const choices = [
   { mode: "AUTO", label: "ตามตาราง" },
   { mode: "ON", label: "เปิดจอ" },
+  { mode: "REPORT", label: "รายงานเข้า–ออก" },
   { mode: "OFF", label: "พักจอ" },
 ] as const;
 type Mode = typeof choices[number]["mode"];
@@ -50,6 +51,7 @@ export default function DisplayControlPreview({ id, name, current, scheduled, on
     </div>
     {mode && <div className="mt-4 space-y-3">
       <p className="text-sm font-semibold">ตัวอย่างจอทีวี · {label}</p>
+      {mode === "REPORT" && <p className="text-sm text-muted">รายงานค้างเวลา 06:00–08:00 และ 16:30–18:00 น. นอกช่วงนี้ทีวีแสดงเวลารอบถัดไป</p>}
       {mode === "AUTO" && <p className="text-sm text-muted">{scheduled ? `ช่วงเปิดจอ ${on}–${off} น. นอกช่วงนี้จอจะพัก` : "เครื่องนี้ยังไม่เปิดใช้ตาราง จอจะเปิดตลอดวัน"}</p>}
       {mode !== "OFF" && <div className="flex flex-wrap gap-2">
         {([{ value: "open", text: "ระหว่างรอสแกน" }, ...(mode === "AUTO" && scheduled ? [{ value: "rest", text: "ช่วงพักตามตาราง" }] : []),
@@ -63,7 +65,7 @@ export default function DisplayControlPreview({ id, name, current, scheduled, on
             <div className="flex flex-1 items-center justify-center gap-3 px-3">
               <Mascot pose={scene === "scan" ? "success" : "scan"} size={80} decorative />
               <div>{scene === "scan" && <p className="text-xs text-success">บันทึกเข้าโรงเรียนแล้ว</p>}
-                <strong>{scene === "scan" ? showName ? "มะลิ ตัวอย่าง" : "สแกนสำเร็จ" : hasSlides ? "ภาพประกาศตัวอย่าง" : "พร้อมสแกนแล้ว"}</strong>
+                <strong>{scene === "scan" ? showName ? "มะลิ ตัวอย่าง" : "สแกนสำเร็จ" : mode === "REPORT" ? "รายงานเข้า–ออกโรงเรียนวันนี้" : hasSlides ? "ภาพประกาศตัวอย่าง" : "พร้อมสแกนแล้ว"}</strong>
                 {scene === "scan" && showTime && <p>07:45 น.</p>}
               </div>
             </div>

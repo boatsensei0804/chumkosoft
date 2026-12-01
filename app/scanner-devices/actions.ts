@@ -77,7 +77,7 @@ export async function setScannerDisplayOverride(formData: FormData): Promise<voi
   const user = await requireRoles(["ADMIN", "KIOSK"]);
   const parsed = z.object({
     deviceId: z.string().uuid(),
-    mode: z.enum(["AUTO", "ON", "OFF"]),
+    mode: z.enum(["AUTO", "ON", "OFF", "REPORT"]),
   }).safeParse(Object.fromEntries(formData));
   if (!parsed.success) throw new Error("คำสั่งควบคุมหน้าจอไม่ถูกต้อง");
   const result = await prisma.scannerDevice.updateMany({
@@ -104,7 +104,7 @@ export async function openScannerDisplay(formData: FormData): Promise<void> {
   });
   if (!device) redirect(origin);
   await createSession(device.kioskUserId, "KIOSK", true, device.id);
-  redirect(`/scan?${new URLSearchParams({ device: device.id, from, ...(formData.get("view") === "latest" && { view: "latest" }) })}`);
+  redirect(`/scan?${new URLSearchParams({ device: device.id, from })}`);
 }
 
 export async function removeScannerDevice(form: FormData) {

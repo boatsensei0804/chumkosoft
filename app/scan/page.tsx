@@ -21,7 +21,6 @@ export default async function ScanPage({ searchParams }: { searchParams: Promise
     <LiveScanDisplay
       key={device?.id ?? "none"}
       deviceId={device?.id ?? null}
-      holdLatest={params.view === "latest"}
       deviceName={device?.name}
       controls={(
           <footer className="mt-2 flex flex-wrap items-center justify-end gap-2 border-t border-line pt-2">

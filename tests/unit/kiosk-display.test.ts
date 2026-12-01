@@ -80,13 +80,14 @@ describe("dedicated kiosk display", () => {
     events.mockResolvedValue([{ eventId: "older", studentId: "s", result: "checked_in", createdAt: earlier, capturedAt: earlier }]);
     students.mockResolvedValue([{ id: "s", firstName: "สมใจ", lastName: "ดี" }]);
     expect((await getLiveScan(viewer, "device")).scan).toBeNull();
-    const held = await getLiveScan(viewer, "device", true);
+    device.mockResolvedValue({ displayOverride: "REPORT", showStudentName: true, showScanTime: true, showScanHistory: false });
+    const held = await getLiveScan(viewer, "device");
     expect(held.showHistory).toBe(true);
     expect(held.history).toEqual([held.scan]);
     expect(held.scan).toMatchObject({ firstName: "สมใจ ดี", time: expect.stringMatching(/\d+:\d+/) });
     for (const [time, active] of [["08:00", false], ["16:29", false], ["16:30", true], ["17:59", true], ["18:00", false]] as const) {
       vi.setSystemTime(new Date(`2026-12-02T${time}:00+07:00`));
-      const report = await getLiveScan(viewer, "device", true);
+      const report = await getLiveScan(viewer, "device");
       expect(report.reportActive).toBe(active);
       expect(report.slides).toEqual([]);
       if (!active) expect(report).toMatchObject({ scan: null, paused: false, nextReport: expect.any(String) });

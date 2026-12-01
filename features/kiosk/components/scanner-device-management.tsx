@@ -59,7 +59,7 @@ export default async function ScannerDeviceManagement({ user }: { user: Pick<Cur
               <h2 id={`${group.id}-title`} className="border-b border-line bg-surface px-4 py-3 font-bold text-ink-strong">{group.title} <span className="text-sm font-normal text-muted">· {group.rows.length} เครื่อง</span></h2>
               <ul className="divide-y divide-line">
           {group.rows.map(({ device, adms, lastSeen, lastSync, upload, connection }) => {
-            const displayMode = device.displayOverride === "ON" ? "เปิดค้าง" : device.displayOverride === "OFF" ? "พักจอค้าง" : device.displayScheduleEnabled ? `${device.displayOnTime}–${device.displayOffTime} น.` : "ตามตาราง · ยังไม่เปิดตาราง";
+            const displayMode = device.displayOverride === "REPORT" ? "รายงานเข้า–ออก" : device.displayOverride === "ON" ? "เปิดค้าง" : device.displayOverride === "OFF" ? "พักจอค้าง" : device.displayScheduleEnabled ? `${device.displayOnTime}–${device.displayOffTime} น.` : "ตามตาราง · ยังไม่เปิดตาราง";
             return (
               <li id={`equipment-${device.id}`} key={device.id} className="scroll-mt-24 px-4 py-4 sm:px-5">
                 <div className="grid items-start gap-3 lg:grid-cols-[minmax(0,1.2fr)_repeat(3,minmax(0,1fr))]">
