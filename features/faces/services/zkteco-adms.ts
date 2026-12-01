@@ -139,6 +139,10 @@ export async function readAdms(request: Request, command: string, transport: Adm
   ].join("\r\n"));
 }
 
+function isAttendanceScan({ status, verification }: { status: string; verification: string }) {
+  return (status === "0" || status === "1") && (verification === "15" || verification === "1");
+}
+
 export async function receiveAdms(request: Request, command: string, transport: AdmsTransport): Promise<Response> {
   const receivedAt = new Date();
   if (command !== "cdata") return reply("Unknown ADMS command", 404);
@@ -200,7 +204,7 @@ export async function receiveAdms(request: Request, command: string, transport: 
       scans.push({ eventId, eventKey, pin, capturedAt, status, verification, localDate: localTime.slice(0, 10), isExit });
     }
 
-    const attendance = scans.filter(({ status, verification }) => (status === "0" || status === "1") && verification === "15");
+    const attendance = scans.filter(isAttendanceScan);
 
     // An acknowledged upload keeps its original student even if the User ID
     // was reassigned or the student code was edited before a retry.
@@ -218,7 +222,7 @@ export async function receiveAdms(request: Request, command: string, transport: 
     const tests = await recordVerificationScans(deviceId, scans.filter(({ eventId }) => !recordedIds.has(eventId)), receivedAt);
     const pending = attendance.filter(({ eventId, eventKey }) => !recordedIds.has(eventId) && !tests.has(eventKey));
     for (const { status, verification, eventKey } of scans) {
-      if (tests.has(eventKey) || ((status === "0" || status === "1") && verification === "15")) continue;
+      if (tests.has(eventKey) || isAttendanceScan({ status, verification })) continue;
       skipped ??= { outcome: "status_or_verification", status: status.length <= 3 ? Number(status) : null,
         verification: verification.length <= 3 ? Number(verification) : null };
     }

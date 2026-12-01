@@ -101,6 +101,9 @@ describe("ZKTeco ADMS receiver", () => {
     expect(batch.mock.calls[0]).toEqual([deviceId, [{
       eventId: expect.any(String), studentCode: "001", capturedAt: "2026-11-27T08:01:59+07:00",
       localDate: "2026-11-27",
+    }, {
+      eventId: expect.any(String), studentCode: "001", capturedAt: "2026-11-27T09:01:59+07:00",
+      localDate: "2026-11-27",
     }]]);
   });
 
@@ -191,9 +194,9 @@ describe("ZKTeco ADMS receiver", () => {
     ]);
   });
 
-  it("forwards a face checkout as an outbound scan, separately from check-in", async () => {
+  it.each(["15", "1"])("forwards check-in and checkout for verification %s", async (method) => {
     configure();
-    const body = ["001\t2026-11-27 08:00:00\t0\t15", "001\t2026-11-27 08:00:00\t1\t15"].join("\n");
+    const body = [`001\t2026-11-27 08:00:00\t0\t${method}`, `001\t2026-11-27 08:00:00\t1\t${method}`].join("\n");
     const response = await POST(request("SN=MB10TEST&table=ATTLOG", body), context);
     expect(await response.text()).toBe("OK: 2");
     const [arrival, departure] = batch.mock.calls[0][1];

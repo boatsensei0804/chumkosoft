@@ -59,7 +59,7 @@ const uploadLabels = {
   unmapped_pin: "ไม่พบรหัสนักเรียนที่ตรงกับ User ID โปรดตรวจเลขที่ตั้งไว้บนเครื่อง",
   attendance_rule: "ไม่ผ่านเงื่อนไขเช็กชื่อ เช่น ความยินยอม การลงทะเบียน หรือเวลาสแกน",
   unavailable: "ระบบรับบันทึกขัดข้อง",
-  status_or_verification: "รายการไม่ได้ระบุเข้า–ออกด้วยใบหน้า",
+  status_or_verification: "สถานะเข้า–ออกหรือวิธียืนยันตัวตนอยู่นอกเงื่อนไขของระบบ",
 } satisfies Record<AdmsUploadResult["outcome"], string>;
 
 function status(device: Device, now: number) {
