@@ -21,6 +21,7 @@ export async function saveScanSettingAction(_prev: ActionResult, formData: FormD
   return runAction(async () => {
     await requireRoles(["ADMIN"]);
     const parsed = scanSettingSchema.safeParse({
+      dismissalTime: formData.get("dismissalTime") ?? undefined,
       scanStartTime: formData.get("scanStartTime"),
       lateAfterTime: formData.get("lateAfterTime"),
     });

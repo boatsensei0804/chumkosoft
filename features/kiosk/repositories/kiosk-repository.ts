@@ -7,12 +7,12 @@ const SINGLETON = "singleton";
 
 // ── Scan-window settings (single row) ────────────────────────────────────────
 
-export async function getScanSetting(): Promise<{ scanStartTime: string; lateAfterTime: string }> {
+export async function getScanSetting() {
   const row = await prisma.scanSetting.findUnique({
     where: { id: SINGLETON },
-    select: { scanStartTime: true, lateAfterTime: true },
+    select: { scanStartTime: true, lateAfterTime: true, dismissalTime: true },
   });
-  return row ?? { scanStartTime: "06:30", lateAfterTime: "08:00" };
+  return row ?? { scanStartTime: "06:30", lateAfterTime: "08:00", dismissalTime: null };
 }
 
 export async function upsertScanSetting(data: ScanSettingInput): Promise<void> {

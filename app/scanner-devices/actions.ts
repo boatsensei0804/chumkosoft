@@ -93,7 +93,7 @@ export async function openScannerDisplay(formData: FormData): Promise<void> {
   });
   if (!device) redirect(origin);
   await createSession(device.kioskUserId, "KIOSK", true, device.id);
-  redirect(`/scan?${new URLSearchParams({ device: device.id, from })}`);
+  redirect(`/scan?${new URLSearchParams({ device: device.id, from, ...(formData.get("view") === "latest" && { view: "latest" }) })}`);
 }
 
 export async function removeScannerDevice(form: FormData) {

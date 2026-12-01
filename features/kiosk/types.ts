@@ -1,6 +1,7 @@
 export interface ScanSettingView {
   scanStartTime: string;
   lateAfterTime: string;
+  dismissalTime: string | null;
 }
 
 export interface KioskAccountRow {

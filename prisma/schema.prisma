@@ -961,6 +961,7 @@ model EmergencyIncident {
 model ScanSetting {
   id            String   @id @default("singleton")
   scanStartTime String   @default("06:30") // gate opens; no check-in before this
+  dismissalTime String?  // Scheduled school dismissal (Bangkok)
   lateAfterTime String   @default("08:00") // check-in at/after this is "late"
   updatedAt     DateTime @updatedAt
   createdAt     DateTime @default(now())

@@ -7,9 +7,10 @@ import Mascot from "@/components/ui/mascot";
 import BrandMark from "@/features/dashboard/components/brand-mark";
 import type { LiveScan, LiveScanResponse } from "@/features/faces/live-scan";
 
-export default function LiveScanDisplay({ deviceId, deviceName, controls }: {
+export default function LiveScanDisplay({ deviceId, deviceName, holdLatest, controls }: {
   deviceId: string | null;
   deviceName?: string;
+  holdLatest: boolean;
   controls: ReactNode;
 }) {
   const hasDevice = deviceId !== null;
@@ -47,7 +48,7 @@ export default function LiveScanDisplay({ deviceId, deviceName, controls }: {
       request = new AbortController();
       const requestTimeout = window.setTimeout(() => request?.abort(), 6000);
       try {
-        const query = deviceId ? `?device=${encodeURIComponent(deviceId)}` : "";
+        const query = deviceId ? `?device=${encodeURIComponent(deviceId)}${holdLatest ? "&view=latest" : ""}` : "";
         const response = await fetch(`/api/scanner/live${query}`, {
           cache: "no-store",
           signal: request.signal,
@@ -68,10 +69,11 @@ export default function LiveScanDisplay({ deviceId, deviceName, controls }: {
         setPaused(asleep);
         setSlides(playlist ?? []);
         const remaining = next ? next.visibleForMs - (performance.now() - started) : 0;
-        setScan(remaining > 0 ? next : null);
+        const hold = holdLatest && !asleep;
+        setScan(hold || remaining > 0 ? next : null);
         setConnection("ready");
         window.clearTimeout(clearTimer);
-        if (remaining > 0) clearTimer = window.setTimeout(() => setScan(null), remaining);
+        if (!hold && remaining > 0) clearTimer = window.setTimeout(() => setScan(null), remaining);
       } catch {
         if (!active) return;
         setScan(null);
@@ -91,7 +93,7 @@ export default function LiveScanDisplay({ deviceId, deviceName, controls }: {
       window.clearTimeout(pollTimer);
       window.clearTimeout(clearTimer);
     };
-  }, [deviceId, hasDevice]);
+  }, [deviceId, hasDevice, holdLatest]);
 
   const status = !hasDevice ? { label: "ยังไม่ได้เลือกเครื่อง", dot: "bg-slate-300" }
     : connection === "ready" ? { label: "จอพร้อมรับผล", dot: "bg-emerald-300" }
@@ -121,7 +123,7 @@ export default function LiveScanDisplay({ deviceId, deviceName, controls }: {
 
   return (
     <main ref={screen} className="flex min-h-dvh flex-col bg-surface text-ink fullscreen:h-dvh fullscreen:overflow-y-auto">
-      {!scan && connection === "ready" && (paused || slides.length > 0) ? (
+      {!scan && connection === "ready" && (paused || (!holdLatest && slides.length > 0)) ? (
         <button type="button" onClick={toggleFullScreen} aria-label="สลับโหมดเต็มจอ" className="fixed inset-0 h-dvh w-full bg-black">
           {!paused && slides.length > 0 && <img src={`/api/scanner/slides/${slides[slideIndex % slides.length]}`} alt="ภาพพักจอ" className="size-full object-contain" />}
         </button>
@@ -155,7 +157,7 @@ export default function LiveScanDisplay({ deviceId, deviceName, controls }: {
             <div className={`grid flex-1 items-stretch gap-3 lg:gap-4 ${showHistory ? "lg:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)]" : ""}`}>
               <section aria-label="ผลสแกนปัจจุบัน" className="flex min-w-0 flex-col overflow-hidden rounded-2xl border border-school-panel-border bg-card">
                 <div className="flex items-center gap-2 border-b border-line px-4 py-3.5 text-sm font-semibold text-brand-ink sm:px-6">
-                  <ScanFace className="size-5" aria-hidden="true" /> ผลสแกนปัจจุบัน
+                  <ScanFace className="size-5" aria-hidden="true" /> {holdLatest ? "โหมดค้างผลล่าสุดของวันนี้" : "โหมดแสดงผลสแกน 15 วินาที"}
                 </div>
                 <div className={`grid min-h-[19rem] flex-1 grid-cols-1 items-center gap-x-3 gap-y-2 px-5 py-6 sm:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] sm:px-7 xl:px-9 ${scan && !leaving ? "bg-success-soft" : "bg-brand-softer"}`}>
                   <div role="status" aria-live="polite" aria-atomic="true" className="min-w-0">

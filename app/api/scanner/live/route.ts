@@ -9,5 +9,5 @@ export async function GET(request: Request): Promise<Response> {
 
   const device = z.string().uuid().nullable().safeParse(new URL(request.url).searchParams.get("device") || null);
   if (!device.success) return Response.json({ ok: false }, { status: 400, headers });
-  return Response.json(await getLiveScan(viewer, device.data), { headers });
+  return Response.json(await getLiveScan(viewer, device.data, new URL(request.url).searchParams.get("view") === "latest"), { headers });
 }

@@ -6,6 +6,7 @@ const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 export const scanSettingSchema = z
   .object({
     scanStartTime: z.string().regex(TIME_RE, "เวลาเริ่มสแกนไม่ถูกต้อง"),
+    dismissalTime: z.union([z.string().regex(TIME_RE, "เวลากลับบ้านไม่ถูกต้อง"), z.literal("").transform(() => null), z.null()]).optional(),
     lateAfterTime: z.string().regex(TIME_RE, "เวลาสายไม่ถูกต้อง"),
   })
   .refine((v) => v.lateAfterTime > v.scanStartTime, {

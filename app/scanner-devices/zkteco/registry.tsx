@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState, useTransition, type FormEvent } from "react";
-import { ChevronDown, Monitor, Plus, RefreshCw, ScanLine, Settings2 } from "lucide-react";
+import { ChevronDown, Plus, RefreshCw, ScanLine, Settings2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -14,7 +14,7 @@ import { idleAction } from "@/types/form";
 import { manageAdmsDevice } from "./actions";
 import LiveVerificationDialog from "./live-verification-dialog";
 import UserIdCheckDialog from "./user-id-check-dialog";
-import { openScannerDisplay } from "../actions";
+import DisplayModeButtons from "@/features/kiosk/components/display-mode-buttons";
 
 type ScanRecord = {
   id: string;
@@ -141,11 +141,7 @@ export default function ZktecoRegistry({ devices, kiosks, inheritedIps, now }: {
 
                 <div className="flex flex-wrap gap-2">
                   {device.kioskActive && (
-                    <form action={openScannerDisplay}>
-                      <input type="hidden" name="deviceId" value={device.id} />
-                      <input type="hidden" name="from" value="points" />
-                      <Button type="submit" className="h-11"><Monitor aria-hidden="true" /> เปิดจอของเครื่องนี้</Button>
-                    </form>
+                    <DisplayModeButtons deviceId={device.id} from="points" />
                   )}
                   {device.kioskActive && (
                     <Button asChild variant="outline" className="h-11"><Link href={`/kiosk/login?device=${device.id}`} target="_blank" rel="noopener">ลิงก์เข้าสู่จอนี้</Link></Button>

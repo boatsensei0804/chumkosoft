@@ -5,12 +5,12 @@ import { admsUploadResultSchema } from "@/features/faces/zkteco-upload-result";
 import MascotEmptyState from "@/components/ui/mascot-empty-state";
 import DeviceSettingsDialog from "@/features/kiosk/components/device-settings-dialog";
 import ScannerDevicesAutoRefresh from "@/app/scanner-devices/auto-refresh";
-import { Monitor } from "lucide-react";
+import DisplayModeButtons from "@/features/kiosk/components/display-mode-buttons";
 import prisma from "@/lib/prisma";
 import type { CurrentUser } from "@/lib/dal";
 import { legacyAdmsDevice } from "@/features/faces/services/zkteco-devices";
 import { getScanSetting } from "@/features/kiosk/repositories/kiosk-repository";
-import { openScannerDisplay, removeScannerDevice, saveScannerDevice, saveScannerTime, setScannerDisplayOverride } from "@/app/scanner-devices/actions";
+import { removeScannerDevice, saveScannerDevice, saveScannerTime, setScannerDisplayOverride } from "@/app/scanner-devices/actions";
 
 export default async function ScannerDeviceManagement({ user }: { user: Pick<CurrentUser, "id" | "role"> }) {
   const legacyAdmsId = legacyAdmsDevice()?.id;
@@ -75,10 +75,7 @@ export default async function ScannerDeviceManagement({ user }: { user: Pick<Cur
                 </div>
                 {device.kioskUser.role === "KIOSK" && device.kioskUser.isActive && !device.kioskUser.isDeleted && (
                   <div className="mt-3 flex flex-wrap gap-2">
-                    <form action={openScannerDisplay}>
-                      <input type="hidden" name="deviceId" value={device.id} />
-                      <Button type="submit" className="min-h-11"><Monitor aria-hidden="true" /> เปิดจอของเครื่องนี้</Button>
-                    </form>
+                    <DisplayModeButtons deviceId={device.id} />
                     <Button asChild variant="outline" className="min-h-11"><Link href={`/kiosk/login?device=${device.id}`} target="_blank" rel="noopener">ลิงก์เข้าสู่จอนี้</Link></Button>
                   </div>
                 )}
@@ -126,11 +123,12 @@ export default async function ScannerDeviceManagement({ user }: { user: Pick<Cur
           <section className="rounded-2xl border border-line bg-white p-5 shadow-sm sm:p-7">
             <h2 className="text-xl font-bold">เวลาสแกนของโรงเรียน</h2>
             <p className="mt-1 text-sm text-muted">ใช้เวลาไทยกับทุกเครื่อง และใช้ตัดสินว่าสแกนสายหรือไม่</p>
-            <p className="mt-3 text-sm font-semibold text-ink">เริ่ม {scanTime.scanStartTime} น. · สายตั้งแต่ {scanTime.lateAfterTime} น.</p>
+            <p className="mt-3 text-sm font-semibold text-ink">เริ่ม {scanTime.scanStartTime} น. · สายตั้งแต่ {scanTime.lateAfterTime} น. · เวลากลับบ้าน {scanTime.dismissalTime ? `${scanTime.dismissalTime} น.` : "ยังไม่ได้กำหนด"}</p>
             {user.role === "ADMIN" && (
               <DeviceSettingsDialog title="เวลาสแกนของโรงเรียน" action={saveScannerTime}>
                 <label className="text-sm font-semibold">เริ่มสแกน<input type="time" name="scanStartTime" defaultValue={scanTime.scanStartTime} required className={field} /></label>
                 <label className="text-sm font-semibold">หลังเวลานี้ถือว่าสาย<input type="time" name="lateAfterTime" defaultValue={scanTime.lateAfterTime} required className={field} /></label>
+                <label className="text-sm font-semibold">เวลากลับบ้านตามกำหนดของโรงเรียน<input type="time" name="dismissalTime" defaultValue={scanTime.dismissalTime ?? ""} className={field} /></label>
 
               </DeviceSettingsDialog>
             )}

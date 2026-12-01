@@ -71,6 +71,14 @@ describe("dedicated kiosk display", () => {
       expect(await getLiveScan(viewer, "device")).toMatchObject({ paused: false, slides: ["photo"], scan: null });
     } finally { vi.useRealTimers(); }
   });
+  it("keeps the latest daytime result visible only in the requested view", async () => {
+    const earlier = new Date(Date.now() - 60000);
+    device.mockResolvedValue({ displayOverride: "ON", showStudentName: true, showScanTime: true, showScanHistory: false });
+    events.mockResolvedValue([{ eventId: "older", studentId: "s", result: "checked_in", createdAt: earlier, capturedAt: earlier }]);
+    students.mockResolvedValue([{ id: "s", firstName: "สมใจ", lastName: "ดี" }]);
+    expect((await getLiveScan(viewer, "device")).scan).toBeNull();
+    expect((await getLiveScan(viewer, "device", true)).scan).toMatchObject({ firstName: "สมใจ ดี", time: expect.stringMatching(/\d+:\d+/) });
+  });
   it("lets the display distinguish a hidden history from an empty history", async () => {
     events.mockResolvedValue([]);
     students.mockResolvedValue([]);

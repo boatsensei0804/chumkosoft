@@ -11,6 +11,7 @@ import type { ScanSettingView } from "@/features/kiosk/types";
 
 export default function ScanSettingForm({ setting }: { setting: ScanSettingView }): React.ReactNode {
   const [scanStartTime, setScanStartTime] = useState(setting.scanStartTime);
+  const [dismissalTime, setDismissalTime] = useState(setting.dismissalTime ?? "");
   const [lateAfterTime, setLateAfterTime] = useState(setting.lateAfterTime);
   const [result, setResult] = useState<{ ok: boolean; message: string } | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
@@ -21,6 +22,7 @@ export default function ScanSettingForm({ setting }: { setting: ScanSettingView 
     setFieldErrors({});
     const fd = new FormData();
     fd.set("scanStartTime", scanStartTime);
+    fd.set("dismissalTime", dismissalTime);
     fd.set("lateAfterTime", lateAfterTime);
     startTransition(async () => {
       const res = await saveScanSettingAction(idleAction, fd);
@@ -32,7 +34,7 @@ export default function ScanSettingForm({ setting }: { setting: ScanSettingView 
   return (
     <section className="rounded-xl border border-line bg-card p-4">
       <h2 className="mb-4 flex items-center gap-2 font-bold text-ink-strong">
-        <Clock className="size-[18px] shrink-0 text-brand" aria-hidden="true" /> เวลาเช็คชื่อเข้าโรงเรียน
+        <Clock className="size-[18px] shrink-0 text-brand" aria-hidden="true" /> เวลาเข้า–ออกโรงเรียน
       </h2>
 
       {result && (
@@ -59,6 +61,12 @@ export default function ScanSettingForm({ setting }: { setting: ScanSettingView 
           <Label htmlFor="lateAfterTime">สายหลังเวลา</Label>
           <Input id="lateAfterTime" type="time" value={lateAfterTime} onChange={(e) => setLateAfterTime(e.target.value)} disabled={pending} className="px-2 tabular-nums" aria-invalid={Boolean(fieldErrors.lateAfterTime)} />
           {fieldErrors.lateAfterTime && <p className="text-xs text-destructive">{fieldErrors.lateAfterTime}</p>}
+        </div>
+        <div className="col-span-2 grid gap-2">
+          <Label htmlFor="dismissalTime">เวลากลับบ้านตามกำหนดของโรงเรียน</Label>
+          <Input id="dismissalTime" type="time" value={dismissalTime} disabled={pending} onChange={(e) => setDismissalTime(e.target.value)} />
+          <p className="text-xs text-muted">เวลาออกจริงของนักเรียนบันทึกเมื่อสแกนออก</p>
+          {fieldErrors.dismissalTime && <p className="text-xs text-destructive">{fieldErrors.dismissalTime}</p>}
         </div>
         <Button type="button" onClick={submit} disabled={pending} variant="outline" className="col-span-2 justify-self-start">
           {pending ? "กำลังบันทึก…" : "บันทึกเวลา"}

@@ -8,7 +8,7 @@ import { getDisplayViewer, listLiveScanDevices } from "@/features/faces/services
 
 export const metadata: Metadata = { title: "จอแสดงผลการสแกน · Chumkosoft" };
 
-export default async function ScanPage({ searchParams }: { searchParams: Promise<{ device?: string; from?: string }> }) {
+export default async function ScanPage({ searchParams }: { searchParams: Promise<{ device?: string; from?: string; view?: string }> }) {
   const [viewer, params] = await Promise.all([getDisplayViewer(), searchParams]);
   if (!viewer) redirect(params.device ? `/kiosk/login?device=${encodeURIComponent(params.device)}` : "/kiosk/login");
   const devices = await listLiveScanDevices(viewer);
@@ -21,6 +21,7 @@ export default async function ScanPage({ searchParams }: { searchParams: Promise
     <LiveScanDisplay
       key={device?.id ?? "none"}
       deviceId={device?.id ?? null}
+      holdLatest={params.view === "latest"}
       deviceName={device?.name}
       controls={(
           <footer className="mt-2 flex flex-wrap items-center justify-end gap-2 border-t border-line pt-2">

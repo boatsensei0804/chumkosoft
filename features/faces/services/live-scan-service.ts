@@ -34,7 +34,7 @@ export async function getDisplayViewer() {
   return user ? { ...user, displayDeviceId: session.displayDeviceId } : null;
 }
 
-export async function getLiveScan(viewer: Viewer, deviceId: string | null): Promise<LiveScanResponse> {
+export async function getLiveScan(viewer: Viewer, deviceId: string | null, holdLatest = false): Promise<LiveScanResponse> {
   const empty = { scan: null, history: [], paused: true, showHistory: false };
   if (viewer.displayDeviceId && viewer.displayDeviceId !== deviceId) return empty;
   const device = deviceId && await prisma.scannerDevice.findFirst({
@@ -69,6 +69,7 @@ export async function getLiveScan(viewer: Viewer, deviceId: string | null): Prom
       time: device.showScanTime ? formatBangkokTime(e.capturedAt) : "", direction: e.result.endsWith("_out") ? "out" : "in",
       alreadyRecorded: e.result.startsWith("already"), visibleForMs: Math.min(e.createdAt.getTime(), e.capturedAt.getTime()) + displayTimeMs - Date.now() }];
   });
-  const scan = rows[0]?.visibleForMs > 0 ? rows[0] : null;
+  const latest = rows[0];
+  const scan = latest && ((holdLatest && !paused) || latest.visibleForMs > 0) ? latest : null;
   return { paused, slides: paused ? [] : device.slides?.map(slide => slide.id) ?? [], scan, showHistory: device.showScanHistory, history: device.showScanHistory ? rows.filter(row => row !== scan).slice(0, 5) : [] };
 }
