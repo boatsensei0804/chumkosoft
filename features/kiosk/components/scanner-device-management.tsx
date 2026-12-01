@@ -17,7 +17,7 @@ export default async function ScannerDeviceManagement({ user }: { user: Pick<Cur
   const [devices, scanTime, clock] = await Promise.all([
     prisma.scannerDevice.findMany({
       where: { removedAt: null, ...(user.role === "KIOSK" && { kioskUserId: user.id }) },
-      include: { kioskUser: { select: { email: true, role: true, isActive: true, isDeleted: true } } },
+      include: { _count: { select: { slides: true } }, kioskUser: { select: { email: true, role: true, isActive: true, isDeleted: true } } },
       orderBy: { createdAt: "desc" },
     }),
     getScanSetting(),
@@ -98,6 +98,8 @@ export default async function ScannerDeviceManagement({ user }: { user: Pick<Cur
                   <label className="text-sm font-semibold">เวลาเปิดหน้าจอ<input type="time" name="displayOnTime" defaultValue={device.displayOnTime} required className={field} /></label>
                   <label className="text-sm font-semibold">เวลาพักหน้าจอ<input type="time" name="displayOffTime" defaultValue={device.displayOffTime} required className={field} /></label>
 
+                  <label className="sm:col-span-2">เปลี่ยนชุดภาพพักจอ ({device._count.slides} ภาพ) <input type="file" multiple name="slides" accept="image/jpeg,image/png,image/webp" className={field} /><small>เลือกได้สูงสุด 8 ภาพ รวม 3 MB วนภาพละ 8 วินาทีในช่วงเปิดจอ เปิดใช้ตารางเพื่อให้จอดำนอกเวลา</small></label>
+                  {device._count.slides > 0 && <label><input type="checkbox" name="clearSlides" /> ล้างชุดภาพพักจอ</label>}
                 </DeviceSettingsDialog>
                 {user.role === "ADMIN" && <details className="mt-3"><summary className="cursor-pointer text-sm font-semibold text-danger">ลบเครื่อง</summary>
                   <form action={removeScannerDevice} className="mt-2 flex flex-wrap items-center gap-3"><input type="hidden" name="id" value={device.id} />

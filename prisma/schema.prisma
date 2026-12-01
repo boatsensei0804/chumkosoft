@@ -855,6 +855,9 @@ model ScannerDevice {
   admsLastSyncAt           DateTime?
   admsLastUploadAt         DateTime?
   admsLastUploadResult     Json?
+  slides                   ScannerSlide[]
+  admsLastRows             Json?
+  admsUploadHistory        Json?
   verificationUserIds      Json?
   verificationInventoryAt  DateTime?
   syncEvents               ScannerSyncEvent[]
@@ -1010,4 +1013,14 @@ model LineOutboundMessage {
   @@index([createdAt])
   @@index([status, createdAt])
   @@index([emergencyIncidentId, status])
+}
+
+
+model ScannerSlide {
+  id       String @id @default(uuid()) @db.Uuid
+  deviceId String @db.Uuid
+  device   ScannerDevice @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+  position Int
+  image    Bytes
+  @@unique([deviceId, position])
 }

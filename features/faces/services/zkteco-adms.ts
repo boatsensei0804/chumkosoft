@@ -152,6 +152,7 @@ export async function receiveAdms(request: Request, command: string, transport: 
   if (!(await rateLimit(`zkteco-adms:${device.id}`, 15, 60)).ok) return reply("Too many requests", 429);
 
   const deviceId = device.id;
+  const diagnosticRows: { pin: string; timestamp: string; status: string; verification: string }[] = [];
   let synced = false;
   async function finishUpload(response: Response, result: AdmsUploadResult): Promise<Response> {
     const now = new Date();
@@ -161,6 +162,7 @@ export async function receiveAdms(request: Request, command: string, transport: 
         admsLastSeenAt: now,
         admsLastUploadAt: now,
         admsLastUploadResult: result,
+        admsLastRows: diagnosticRows,
         ...(synced && { admsLastSyncAt: now }),
       },
     });
@@ -184,6 +186,7 @@ export async function receiveAdms(request: Request, command: string, transport: 
         failure ??= "invalid_row";
         continue;
       }
+      if (diagnosticRows.length < 20) diagnosticRows.push({ pin, timestamp, status: status.slice(0, 3), verification: verification.slice(0, 3) });
       const localTime = timestamp.replace(" ", "T");
       const calendar = new Date(`${localTime}Z`);
       if (!Number.isFinite(calendar.getTime()) || calendar.toISOString().slice(0, 19) !== localTime) {

@@ -38,7 +38,7 @@ export async function listAdmsDevices() {
     where: registeredAdmsDevices(),
     select: {
       id: true, name: true, admsLocation: true, admsSerial: true, admsEnabled: true,
-      admsLastSeenAt: true, admsLastSyncAt: true, admsLastUploadAt: true, admsLastUploadResult: true, admsAllowedIps: true,
+      admsLastSeenAt: true, admsLastSyncAt: true, admsLastUploadAt: true, admsLastUploadResult: true, admsUploadHistory: true, admsAllowedIps: true,
       kioskUser: { select: { email: true, id: true, isActive: true, isDeleted: true, role: true } },
       syncEvents: {
         where: { result: { in: ["checked_in", "checked_out", "already", "already_in", "already_out"] } },

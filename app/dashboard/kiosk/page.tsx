@@ -10,7 +10,7 @@ import SectionCard from "@/features/dashboard/components/section-card";
 import ScanSettingForm from "@/features/kiosk/components/scan-setting-form";
 import { admsKioskAccount, legacyAdmsDevice, listAdmsDevices } from "@/features/faces/services/zkteco-devices";
 import { getAdmsNetworks, readDeviceAdmsIps } from "@/features/faces/services/zkteco-networks";
-import { admsUploadResultSchema } from "@/features/faces/zkteco-upload-result";
+import { admsUploadResultSchema, uploadHistorySchema } from "@/features/faces/zkteco-upload-result";
 import ZktecoRegistry from "@/app/scanner-devices/zkteco/registry";
 import prisma from "@/lib/prisma";
 import { requireRoles } from "@/lib/dal";
@@ -67,6 +67,7 @@ async function ScannerPoints(): Promise<React.ReactNode> {
     lastSync: device.admsLastSyncAt,
     lastUpload: device.admsLastUploadAt,
     lastUploadResult: admsUploadResultSchema.safeParse(device.admsLastUploadResult).data ?? null,
+    uploads: uploadHistorySchema.safeParse(device.admsUploadHistory).data ?? [],
     records: syncEvents.map((event) => {
       const student = studentById.get(event.studentId);
       return {

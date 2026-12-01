@@ -40,6 +40,7 @@ export async function getLiveScan(viewer: Viewer, deviceId: string | null): Prom
   const device = deviceId && await prisma.scannerDevice.findFirst({
     where: { ...deviceScope(viewer), id: deviceId },
     select: { displayOverride: true, displayScheduleEnabled: true, displayOnTime: true, displayOffTime: true,
+      slides: { select: { id: true }, orderBy: { position: "asc" } },
       showStudentName: true, showScanTime: true, showScanHistory: true },
   });
   if (!device) return empty;
@@ -47,7 +48,8 @@ export async function getLiveScan(viewer: Viewer, deviceId: string | null): Prom
   const time = formatBangkokTime(now);
   const { displayOnTime: on, displayOffTime: off } = device;
   const inSchedule = on < off ? time >= on && time < off : time >= on || time < off;
-  if (device.displayOverride === "OFF" || (device.displayOverride === "AUTO" && device.displayScheduleEnabled && !inSchedule)) return empty;
+  if (device.displayOverride === "OFF") return empty;
+  const paused = device.displayOverride === "AUTO" && device.displayScheduleEnabled && !inSchedule;
   const midnight = new Date(now.getTime() + 7 * 3600000);
   midnight.setUTCHours(0, 0, 0, 0);
   const events = await prisma.scannerSyncEvent.findMany({
@@ -68,5 +70,5 @@ export async function getLiveScan(viewer: Viewer, deviceId: string | null): Prom
       alreadyRecorded: e.result.startsWith("already"), visibleForMs: Math.min(e.createdAt.getTime(), e.capturedAt.getTime()) + displayTimeMs - Date.now() }];
   });
   const scan = rows[0]?.visibleForMs > 0 ? rows[0] : null;
-  return { paused: false, scan, showHistory: device.showScanHistory, history: device.showScanHistory ? rows.filter(row => row !== scan).slice(0, 5) : [] };
+  return { paused, slides: paused ? [] : device.slides?.map(slide => slide.id) ?? [], scan, showHistory: device.showScanHistory, history: device.showScanHistory ? rows.filter(row => row !== scan).slice(0, 5) : [] };
 }

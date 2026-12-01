@@ -9,7 +9,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import type { AdmsUploadResult } from "@/features/faces/zkteco-upload-result";
+import type { AdmsUploadResult, UploadHistory } from "@/features/faces/zkteco-upload-result";
 import { idleAction } from "@/types/form";
 import { manageAdmsDevice } from "./actions";
 import LiveVerificationDialog from "./live-verification-dialog";
@@ -39,6 +39,7 @@ type Device = {
   lastSync: Date | null;
   lastUpload: Date | null;
   lastUploadResult: AdmsUploadResult | null;
+  uploads: UploadHistory;
   records: ScanRecord[];
 };
 
@@ -192,6 +193,16 @@ function ScanRecords({ device }: { device: Device }) {
         </span>
         <ChevronDown className="size-4 shrink-0 text-brand motion-safe:transition-transform group-open:rotate-180" aria-hidden="true" />
       </summary>
+      <section className="max-h-72 overflow-auto border-t border-line px-4 py-3 text-sm">
+        <h4 className="font-semibold">ข้อมูลที่เครื่องส่งมา · ATTLOG</h4>
+        <p className="text-xs text-muted">20 ชุดล่าสุด แสดงสูงสุด 20 แถวที่อ่านได้ต่อชุด</p>
+        {device.uploads.length === 0 && <p>รอเครื่องส่งบันทึกชุดใหม่</p>}
+        {device.uploads.map((batch, index) => <details key={batch.at + index} className="border-b border-line py-2">
+          <summary className="cursor-pointer">{timestamp(new Date(batch.at + (/Z$|[+-]\d\d:\d\d$/.test(batch.at) ? "" : "Z")))} · {uploadLabels[batch.result.outcome]}</summary>
+          {batch.rows.length ? <table className="w-full text-left"><thead><tr>{["เวลาที่เครื่องบันทึก", "User ID", "Status", "วิธีสแกน"].map(label => <th key={label}>{label}</th>)}</tr></thead>
+          <tbody>{batch.rows.map((row, i) => <tr key={i}><td>{row.timestamp}</td><td>{row.pin}</td><td>{row.status}</td><td>{row.verification === "15" ? "ใบหน้า (15)" : row.verification === "1" ? "ลายนิ้วมือ (1)" : row.verification}</td></tr>)}</tbody></table> : <p>ไม่มีแถวข้อมูลที่อ่านได้</p>}
+        </details>)}
+      </section>
       {upload?.outcome === "status_or_verification" && <p className="border-t border-line px-4 py-2 text-xs text-muted">Status {upload.status ?? "—"} · Verify {upload.verification ?? "—"}</p>}
       {device.records.length ? (
         <div tabIndex={0} role="region" aria-label={`ตารางบันทึกเข้า–ออก ${device.name}`} className="max-h-72 overflow-auto border-t border-line focus-visible:-outline-offset-2">

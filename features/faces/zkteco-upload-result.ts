@@ -15,3 +15,10 @@ export const admsUploadResultSchema = z.union([
 ]);
 
 export type AdmsUploadResult = z.infer<typeof admsUploadResultSchema>;
+
+export const uploadHistorySchema = z.array(z.object({
+  at: z.string(),
+  result: admsUploadResultSchema,
+  rows: z.array(z.object({ pin: z.string(), timestamp: z.string(), status: z.string(), verification: z.string() })),
+}));
+export type UploadHistory = z.infer<typeof uploadHistorySchema>;

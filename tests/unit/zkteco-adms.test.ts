@@ -175,6 +175,7 @@ describe("ZKTeco ADMS receiver", () => {
         admsLastSeenAt: expect.any(Date),
         admsLastSyncAt: expect.any(Date),
         admsLastUploadAt: expect.any(Date),
+        admsLastRows: [expect.objectContaining({ pin: "009" }), expect.objectContaining({ pin: "001" })],
         admsLastUploadResult: { outcome: "unmapped_pin" },
       },
     });
@@ -201,7 +202,7 @@ describe("ZKTeco ADMS receiver", () => {
     expect(departure.eventId).not.toBe(arrival.eventId);
   });
 
-  it("records an ignored upload separately from a successful sync without retaining the PIN", async () => {
+  it("records an ignored upload separately from a successful sync with its device-reported fields", async () => {
     configure();
     const body = "001\t2026-11-27 08:01:59\t0\t0";
     const response = await POST(request("SN=MB10TEST&table=ATTLOG", body), context);
@@ -212,6 +213,7 @@ describe("ZKTeco ADMS receiver", () => {
       data: {
         admsLastSeenAt: expect.any(Date),
         admsLastUploadAt: expect.any(Date),
+        admsLastRows: [{ pin: "001", timestamp: "2026-11-27 08:01:59", status: "0", verification: "0" }],
         admsLastUploadResult: { outcome: "status_or_verification", status: 0, verification: 0 },
       },
     });

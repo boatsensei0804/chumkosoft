@@ -55,6 +55,22 @@ describe("dedicated kiosk display", () => {
     expect(response.scan).toMatchObject({ direction: "out", firstName: "", time: "" });
     expect(response.history).toMatchObject([{ direction: "in", firstName: "", time: "" }]);
   });
+  it("shows a new scan during scheduled night rest and restores the daytime playlist", async () => {
+    vi.useFakeTimers();
+    try {
+      const now = new Date("2026-12-01T18:10:00+07:00");
+      vi.setSystemTime(now);
+      device.mockResolvedValue({ displayOverride: "AUTO", displayScheduleEnabled: true,
+        displayOnTime: "06:00", displayOffTime: "18:00", slides: [{ id: "photo" }] });
+      events.mockResolvedValue([{ eventId: "new", studentId: "s", result: "checked_in", createdAt: now, capturedAt: now }]);
+      students.mockResolvedValue([{ id: "s" }]);
+      expect(await getLiveScan(viewer, "device")).toMatchObject({ paused: true, slides: [], scan: { id: "new" } });
+      vi.advanceTimersByTime(15001);
+      expect(await getLiveScan(viewer, "device")).toMatchObject({ paused: true, scan: null });
+      vi.setSystemTime(new Date("2026-12-02T06:00:00+07:00"));
+      expect(await getLiveScan(viewer, "device")).toMatchObject({ paused: false, slides: ["photo"], scan: null });
+    } finally { vi.useRealTimers(); }
+  });
   it("lets the display distinguish a hidden history from an empty history", async () => {
     events.mockResolvedValue([]);
     students.mockResolvedValue([]);
