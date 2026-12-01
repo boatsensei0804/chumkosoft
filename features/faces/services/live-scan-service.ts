@@ -52,10 +52,11 @@ export async function getLiveScan(viewer: Viewer, deviceId: string | null, holdL
   const paused = device.displayOverride === "AUTO" && device.displayScheduleEnabled && !inSchedule;
   const midnight = new Date(now.getTime() + 7 * 3600000);
   midnight.setUTCHours(0, 0, 0, 0);
+  const showHistory = holdLatest || device.showScanHistory;
   const events = await prisma.scannerSyncEvent.findMany({
     where: { deviceId: deviceId!, capturedAt: { gte: new Date(midnight.getTime() - 7 * 3600000), lte: new Date(now.getTime() + 300000) },
       result: { in: ["checked_in", "checked_out", "already_in", "already_out"] } },
-    orderBy: [{ capturedAt: "desc" }, { createdAt: "desc" }, { eventId: "desc" }], take: device.showScanHistory ? 6 : 1,
+    orderBy: [{ capturedAt: "desc" }, { createdAt: "desc" }, { eventId: "desc" }], take: holdLatest ? 5 : device.showScanHistory ? 6 : 1,
     select: { eventId: true, studentId: true, capturedAt: true, createdAt: true, result: true },
   });
   const students = await prisma.student.findMany({
@@ -71,5 +72,6 @@ export async function getLiveScan(viewer: Viewer, deviceId: string | null, holdL
   });
   const latest = rows[0];
   const scan = latest && ((holdLatest && !paused) || latest.visibleForMs > 0) ? latest : null;
-  return { paused, slides: paused ? [] : device.slides?.map(slide => slide.id) ?? [], scan, showHistory: device.showScanHistory, history: device.showScanHistory ? rows.filter(row => row !== scan).slice(0, 5) : [] };
+  return { paused, slides: paused ? [] : device.slides?.map(slide => slide.id) ?? [], scan, showHistory,
+    history: showHistory ? rows.filter(row => holdLatest || row !== scan).slice(0, 5) : [] };
 }

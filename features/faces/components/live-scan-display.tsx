@@ -235,7 +235,7 @@ function ScanHistory({ rows }: { rows: LiveScan[] }): ReactNode {
           })}
         </ol>
       ) : (
-        <p className="px-4 py-8 text-sm text-muted sm:px-5">รายการก่อนหน้าของวันนี้จะแสดงที่นี่</p>
+        <p className="px-4 py-8 text-sm text-muted sm:px-5">รายการสแกนของวันนี้จะแสดงที่นี่</p>
       )}
     </section>
   );

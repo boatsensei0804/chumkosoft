@@ -5,12 +5,13 @@ import { admsUploadResultSchema } from "@/features/faces/zkteco-upload-result";
 import MascotEmptyState from "@/components/ui/mascot-empty-state";
 import DeviceSettingsDialog from "@/features/kiosk/components/device-settings-dialog";
 import ScannerDevicesAutoRefresh from "@/app/scanner-devices/auto-refresh";
+import DisplayControlPreview from "./display-control-preview";
 import DisplayModeButtons from "@/features/kiosk/components/display-mode-buttons";
 import prisma from "@/lib/prisma";
 import type { CurrentUser } from "@/lib/dal";
 import { legacyAdmsDevice } from "@/features/faces/services/zkteco-devices";
 import { getScanSetting } from "@/features/kiosk/repositories/kiosk-repository";
-import { removeScannerDevice, saveScannerDevice, saveScannerTime, setScannerDisplayOverride } from "@/app/scanner-devices/actions";
+import { removeScannerDevice, saveScannerDevice, saveScannerTime } from "@/app/scanner-devices/actions";
 
 export default async function ScannerDeviceManagement({ user }: { user: Pick<CurrentUser, "id" | "role"> }) {
   const legacyAdmsId = legacyAdmsDevice()?.id;
@@ -90,7 +91,7 @@ export default async function ScannerDeviceManagement({ user }: { user: Pick<Cur
                   <label className="text-sm font-semibold">ตรวจใบหน้าทุก<select name="detectionIntervalSeconds" defaultValue={device.detectionIntervalSeconds} className={field}>{[0.5, 0.85, 1.5].map((v) => <option key={v} value={v}>{v} วินาที</option>)}</select></label>
                   <label className="text-sm font-semibold">พักก่อนตรวจคนเดิมซ้ำ<select name="repeatCooldownSeconds" defaultValue={device.repeatCooldownSeconds} className={field}>{[10, 30, 60].map((v) => <option key={v} value={v}>{v} วินาที</option>)}</select></label>
                   </div>
-                  {([["showStudentName", "แสดงชื่อ–นามสกุล"], ["showScanTime", "แสดงเวลาสแกน"], ["showScanHistory", "แสดงรายการก่อนหน้า"]] as const).map(([key, label]) => <label key={key}><input type="checkbox" name={key} defaultChecked={device[key]} /> {label}</label>)}
+                  {([["showStudentName", "แสดงชื่อ–นามสกุล"], ["showScanTime", "แสดงเวลาสแกน"], ["showScanHistory", "แสดงรายการก่อนหน้าในโหมด 15 วินาที"]] as const).map(([key, label]) => <label key={key}><input type="checkbox" name={key} defaultChecked={device[key]} /> {label}</label>)}
                   <label className="text-sm font-semibold">ตารางพักหน้าจอ<select name="displayScheduleEnabled" defaultValue={String(device.displayScheduleEnabled)} className={field}><option value="true">เปิดใช้</option><option value="false">ปิดใช้</option></select></label>
                   <label className="text-sm font-semibold">เวลาเปิดหน้าจอ<input type="time" name="displayOnTime" defaultValue={device.displayOnTime} required className={field} /></label>
                   <label className="text-sm font-semibold">เวลาพักหน้าจอ<input type="time" name="displayOffTime" defaultValue={device.displayOffTime} required className={field} /></label>
@@ -102,16 +103,9 @@ export default async function ScannerDeviceManagement({ user }: { user: Pick<Cur
                   <form action={removeScannerDevice} className="mt-2 flex flex-wrap items-center gap-3"><input type="hidden" name="id" value={device.id} />
                     <label><input type="checkbox" name="confirm" required /> ยืนยันนำเครื่องนี้ออกและหยุดรับข้อมูล โดยเก็บประวัติเดิม</label>
                     <Button variant="outline">ยืนยันลบเครื่อง</Button></form></details>}
-                <div className="mt-4 rounded-xl border border-line bg-surface p-4">
-                  <p className="font-semibold">ควบคุมหน้าจอ · โหมดปัจจุบัน: {device.displayOverride === "AUTO" ? "ตามตาราง" : device.displayOverride === "ON" ? "เปิดค้าง" : "พักจอค้าง"}</p>
-                  <p className="mt-1 text-xs text-muted">จอ Kiosk ที่เลือกเครื่องนี้จะรับคำสั่งเมื่อออนไลน์ ระหว่างพักจอยังบันทึกการสแกนได้</p>
-                  <form action={setScannerDisplayOverride} className="mt-3 flex flex-wrap gap-2">
-                    <input type="hidden" name="deviceId" value={device.id} />
-                    <button name="mode" value="AUTO" className="rounded-lg border border-line min-h-11 bg-white px-3 py-2 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-brand">ตามตาราง</button>
-                    <button name="mode" value="ON" className="rounded-lg border border-line min-h-11 bg-white px-3 py-2 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-brand">เปิดจอ</button>
-                    <button name="mode" value="OFF" className="rounded-lg border border-line min-h-11 bg-white px-3 py-2 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-brand">พักจอ</button>
-                  </form>
-                </div>
+                <DisplayControlPreview id={device.id} name={device.name} current={device.displayOverride}
+                  scheduled={device.displayScheduleEnabled} on={device.displayOnTime} off={device.displayOffTime}
+                  hasSlides={device._count.slides > 0} showName={device.showStudentName} showTime={device.showScanTime} />
                   </div>
                 </details>
               </li>

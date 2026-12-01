@@ -77,7 +77,10 @@ describe("dedicated kiosk display", () => {
     events.mockResolvedValue([{ eventId: "older", studentId: "s", result: "checked_in", createdAt: earlier, capturedAt: earlier }]);
     students.mockResolvedValue([{ id: "s", firstName: "สมใจ", lastName: "ดี" }]);
     expect((await getLiveScan(viewer, "device")).scan).toBeNull();
-    expect((await getLiveScan(viewer, "device", true)).scan).toMatchObject({ firstName: "สมใจ ดี", time: expect.stringMatching(/\d+:\d+/) });
+    const held = await getLiveScan(viewer, "device", true);
+    expect(held.showHistory).toBe(true);
+    expect(held.history).toEqual([held.scan]);
+    expect(held.scan).toMatchObject({ firstName: "สมใจ ดี", time: expect.stringMatching(/\d+:\d+/) });
   });
   it("lets the display distinguish a hidden history from an empty history", async () => {
     events.mockResolvedValue([]);
