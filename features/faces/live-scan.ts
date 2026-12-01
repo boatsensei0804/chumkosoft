@@ -10,6 +10,7 @@ export interface LiveScan {
 export interface LiveScanResponse {
   scan: LiveScan | null;
   history: LiveScan[];
+  slideSeconds?: number;
   slides?: string[];
   paused: boolean;
   showHistory: boolean;

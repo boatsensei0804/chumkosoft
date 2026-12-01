@@ -1,0 +1,1 @@
+ALTER TABLE "ScannerDevice" ADD COLUMN "slideSeconds" INTEGER NOT NULL DEFAULT 8 CHECK ("slideSeconds" BETWEEN 2 AND 300);

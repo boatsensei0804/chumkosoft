@@ -39,7 +39,7 @@ export async function getLiveScan(viewer: Viewer, deviceId: string | null, holdL
   if (viewer.displayDeviceId && viewer.displayDeviceId !== deviceId) return empty;
   const device = deviceId && await prisma.scannerDevice.findFirst({
     where: { ...deviceScope(viewer), id: deviceId },
-    select: { displayOverride: true, displayScheduleEnabled: true, displayOnTime: true, displayOffTime: true,
+    select: { slideSeconds: true, displayOverride: true, displayScheduleEnabled: true, displayOnTime: true, displayOffTime: true,
       slides: { select: { id: true }, orderBy: { position: "asc" } },
       showStudentName: true, showScanTime: true, showScanHistory: true },
   });
@@ -72,6 +72,6 @@ export async function getLiveScan(viewer: Viewer, deviceId: string | null, holdL
   });
   const latest = rows[0];
   const scan = latest && ((holdLatest && !paused) || latest.visibleForMs > 0) ? latest : null;
-  return { paused, slides: paused ? [] : device.slides?.map(slide => slide.id) ?? [], scan, showHistory,
+  return { paused, slideSeconds: device.slideSeconds, slides: paused ? [] : device.slides?.map(slide => slide.id) ?? [], scan, showHistory,
     history: showHistory ? rows.filter(row => holdLatest || row !== scan).slice(0, 5) : [] };
 }

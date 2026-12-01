@@ -20,6 +20,7 @@ const deviceSchema = z.object({
   detectionIntervalSeconds: z.coerce.number().refine((v) => [0.5, 0.85, 1.5].includes(v)),
   repeatCooldownSeconds: z.coerce.number().int().refine((v) => [10, 30, 60].includes(v)),
   displayScheduleEnabled: z.enum(["true", "false"]).transform((value) => value === "true"),
+  slideSeconds: z.coerce.number().int().min(2).max(300).optional(),
   displayOnTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
   displayOffTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
 }).refine((value) => value.displayOnTime !== value.displayOffTime, {
@@ -45,11 +46,18 @@ export async function saveScannerDevice(formData: FormData): Promise<void> {
       where: { removedAt: null, id, ...(user.role === "KIOSK" ? { kioskUserId: user.id } : {}) }, data,
     });
     if (!result.count) throw new Error("ไม่พบเครื่องสแกนที่คุณดูแล");
-    if (images.length || formData.get("clearSlides") === "on") {
+    if (formData.get("clearSlides") === "on") {
       await tx.scannerSlide.deleteMany({ where: { deviceId: id } });
-      if (images.length) await tx.scannerSlide.createMany({ data: images.map((image, position) => ({ deviceId: id, position, image })) });
     } else if (removeIds.length) {
       await tx.scannerSlide.deleteMany({ where: { deviceId: id, id: { in: removeIds } } });
+    }
+    if (images.length) {
+      const existing = await tx.scannerSlide.aggregate({ where: { deviceId: id }, _count: true, _max: { position: true } });
+      if (existing._count + images.length > 8) throw new Error("เก็บภาพพักจอได้สูงสุด 8 ภาพต่อเครื่อง");
+      const firstPosition = (existing._max.position ?? -1) + 1;
+      await tx.scannerSlide.createMany({
+        data: images.map((image, index) => ({ deviceId: id, position: firstPosition + index, image })),
+      });
     }
   });
   revalidatePath("/scanner-devices");

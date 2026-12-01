@@ -22,12 +22,13 @@ export default function LiveScanDisplay({ deviceId, deviceName, holdLatest, cont
   const [fullScreen, setFullScreen] = useState(false);
   const [fullScreenError, setFullScreenError] = useState(false);
   const [slides, setSlides] = useState<string[]>([]);
+  const [slideSeconds, setSlideSeconds] = useState(8);
   const [slideIndex, setSlideIndex] = useState(0);
   useEffect(() => {
     if (slides.length < 2) return;
-    const timer = window.setInterval(() => setSlideIndex(i => (i + 1) % slides.length), 8000);
+    const timer = window.setInterval(() => setSlideIndex(i => (i + 1) % slides.length), slideSeconds * 1000);
     return () => window.clearInterval(timer);
-  }, [slides.length]);
+  }, [slides.length, slideSeconds]);
   const screen = useRef<HTMLElement>(null);
 
   useEffect(() => {
@@ -62,12 +63,13 @@ export default function LiveScanDisplay({ deviceId, deviceName, holdLatest, cont
           return;
         }
         if (!response.ok) throw new Error("Live scan unavailable");
-        const { scan: next, history: recent, paused: asleep, slides: playlist, showHistory }: LiveScanResponse = await response.json();
+        const { scan: next, history: recent, paused: asleep, slides: playlist, slideSeconds: interval, showHistory }: LiveScanResponse = await response.json();
         if (!active) return;
         setShowHistory(showHistory);
         setHistory(recent);
         setPaused(asleep);
         setSlides(playlist ?? []);
+        setSlideSeconds(interval ?? 8);
         const remaining = next ? next.visibleForMs - (performance.now() - started) : 0;
         const hold = holdLatest && !asleep;
         setScan(hold || remaining > 0 ? next : null);

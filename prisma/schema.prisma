@@ -839,6 +839,7 @@ model ScannerDevice {
   cameraActive             Boolean  @default(false)
   screenActive             Boolean?
   displayScheduleEnabled  Boolean  @default(false)
+  slideSeconds             Int      @default(8)
   displayOnTime            String   @default("06:00")
   displayOffTime           String   @default("18:00")
   displayOverride          String   @default("AUTO")

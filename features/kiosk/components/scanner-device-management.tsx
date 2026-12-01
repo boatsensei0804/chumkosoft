@@ -1,3 +1,4 @@
+import SlideFilePicker from "./slide-file-picker";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import SemanticStatusBadge from "@/components/ui/semantic-status-badge";
@@ -72,7 +73,7 @@ export default async function ScannerDeviceManagement({ user }: { user: Pick<Cur
                     <p className="text-xs text-muted">{adms ? "เครื่องไม่ได้รายงานจำนวนคิว" : !lastSeen ? "ยังไม่มีรายงานคิว" : `รอส่งตามรายงานล่าสุด ${device.pendingCount} รายการ`}</p>
                     {adms && user.role === "ADMIN" && upload && upload.outcome !== "synced" && <Link href={`/dashboard/kiosk#scanner-${device.id}`} className="inline-flex min-h-11 items-center text-sm font-semibold text-brand-ink underline">ตรวจสาเหตุจากเครื่อง</Link>}
                   </div>
-                  <div><p className="mb-1 text-xs text-muted">โหมดจอ Kiosk</p><p className="text-sm font-semibold">{displayMode}</p></div>
+                  <div><p className="mb-1 text-xs text-muted">โหมดจอ Kiosk</p><p className="text-sm font-semibold">{displayMode}</p>{device.slides.length > 0 && <p className="text-xs text-muted">{device.slides.length} ภาพ · ภาพละ {device.slideSeconds} วินาที</p>}</div>
                 </div>
                 {device.kioskUser.role === "KIOSK" && device.kioskUser.isActive && !device.kioskUser.isDeleted && (
                   <div className="mt-3 flex flex-wrap gap-2">
@@ -92,10 +93,20 @@ export default async function ScannerDeviceManagement({ user }: { user: Pick<Cur
                   <label className="text-sm font-semibold">พักก่อนตรวจคนเดิมซ้ำ<select name="repeatCooldownSeconds" defaultValue={device.repeatCooldownSeconds} className={field}>{[10, 30, 60].map((v) => <option key={v} value={v}>{v} วินาที</option>)}</select></label>
                   </div>
                   {([["showStudentName", "แสดงชื่อ–นามสกุล"], ["showScanTime", "แสดงเวลาสแกน"], ["showScanHistory", "แสดงรายการก่อนหน้าในโหมด 15 วินาที"]] as const).map(([key, label]) => <label key={key}><input type="checkbox" name={key} defaultChecked={device[key]} /> {label}</label>)}
-                  <label className="text-sm font-semibold">ตารางพักหน้าจอ<select name="displayScheduleEnabled" defaultValue={String(device.displayScheduleEnabled)} className={field}><option value="true">เปิดใช้</option><option value="false">ปิดใช้</option></select></label>
+                  <fieldset className="col-span-full grid gap-3 rounded-xl border border-line bg-surface p-4 sm:grid-cols-2">
+                    <legend className="px-2 font-bold">ตารางเปิดและพักจอ</legend>
+                    <p className="sm:col-span-2 text-sm text-muted">ใช้เวลาไทยทุกวัน เมื่อเปิดตาราง ให้เลือก “ตามตาราง” ในส่วนควบคุมหน้าจอ</p>
+                  <label className="sm:col-span-2 text-sm font-semibold">ตารางพักหน้าจอ<select name="displayScheduleEnabled" defaultValue={String(device.displayScheduleEnabled)} className={field}><option value="true">เปิดใช้</option><option value="false">ปิดใช้</option></select></label>
                   <label className="text-sm font-semibold">เวลาเปิดหน้าจอ<input type="time" name="displayOnTime" defaultValue={device.displayOnTime} required className={field} /></label>
                   <label className="text-sm font-semibold">เวลาพักหน้าจอ<input type="time" name="displayOffTime" defaultValue={device.displayOffTime} required className={field} /></label>
 
+                  </fieldset>
+                  <fieldset className="col-span-full grid gap-4 rounded-xl border border-line p-4 sm:grid-cols-2">
+                    <legend className="px-2 font-bold">การเล่นภาพระหว่างรอสแกน</legend>
+                    <label className="text-sm font-semibold">ระยะเวลาแสดงแต่ละภาพ (วินาที)
+                      <input type="number" name="slideSeconds" min={2} max={300} step={1} required defaultValue={device.slideSeconds} className={field} />
+                    </label>
+                    <p className="self-end pb-2 text-sm text-muted">ตั้งได้ 2–300 วินาที เมื่อถึงภาพสุดท้ายจะวนกลับไปภาพแรก</p>
                   <fieldset className="sm:col-span-2">
                     <legend className="mb-2 font-semibold">ภาพพักจอตามลำดับที่เล่น</legend>
                     {device.slides.length ? <ol className="grid grid-cols-2 gap-3">
@@ -105,8 +116,9 @@ export default async function ScannerDeviceManagement({ user }: { user: Pick<Cur
                       </li>)}
                     </ol> : <p className="text-sm text-muted">เครื่องนี้ยังไม่มีภาพพักจอ</p>}
                   </fieldset>
-                  <label className="sm:col-span-2">เปลี่ยนชุดภาพพักจอ ({device.slides.length} ภาพ) <input type="file" multiple name="slides" accept="image/jpeg,image/png,image/webp" className={field} /><small>เลือกได้สูงสุด 8 ภาพ รวม 3 MB วนภาพละ 8 วินาทีในช่วงเปิดจอ เปิดใช้ตารางเพื่อให้จอดำนอกเวลา</small></label>
+                  <SlideFilePicker />
                   {device.slides.length > 0 && <label><input type="checkbox" name="clearSlides" /> ล้างชุดภาพพักจอ</label>}
+                  </fieldset>
                 </DeviceSettingsDialog>
                 {user.role === "ADMIN" && <details className="mt-3"><summary className="cursor-pointer text-sm font-semibold text-danger">ลบเครื่อง</summary>
                   <form action={removeScannerDevice} className="mt-2 flex flex-wrap items-center gap-3"><input type="hidden" name="id" value={device.id} />
