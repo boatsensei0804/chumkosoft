@@ -120,12 +120,13 @@ describe("ZKTeco ADMS receiver", () => {
     expect(batch.mock.calls[0][1].map((event: { studentCode: string }) => event.studentCode)).toEqual(["68-0421", "00422"]);
   });
 
-  it("rejects a numeric ID when multiple student codes resolve to it", async () => {
+  it("acknowledges an ambiguous PIN while recording the diagnostic", async () => {
     configure();
     students.mockResolvedValue([{ studentCode: "68-0421" }, { studentCode: "680421" }]);
     const result = await POST(request("SN=MB10TEST&table=ATTLOG", "680421\t2026-11-27 08:01:59\t0\t15"), context);
-    expect(result.status).toBe(422);
-    expect(await result.text()).toBe("Ambiguous attendance PIN");
+    expect(result.status).toBe(200);
+    expect(await result.text()).toBe("OK: 1");
+    expect(updateDevice).toHaveBeenLastCalledWith(expect.objectContaining({ data: expect.objectContaining({ admsLastUploadResult: { outcome: "ambiguous_pin" } }) }));
     expect(batch).not.toHaveBeenCalled();
   });
 
@@ -154,21 +155,22 @@ describe("ZKTeco ADMS receiver", () => {
     }));
   });
 
-  it("does not acknowledge an unmapped PIN, malformed timestamp, or failed downstream processing", async () => {
+  it("acknowledges terminal mapping and attendance failures while retaining diagnostics", async () => {
     configure();
     const query = "SN=MB10TEST&table=ATTLOG";
-    expect((await POST(request(query, "009\t2026-11-27 08:01:59\t0\t15"), context)).status).toBe(422);
-    expect((await POST(request(query, "001\t2026-02-30 08:01:59\t0\t15"), context)).status).toBe(422);
+    expect(await (await POST(request(query, "009\t2026-11-27 08:01:59\t0\t15"), context)).text()).toBe("OK: 1");
+    expect(updateDevice).toHaveBeenLastCalledWith(expect.objectContaining({ data: expect.objectContaining({ admsLastUploadResult: { outcome: "unmapped_pin" } }) }));
+    expect(await (await POST(request(query, "001\t2026-02-30 08:01:59\t0\t15"), context)).text()).toBe("OK: 1");
     expect(batch).not.toHaveBeenCalled();
     batch.mockResolvedValue({ accepted: [], rejected: [{ reason: "Rejected by attendance rules" }] });
-    expect((await POST(request(query, "001\t2026-11-27 08:01:59\t0\t15"), context)).status).toBe(422);
+    expect(await (await POST(request(query, "001\t2026-11-27 08:01:59\t0\t15"), context)).text()).toBe("OK: 1");
   });
 
   it("processes a mapped face check-in even if another row has an unmapped PIN", async () => {
     configure();
     const body = "009\t2026-11-27 08:01:59\t0\t15\n001\t2026-11-27 08:02:00\t0\t15";
     const response = await POST(request("SN=MB10TEST&table=ATTLOG", body), context);
-    expect(response.status).toBe(422);
+    expect(await response.text()).toBe("OK: 2");
     expect(batch).toHaveBeenCalledWith(deviceId, [
       expect.objectContaining({ studentCode: "001", capturedAt: "2026-11-27T08:02:00+07:00" }),
     ]);
@@ -188,7 +190,7 @@ describe("ZKTeco ADMS receiver", () => {
     configure();
     const body = "bad row\n001\t2026-11-27 08:02:00\t0\t15";
     const response = await POST(request("SN=MB10TEST&table=ATTLOG", body), context);
-    expect(response.status).toBe(422);
+    expect(await response.text()).toBe("OK: 2");
     expect(batch).toHaveBeenCalledWith(deviceId, [
       expect.objectContaining({ studentCode: "001" }),
     ]);
@@ -229,7 +231,7 @@ describe("ZKTeco ADMS receiver", () => {
       "001\t2026-11-27 08:01:" + String(index).padStart(2, "0") + "\t0\t15",
     ).join("\n");
     const response = await POST(request("SN=MB10TEST&table=ATTLOG", body), context);
-    expect(response.status).toBe(422);
+    expect(await response.text()).toBe("OK: 21");
     expect(batch).toHaveBeenCalledTimes(2);
     expect(updateDevice).toHaveBeenCalledWith(expect.objectContaining({
       data: expect.objectContaining({ admsLastSyncAt: expect.any(Date), admsLastUploadResult: { outcome: "attendance_rule" } }),

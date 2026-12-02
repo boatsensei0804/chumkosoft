@@ -245,7 +245,12 @@ export async function receiveAdms(request: Request, command: string, transport: 
       if (result.accepted.length) synced = true;
       if (result.rejected.length) failure ??= "attendance_rule";
     }
-    if (failure) return await finishUpload(reply(uploadErrors[failure], 422), { outcome: failure });
+    if (failure) {
+      // ATTLOG rows remain on the device until acknowledged. Record the issue
+      // for administrators, then acknowledge this batch so one stale PIN cannot
+      // block every later attendance record from the scanner.
+      return await finishUpload(reply(`OK: ${lines.length}`), { outcome: failure });
+    }
     const result: AdmsUploadResult = synced ? { outcome: "synced" } : (skipped ?? { outcome: "invalid_body" });
     return await finishUpload(reply(`OK: ${lines.length}`), result);
   } catch {
