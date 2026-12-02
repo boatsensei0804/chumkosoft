@@ -17,19 +17,26 @@ function toText(v: FormDataEntryValue | null): string {
 
 // ── Scan-window settings ─────────────────────────────────────────────────────
 
+function readScanTime(value: FormDataEntryValue | null): FormDataEntryValue | undefined {
+  return typeof value === "string" ? value.trim().replace(/^(\d{2})\.(\d{2})$/, "$1:$2") : value ?? undefined;
+}
+
 export async function saveScanSettingAction(_prev: ActionResult, formData: FormData): Promise<ActionResult> {
   return runAction(async () => {
     await requireRoles(["ADMIN"]);
     const parsed = scanSettingSchema.safeParse({
-      dismissalTime: formData.get("dismissalTime") ?? undefined,
-      scanStartTime: formData.get("scanStartTime"),
-      lateAfterTime: formData.get("lateAfterTime"),
+      dismissalTime: readScanTime(formData.get("dismissalTime")),
+      scanStartTime: readScanTime(formData.get("scanStartTime")),
+      lateAfterTime: readScanTime(formData.get("lateAfterTime")),
     });
     if (!parsed.success) {
       return { ok: false, message: "กรุณาตรวจสอบข้อมูล", fieldErrors: fieldErrorsFromZod(parsed.error) };
     }
     const result = await service.saveScanSettingRecord(parsed.data);
-    if (result.ok) revalidatePath(KIOSK_PATH);
+    if (result.ok) {
+      revalidatePath(KIOSK_PATH);
+      revalidatePath("/scanner-devices");
+    }
     return result;
   });
 }

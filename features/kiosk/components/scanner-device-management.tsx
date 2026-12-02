@@ -151,10 +151,10 @@ export default async function ScannerDeviceManagement({ user }: { user: Pick<Cur
             <p className="mt-1 text-sm text-muted">ใช้เวลาไทยกับทุกเครื่อง และใช้ตัดสินว่าสแกนสายหรือไม่</p>
             <p className="mt-3 text-sm font-semibold text-ink">เริ่ม {scanTime.scanStartTime} น. · สายตั้งแต่ {scanTime.lateAfterTime} น. · เวลากลับบ้าน {scanTime.dismissalTime ? `${scanTime.dismissalTime} น.` : "ยังไม่ได้กำหนด"}</p>
             {user.role === "ADMIN" && (
-              <DeviceSettingsDialog title="เวลาสแกนของโรงเรียน" action={saveScannerTime}>
-                <label className="text-sm font-semibold">เริ่มสแกน<input type="time" name="scanStartTime" defaultValue={scanTime.scanStartTime} required className={field} /></label>
-                <label className="text-sm font-semibold">หลังเวลานี้ถือว่าสาย<input type="time" name="lateAfterTime" defaultValue={scanTime.lateAfterTime} required className={field} /></label>
-                <label className="text-sm font-semibold">เวลากลับบ้านตามกำหนดของโรงเรียน<input type="time" name="dismissalTime" defaultValue={scanTime.dismissalTime ?? ""} className={field} /></label>
+              <DeviceSettingsDialog title="เวลาสแกนของโรงเรียน" description="กรอกเวลาไทยแบบ 24 ชั่วโมง เช่น 06:00 สำหรับหกโมงเช้า" action={saveScannerTime}>
+                <label className="text-sm font-semibold">เริ่มสแกน<input type="text" name="scanStartTime" placeholder="เช่น 06:00" maxLength={5} autoComplete="off" defaultValue={scanTime.scanStartTime} required className={field} /></label>
+                <label className="text-sm font-semibold">หลังเวลานี้ถือว่าสาย<input type="text" name="lateAfterTime" placeholder="เช่น 06:00" maxLength={5} autoComplete="off" defaultValue={scanTime.lateAfterTime} required className={field} /></label>
+                <label className="text-sm font-semibold">เวลากลับบ้านตามกำหนดของโรงเรียน<input type="text" name="dismissalTime" placeholder="เช่น 06:00" maxLength={5} autoComplete="off" defaultValue={scanTime.dismissalTime ?? ""} className={field} /></label>
 
               </DeviceSettingsDialog>
             )}

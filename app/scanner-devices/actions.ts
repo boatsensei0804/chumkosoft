@@ -7,9 +7,8 @@ import { z } from "zod";
 import prisma from "@/lib/prisma";
 import { requireRoles } from "@/lib/dal";
 import { createSession } from "@/lib/session";
-import type { ActionResult } from "@/types/form";
-import { scanSettingSchema } from "@/features/kiosk/schemas/kiosk-schema";
-import { upsertScanSetting } from "@/features/kiosk/repositories/kiosk-repository";
+import { idleAction, type ActionResult } from "@/types/form";
+import { saveScanSettingAction } from "@/features/kiosk/actions";
 
 const deviceSchema = z.object({
   id: z.string().uuid(),
@@ -65,13 +64,8 @@ export async function saveScannerDevice(formData: FormData): Promise<void> {
   revalidatePath("/dashboard/kiosk");
 }
 
-export async function saveScannerTime(formData: FormData): Promise<void> {
-  await requireRoles(["ADMIN"]);
-  const parsed = scanSettingSchema.safeParse(Object.fromEntries(formData));
-  if (!parsed.success) throw new Error("เวลาเริ่มสแกนหรือเวลาสายไม่ถูกต้อง");
-  await upsertScanSetting(parsed.data);
-  revalidatePath("/scanner-devices");
-  revalidatePath("/dashboard/kiosk");
+export async function saveScannerTime(formData: FormData): Promise<ActionResult> {
+  return saveScanSettingAction(idleAction, formData);
 }
 
 export async function setScannerDisplayOverride(formData: FormData): Promise<void> {
