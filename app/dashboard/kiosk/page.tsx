@@ -101,29 +101,27 @@ async function ScannerPoints({ selectedDeviceId }: { selectedDeviceId?: string }
 
   return (
     <>
-      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(16rem,20rem)]">
+      <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_18rem]">
         <div className="min-w-0 space-y-5">
-          <SectionCard title="สถานะเครื่อง ZKTeco" caption={`ลงทะเบียน ${rows.length} เครื่อง`}>
-            <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+          <section aria-label="สถานะเครื่อง ZKTeco" className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-xl border border-line bg-card px-4 py-3">
+            <dl className="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm">
+              <div className="flex items-center gap-2 font-semibold text-ink-strong">
+                <dt>เครื่องทั้งหมด</dt><dd className="tabular-nums">{rows.length}</dd>
+              </div>
               {connectivity.map(({ count, label, tone }) => (
-                <div key={label} className="rounded-xl border border-line bg-surface px-4 py-3">
-                  <dt className="flex items-center gap-2 text-xs font-semibold text-muted">
-                    <span className={`size-2 shrink-0 rounded-full ${tone}`} aria-hidden="true" /> {label}
-                  </dt>
-                  <dd className="mt-1 text-2xl font-bold tabular-nums text-ink-strong">{count.toLocaleString("th-TH")}</dd>
+                <div key={label} className="flex items-center gap-2 text-muted">
+                  <dt className="flex items-center gap-2"><span className={`size-2 shrink-0 rounded-full ${tone}`} aria-hidden="true" />{label}</dt><dd className="font-semibold tabular-nums text-ink-strong">{count}</dd>
                 </div>
               ))}
             </dl>
-            {rows.length > 0 && <div aria-hidden="true" className="mt-4 flex h-3 overflow-hidden rounded-full bg-surface-2">
-              {connectivity.map(({ label, count, tone }) => count > 0 && <div key={label} className={tone} style={{ width: `${count / rows.length * 100}%` }} />)}
-            </div>}
-          </SectionCard>
+            <Link href="#kiosk-scan-times" className="inline-flex min-h-11 items-center rounded-md text-sm font-semibold text-brand-ink hover:underline xl:hidden">ตั้งค่าเวลาสแกน</Link>
+          </section>
           <ZktecoRegistry devices={rows} kiosks={kiosks} inheritedIps={network.allowedIps} now={now} selectedDeviceId={selectedDeviceId} />
         </div>
 
         <aside aria-label="สรุปและตั้งค่าจุดสแกน" className="min-w-0 space-y-5">
-          <SectionCard title="เครื่องที่ต้องตรวจ" caption={`${needsReview.length} เครื่อง`} bodyClassName="p-0">
-            {needsReview.length ? <ul className="divide-y divide-line">{needsReview.map((device) => (
+          {needsReview.length > 0 && <SectionCard title="เครื่องที่ต้องตรวจ" caption={`${needsReview.length} เครื่อง`} bodyClassName="p-0">
+            <ul className="divide-y divide-line">{needsReview.map((device) => (
               <li key={device.id}>
                 <Link href={`?scanner=${encodeURIComponent(device.id)}#scanner-${device.id}`} className="flex min-h-11 items-center gap-2 px-4 py-3 text-sm font-medium text-ink hover:bg-surface">
                   <CircleAlert className="size-4 shrink-0 text-warning" aria-hidden="true" />
@@ -131,8 +129,8 @@ async function ScannerPoints({ selectedDeviceId }: { selectedDeviceId?: string }
                   <ArrowRight className="size-4 shrink-0 text-muted" aria-hidden="true" />
                 </Link>
               </li>
-            ))}</ul> : <p className="px-4 py-3 text-sm text-muted">{rows.length ? "ไม่มีเครื่องที่ต้องตรวจ" : "ยังไม่มีเครื่องให้ตรวจ"}</p>}
-          </SectionCard>
+            ))}</ul>
+          </SectionCard>}
           <div id="kiosk-scan-times" tabIndex={-1} className="scroll-mt-24"><ScanSettingForm setting={setting} /></div>
           <SectionCard title="ตั้งค่าการแสดงผล" bodyClassName="p-2">
             <Link href="/dashboard/kiosk?view=devices" className="flex min-h-11 items-center gap-2 rounded-lg px-2 text-sm font-medium hover:bg-surface"><Monitor className="size-4 shrink-0 text-brand" aria-hidden="true" /> ตั้งค่าจอและแอปสแกน <ArrowRight className="ml-auto size-4 shrink-0 text-muted" aria-hidden="true" /></Link>

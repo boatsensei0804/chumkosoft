@@ -1,4 +1,5 @@
 import SlideFilePicker from "./slide-file-picker";
+import { reportWindows } from "@/features/kiosk/report-schedule";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import SemanticStatusBadge from "@/components/ui/semantic-status-badge";
@@ -57,7 +58,8 @@ export default async function ScannerDeviceManagement({ user }: { user: Pick<Cur
           <strong className="text-sm">ออนไลน์ {rows.filter((row) => row.connection === "ออนไลน์").length} จาก {rows.length} เครื่อง</strong>
           {groups.filter((group) => group.rows.length > 0).map((group) => <Link key={group.id} href={`#${group.id}`} className="inline-flex min-h-11 items-center rounded-lg bg-brand-soft px-3 text-sm font-semibold text-brand-ink hover:underline">{group.title} {group.rows.length} เครื่อง</Link>)}
         </nav>
-        <div className="space-y-5">
+        <div className="grid items-start gap-5 2xl:grid-cols-[minmax(0,1fr)_19rem]">
+          <div className="min-w-0 space-y-5">
           {devices.length === 0 && (
             <MascotEmptyState pose="scan" title="ยังไม่มีเครื่องที่เชื่อมต่อ" description="ลงทะเบียนเครื่อง ZKTeco ในหน้าจัดการจุดสแกน หรือเชื่อมโปรแกรมสแกนผ่าน QR" />
           )}
@@ -69,10 +71,16 @@ export default async function ScannerDeviceManagement({ user }: { user: Pick<Cur
             const displayMode = device.displayOverride === "REPORT" ? "รายงานเข้า–ออก" : device.displayOverride === "ON" ? "เปิดค้าง" : device.displayOverride === "OFF" ? "พักจอค้าง" : device.displayScheduleEnabled ? `${device.displayOnTime}–${device.displayOffTime} น.` : "ตามตาราง · ยังไม่เปิดตาราง";
             return (
               <li id={`equipment-${device.id}`} key={device.id} className="scroll-mt-24 px-4 py-4 sm:px-5">
-                <div className="grid items-start gap-3 lg:grid-cols-[minmax(0,1.2fr)_repeat(3,minmax(0,1fr))]">
-                  <div className="min-w-0"><h3 className="wrap-anywhere font-bold text-ink-strong">{device.name}</h3><p className="wrap-anywhere text-xs text-muted">{adms ? "ZKTeco" : "แอปสแกน"} · {device.admsSerial ?? device.modelVersion ?? device.id.slice(0, 8)}</p></div>
-                  <div><p className="mb-1 text-xs text-muted">การติดต่อเครื่อง</p><SemanticStatusBadge tone={connection === "ออนไลน์" ? "success" : "warning"}>{connection}</SemanticStatusBadge>
-                    <p className="mt-1 text-xs text-muted">{lastSeen ? formatter.format(lastSeen) : "ยังไม่พบการติดต่อ"}</p>
+                <header className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <h3 className="wrap-anywhere text-lg font-bold text-ink-strong">{device.name}</h3>
+                    <p className="mt-1 wrap-anywhere text-xs text-muted">{adms ? "ZKTeco" : "แอปสแกน"} · {device.admsSerial ?? device.modelVersion ?? device.id.slice(0, 8)}</p>
+                  </div>
+                  <SemanticStatusBadge tone={connection === "ออนไลน์" ? "success" : "warning"}>{connection}</SemanticStatusBadge>
+                </header>
+                <div className="mt-4 grid gap-4 rounded-xl bg-surface px-4 py-3 sm:grid-cols-2 xl:grid-cols-3">
+                  <div><p className="mb-1 text-xs text-muted">ติดต่อครั้งล่าสุด</p>
+                    <p className="text-sm font-semibold tabular-nums text-ink-strong">{lastSeen ? formatter.format(lastSeen) : "ยังไม่พบการติดต่อ"}</p>
                   </div>
                   <div><p className="mb-1 text-xs text-muted">ผลบันทึก</p>
                     <p className="text-sm font-semibold">{adms && upload && upload.outcome !== "synced" ? "รายการล่าสุดต้องตรวจ" : lastSync ? "มีบันทึกที่ซิงก์แล้ว" : "ยังไม่มีผลซิงก์"}</p>
@@ -82,17 +90,25 @@ export default async function ScannerDeviceManagement({ user }: { user: Pick<Cur
                       <span className="rounded-full bg-brand-soft px-2.5 py-1 text-xs font-semibold text-brand-ink">กำลังทำ {queueProcessing >= 100 ? "100+" : queueProcessing}</span>
                       <span className="rounded-full bg-danger-soft px-2.5 py-1 text-xs font-semibold text-danger">ผิดพลาด {queueFailed >= 100 ? "100+" : queueFailed}</span>
                     </div> : <p className="text-xs text-muted">{!lastSeen ? "ยังไม่มีรายงานคิว" : `รอส่งตามรายงานล่าสุด ${device.pendingCount} รายการ`}</p>}
-                    {adms && user.role === "ADMIN" && <Link href={`/dashboard/kiosk#scanner-${device.id}`} className="inline-flex min-h-11 items-center text-sm font-semibold text-brand-ink underline">เปิดรายการคิวและข้อมูลสแกน</Link>}
+                    {adms && user.role === "ADMIN" && <Link href={`/dashboard/kiosk?scanner=${encodeURIComponent(device.id)}#scanner-${device.id}`} className="inline-flex min-h-11 items-center text-sm font-semibold text-brand-ink underline">เปิดรายการคิวและข้อมูลสแกน</Link>}
                   </div>
-                  <div><p className="mb-1 text-xs text-muted">โหมดจอ Kiosk</p><p className="text-sm font-semibold">{displayMode}</p>{device.slides.length > 0 && <p className="text-xs text-muted">{device.slides.length} ภาพ · ภาพละ {device.slideSeconds} วินาที</p>}</div>
+                  <div>
+                    <p className="mb-1 text-xs text-muted">โหมดจอ Kiosk</p>
+                    <p className="text-sm font-semibold">{displayMode}</p>
+                    {device.displayOverride === "REPORT" ? (
+                      <p className="mt-1 text-xs tabular-nums text-muted">{reportWindows(scanTime).map(({ start, end }) => `${start}–${end}`).join(" · ")} น.</p>
+                    ) : device.slides.length > 0 && (
+                      <p className="mt-1 text-xs text-muted">{device.slides.length} ภาพ · ภาพละ {device.slideSeconds} วินาที</p>
+                    )}
+                  </div>
                 </div>
                 {device.kioskUser.role === "KIOSK" && device.kioskUser.isActive && !device.kioskUser.isDeleted && (
-                  <div className="mt-3 flex flex-wrap gap-2">
+                  <div className="mt-4 flex flex-wrap items-start gap-2 border-t border-line pt-4">
                     <DisplayModeButtons deviceId={device.id} />
-                    <Button asChild variant="outline" className="min-h-11"><Link href={`/kiosk/login?device=${device.id}`} target="_blank" rel="noopener">ลิงก์เข้าสู่จอนี้</Link></Button>
+                    <Button asChild variant="outline" className="min-h-11"><Link href={`/kiosk/login?device=${device.id}`} target="_blank" rel="noopener">เข้าสู่จอจากเครื่องอื่น</Link></Button>
                   </div>
                 )}
-                <details id={`display-${device.id}`} className="mt-3 scroll-mt-6 rounded-xl border border-line bg-surface/60">
+                <details id={`display-${device.id}`} className="mt-3 scroll-mt-6 rounded-xl border border-line">
                   <summary className="min-h-11 cursor-pointer px-3 py-2.5 text-sm font-semibold text-brand-ink">การตั้งค่าและควบคุมจอ</summary>
                   <div className="border-t border-line px-3 pb-3">
                     <p className="mt-3 wrap-anywhere text-sm text-muted">บัญชีจุดสแกน {device.kioskUser.email}{!adms && connection === "ออนไลน์" ? ` · กล้อง${device.cameraActive ? "ทำงาน" : "หยุด"} · ${device.screenActive === null ? "ยังไม่รายงานสถานะจอ" : device.screenActive ? "จอเปิดอยู่" : "จอพักอยู่"}` : ""}</p>
@@ -146,19 +162,30 @@ export default async function ScannerDeviceManagement({ user }: { user: Pick<Cur
               </ul>
             </section>
           ))}
-          <section className="rounded-2xl border border-line bg-white p-5 shadow-sm sm:p-7">
+          </div>
+          <aside aria-label="ตารางเวลาโรงเรียน" className="rounded-2xl border border-line bg-card p-5">
             <h2 className="text-xl font-bold">เวลาสแกนของโรงเรียน</h2>
             <p className="mt-1 text-sm text-muted">ใช้เวลาไทยกับทุกเครื่อง สำหรับบันทึกเข้าโรงเรียนและกำหนดช่วงแสดงผลในโหมดรายงาน Kiosk</p>
-            <p className="mt-3 text-sm font-semibold text-ink">เริ่ม {scanTime.scanStartTime} น. · สายตั้งแต่ {scanTime.lateAfterTime} น. · เวลากลับบ้าน {scanTime.dismissalTime ? `${scanTime.dismissalTime} น.` : "ยังไม่ได้กำหนด"}</p>
+            <dl className="mt-4 divide-y divide-line border-y border-line text-sm">
+              {[
+                ["เริ่มสแกน", scanTime.scanStartTime],
+                ["เริ่มนับว่าสาย", scanTime.lateAfterTime],
+                ["เวลากลับบ้าน", scanTime.dismissalTime],
+              ].map(([label, time]) => (
+                <div key={label} className="flex items-baseline justify-between gap-3 py-2.5">
+                  <dt className="text-muted">{label}</dt>
+                  <dd className="font-semibold tabular-nums text-ink-strong">{time ? `${time} น.` : "ยังไม่ได้กำหนด"}</dd>
+                </div>
+              ))}
+            </dl>
             {user.role === "ADMIN" && (
-              <DeviceSettingsDialog title="เวลาสแกนของโรงเรียน" description="กรอกเวลาไทยแบบ 24 ชั่วโมง เช่น 06:00 สำหรับหกโมงเช้า" action={saveScannerTime}>
-                <label className="text-sm font-semibold">เริ่มสแกน<input type="text" name="scanStartTime" placeholder="เช่น 06:00" maxLength={5} autoComplete="off" defaultValue={scanTime.scanStartTime} required className={field} /></label>
-                <label className="text-sm font-semibold">หลังเวลานี้ถือว่าสาย<input type="text" name="lateAfterTime" placeholder="เช่น 06:00" maxLength={5} autoComplete="off" defaultValue={scanTime.lateAfterTime} required className={field} /></label>
-                <label className="text-sm font-semibold">เวลากลับบ้านตามกำหนดของโรงเรียน<input type="text" name="dismissalTime" placeholder="เช่น 06:00" maxLength={5} autoComplete="off" defaultValue={scanTime.dismissalTime ?? ""} className={field} /></label>
-
+              <DeviceSettingsDialog title="เวลาสแกนของโรงเรียน" description="เลือกเวลาไทยสำหรับทุกเครื่อง และช่วงแสดงผลของโหมดรายงาน Kiosk" action={saveScannerTime}>
+                <label className="text-sm font-semibold">เริ่มสแกน<input type="time" name="scanStartTime" defaultValue={scanTime.scanStartTime} required className={field} /></label>
+                <label className="text-sm font-semibold">เริ่มนับว่าสาย<input type="time" name="lateAfterTime" defaultValue={scanTime.lateAfterTime} required className={field} /></label>
+                <label className="text-sm font-semibold">เวลากลับบ้าน<input type="time" name="dismissalTime" defaultValue={scanTime.dismissalTime ?? ""} className={field} /></label>
               </DeviceSettingsDialog>
             )}
-          </section>
+          </aside>
         </div>
     </>
   );

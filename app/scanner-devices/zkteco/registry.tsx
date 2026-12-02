@@ -154,11 +154,11 @@ export default function ZktecoRegistry({ devices, kiosks, inheritedIps, now, sel
   }
 
   return (
-    <section id="zkteco" className="min-w-0 scroll-mt-24 space-y-4" aria-labelledby="scanner-registry-heading">
-      <header className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-card px-4 py-4 shadow-school-panel sm:px-5">
+    <section id="zkteco" className="min-w-0 scroll-mt-24 overflow-hidden rounded-2xl border border-line bg-card" aria-labelledby="scanner-registry-heading">
+      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-4 py-4 sm:px-5">
         <div>
           <h2 id="scanner-registry-heading" className="text-lg font-bold text-ink-strong">เครื่องสแกน ZKTeco</h2>
-          <p className="mt-1 text-sm text-muted">ลงทะเบียนแล้ว {devices.length} เครื่อง · ใช้รหัสนักเรียนเป็น User ID บนเครื่อง</p>
+          <p className="mt-1 text-sm text-muted">ใช้รหัสนักเรียนเป็น User ID บนเครื่อง</p>
         </div>
         <div className="flex flex-wrap gap-2">
           {devices.length > 0 && (
@@ -174,7 +174,7 @@ export default function ZktecoRegistry({ devices, kiosks, inheritedIps, now, sel
       </header>
 
       {statusMessage?.message && (
-        <p role={statusMessage.ok ? "status" : "alert"} className={`rounded-xl px-4 py-3 text-sm ${statusMessage.ok ? "bg-success-soft text-success" : "bg-danger-soft text-danger"}`}>
+        <p role={statusMessage.ok ? "status" : "alert"} className={`mx-4 mt-4 rounded-xl px-4 py-3 text-sm ${statusMessage.ok ? "bg-success-soft text-success" : "bg-danger-soft text-danger"}`}>
           {statusMessage.message}
         </p>
       )}
@@ -182,14 +182,14 @@ export default function ZktecoRegistry({ devices, kiosks, inheritedIps, now, sel
       {devices.length ? (() => {
         const selected = devices.find((device) => device.id === selectedDeviceId) ?? devices[0];
         const selectedStatus = status(selected, now);
-        return <div className="grid items-start gap-4 xl:grid-cols-[minmax(12rem,0.32fr)_minmax(0,1fr)]">
-          <nav aria-label="เลือกเครื่องสแกน" className="min-w-0 rounded-2xl border border-line bg-card p-3 shadow-school-panel xl:sticky xl:top-24">
+        return <div className="grid items-start min-[1400px]:grid-cols-[minmax(12rem,0.32fr)_minmax(0,1fr)]">
+          <nav aria-label="เลือกเครื่องสแกน" className="min-w-0 border-b border-line bg-surface p-3 min-[1400px]:self-stretch min-[1400px]:border-r min-[1400px]:border-b-0">
             <h3 className="px-2 pb-2 text-sm font-bold text-ink-strong">เครื่องที่ลงทะเบียน <span className="font-normal text-muted">({devices.length})</span></h3>
-            <ul className="flex gap-2 overflow-x-auto pb-1 xl:max-h-[60vh] xl:flex-col xl:overflow-y-auto">
+            <ul className="flex gap-2 overflow-x-auto pb-1 min-[1400px]:max-h-[60vh] min-[1400px]:flex-col min-[1400px]:overflow-y-auto">
               {devices.map((device) => {
                 const current = status(device, now);
                 const active = selected.id === device.id;
-                return <li key={device.id} className="min-w-56 flex-1 xl:min-w-0">
+                return <li key={device.id} className="min-w-48 shrink-0 min-[1400px]:min-w-0">
                   <Link href={`?scanner=${encodeURIComponent(device.id)}`} scroll={false} prefetch={false} aria-current={active ? "true" : undefined} className={`block w-full rounded-xl border p-3 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand ${active ? "border-brand bg-brand-soft" : "border-line bg-card hover:bg-surface"}`}>
                     <span className="flex items-start gap-2">
                       <ScanLine className="mt-0.5 size-4 shrink-0 text-brand" aria-hidden="true" />
@@ -208,10 +208,9 @@ export default function ZktecoRegistry({ devices, kiosks, inheritedIps, now, sel
                 </li>;
               })}
             </ul>
-            <p className="px-2 pt-3 text-xs leading-relaxed text-muted">เลือกเครื่องเพื่อดูสถานะ บันทึก และตั้งค่าของเครื่องนั้น</p>
           </nav>
 
-          <article key={selected.id} id={`scanner-${selected.id}`} tabIndex={-1} className="scroll-mt-24 min-w-0 space-y-4 rounded-2xl border border-line bg-card p-4 shadow-school-panel sm:p-5">
+          <article key={selected.id} id={`scanner-${selected.id}`} tabIndex={-1} className="scroll-mt-24 min-w-0 space-y-4 p-4 sm:p-5">
             <header className="flex flex-wrap items-start gap-3">
               <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-brand-soft text-brand-ink"><ScanLine className="size-5" aria-hidden="true" /></span>
               <div className="min-w-0 flex-1 basis-32">
@@ -227,16 +226,23 @@ export default function ZktecoRegistry({ devices, kiosks, inheritedIps, now, sel
               <div className="min-w-0 sm:col-span-2"><dt className="text-xs text-muted">เครือข่ายที่อนุญาต</dt><dd className="mt-1 wrap-anywhere">{selected.allowedIps === null ? "ใช้ค่าเดิมของโรงเรียน" : selected.allowedIps.join(" · ") || "ไม่มีเครือข่ายที่อนุญาต"}</dd></div>
             </dl>
 
+            {selected.kioskActive && (
+              <div className="flex flex-wrap items-start gap-2">
+                <DisplayModeButtons deviceId={selected.id} from="points" />
+                <Button asChild variant="outline" className="h-11">
+                  <Link href={`/kiosk/login?device=${selected.id}`} target="_blank" rel="noopener">เข้าสู่จอจากเครื่องอื่น</Link>
+                </Button>
+              </div>
+            )}
+
             <ScanRecords device={selected} />
 
             <details className="group rounded-xl border border-line">
               <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 px-4 py-3 font-semibold text-ink-strong [&::-webkit-details-marker]:hidden">
-                จัดการเครื่องและจอ Kiosk
+                ทดสอบและตั้งค่าเครื่อง
                 <ChevronDown className="size-4 shrink-0 text-brand group-open:rotate-180" aria-hidden="true" />
               </summary>
               <div className="flex flex-wrap gap-2 border-t border-line p-4">
-                {selected.kioskActive && <DisplayModeButtons deviceId={selected.id} from="points" />}
-                {selected.kioskActive && <Button asChild variant="outline" className="h-11"><Link href={`/kiosk/login?device=${selected.id}`} target="_blank" rel="noopener">ลิงก์เข้าสู่จอนี้</Link></Button>}
                 {selected.enabled && selected.kioskActive && <LiveVerificationDialog deviceId={selected.id} deviceName={selected.name} />}
                 <UserIdCheckDialog deviceId={selected.id} deviceName={selected.name} />
                 <Button type="button" variant="outline" className="h-11" onClick={(event) => { trigger.current = event.currentTarget; setEditor(selected); }}><Settings2 aria-hidden="true" /> ตั้งค่าเครื่อง</Button>
@@ -249,7 +255,7 @@ export default function ZktecoRegistry({ devices, kiosks, inheritedIps, now, sel
             </details>
           </article>
         </div>;
-      })() : <p className="rounded-2xl border border-line bg-card p-5 text-sm text-muted">ยังไม่มีเครื่อง ZKTeco ที่ลงทะเบียน</p>}
+      })() : <p className="p-5 text-sm text-muted">ยังไม่มีเครื่อง ZKTeco ที่ลงทะเบียน</p>}
 
       {editor !== null && (
         <DeviceEditor

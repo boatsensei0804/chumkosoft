@@ -33,9 +33,11 @@ export default function ScanSettingForm({ setting }: { setting: ScanSettingView 
 
   return (
     <section className="rounded-xl border border-line bg-card p-4">
-      <h2 className="mb-4 flex items-center gap-2 font-bold text-ink-strong">
-        <Clock className="size-[18px] shrink-0 text-brand" aria-hidden="true" /> เวลาเข้า–ออกโรงเรียน
+      <h2 className="flex items-center gap-2 font-bold text-ink-strong">
+        <Clock className="size-[18px] shrink-0 text-brand" aria-hidden="true" /> เวลาสแกนของโรงเรียน
       </h2>
+
+      <p className="mt-1 mb-4 text-xs leading-relaxed text-muted">เวลาไทย · ใช้กับทุกเครื่องและโหมดรายงาน Kiosk</p>
 
       {result && (
         <p
@@ -58,17 +60,17 @@ export default function ScanSettingForm({ setting }: { setting: ScanSettingView 
           {fieldErrors.scanStartTime && <p className="text-xs text-destructive">{fieldErrors.scanStartTime}</p>}
         </div>
         <div className="flex min-w-0 flex-col gap-2">
-          <Label htmlFor="lateAfterTime">สายหลังเวลา</Label>
+          <Label htmlFor="lateAfterTime">เริ่มนับว่าสาย</Label>
           <Input id="lateAfterTime" type="time" value={lateAfterTime} onChange={(e) => setLateAfterTime(e.target.value)} disabled={pending} className="px-2 tabular-nums" aria-invalid={Boolean(fieldErrors.lateAfterTime)} />
           {fieldErrors.lateAfterTime && <p className="text-xs text-destructive">{fieldErrors.lateAfterTime}</p>}
         </div>
         <div className="col-span-2 grid gap-2">
-          <Label htmlFor="dismissalTime">เวลากลับบ้านตามกำหนดของโรงเรียน</Label>
+          <Label htmlFor="dismissalTime">เวลากลับบ้าน</Label>
           <Input id="dismissalTime" type="time" value={dismissalTime} disabled={pending} onChange={(e) => setDismissalTime(e.target.value)} />
           <p className="text-xs text-muted">เวลาออกจริงของนักเรียนบันทึกเมื่อสแกนออก</p>
           {fieldErrors.dismissalTime && <p className="text-xs text-destructive">{fieldErrors.dismissalTime}</p>}
         </div>
-        <Button type="button" onClick={submit} disabled={pending} variant="outline" className="col-span-2 justify-self-start">
+        <Button type="button" onClick={submit} disabled={pending} className="col-span-2 min-h-11 justify-self-start">
           {pending ? "กำลังบันทึก…" : "บันทึกเวลา"}
         </Button>
       </div>
