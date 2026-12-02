@@ -102,7 +102,7 @@ describe("LINE arrival notices", () => {
 
     expect(await processScannerBatch("device", [checkout])).toEqual({ accepted: [scan.eventId], rejected: [] });
     expect(mocks.updateEntry).toHaveBeenCalledWith({
-      where: { id: "entry", isDeleted: false, OR: [{ checkOutAt: null }, { checkOutAt: { lt: new Date(checkout.capturedAt) } }] },
+      where: { id: "entry", isDeleted: false, checkOutAt: null },
       data: { checkOutAt: new Date(checkout.capturedAt) },
     });
     expect(mocks.recordScanOutcome).toHaveBeenCalledWith({

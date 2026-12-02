@@ -104,7 +104,7 @@ async function processOne(deviceId: string, event: ScannerEvent): Promise<Scanne
           ? await tx.schoolEntry.updateMany({
             where: {
               id: entry.id, isDeleted: false,
-              OR: [{ checkOutAt: null }, { checkOutAt: { lt: capturedAt } }],
+              checkOutAt: null,
             },
             data: { checkOutAt: capturedAt },
           })

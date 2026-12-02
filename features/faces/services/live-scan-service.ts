@@ -62,16 +62,20 @@ export async function getLiveScan(viewer: Viewer, deviceId: string | null): Prom
   const events = await prisma.scannerSyncEvent.findMany({
     where: { deviceId: deviceId!, capturedAt: { gte: new Date(midnight.getTime() - 7 * 3600000), lte: new Date(now.getTime() + 300000) },
       result: { in: ["checked_in", "checked_out", "already_in", "already_out"] } },
-    orderBy: [{ capturedAt: "desc" }, { createdAt: "desc" }, { eventId: "desc" }], take: reportActive ? 5 : device.showScanHistory ? 6 : 1,
+    orderBy: [{ capturedAt: "desc" }, { createdAt: "desc" }, { eventId: "desc" }], take: showHistory ? 12 : 1,
+    ...(showHistory && { distinct: ["studentId", "result"] as ("studentId" | "result")[] }),
     select: { eventId: true, studentId: true, capturedAt: true, createdAt: true, result: true },
   });
   const students = await prisma.student.findMany({
     where: { id: { in: events.map(e => e.studentId) }, isDeleted: false, faceConsent: true },
     select: { id: true, firstName: true, lastName: true },
   });
+  const seen = new Set<string>();
   const rows: LiveScan[] = events.flatMap(e => {
     const student = students.find(s => s.id === e.studentId);
-    if (!student) return [];
+    const key = e.studentId + (e.result.endsWith("_out") ? ":out" : ":in");
+    if (!student || seen.has(key)) return [];
+    seen.add(key);
     return [{ id: e.eventId, firstName: device.showStudentName ? [student.firstName, student.lastName].join(" ") : "",
       time: device.showScanTime ? formatBangkokTime(e.capturedAt) : "", direction: e.result.endsWith("_out") ? "out" : "in",
       alreadyRecorded: e.result.startsWith("already"), visibleForMs: Math.min(e.createdAt.getTime(), e.capturedAt.getTime()) + displayTimeMs - Date.now() }];

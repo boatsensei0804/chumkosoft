@@ -111,7 +111,7 @@ export default function LiveScanDisplay({ deviceId, deviceName, controls }: {
     : connection === "ready" ? (nextReport ? "รอรอบรายงานถัดไป" : "พร้อมสแกนแล้ว")
     : connection === "expired" ? "เข้าสู่จออีกครั้ง"
     : connection === "error" ? "กำลังเชื่อมต่อใหม่" : "กำลังเปิดจอแสดงผล";
-  const directions = scan ? (leaving ? "บันทึกออกโรงเรียนแล้ว" : "บันทึกเข้าโรงเรียนแล้ว") : "สแกนเข้า–ออกโรงเรียน";
+  const directions = scan?.alreadyRecorded ? (leaving ? "ลงชื่อออกแล้ววันนี้" : "ลงชื่อเข้าแล้ววันนี้") : scan ? (leaving ? "บันทึกออกโรงเรียนแล้ว" : "บันทึกเข้าโรงเรียนแล้ว") : "สแกนเข้า–ออกโรงเรียน";
   const ResultIcon = scan ? CheckCircle2 : ScanFace;
 
   async function toggleFullScreen() {
@@ -170,10 +170,10 @@ export default function LiveScanDisplay({ deviceId, deviceName, controls }: {
                       <ResultIcon className="size-5 shrink-0" aria-hidden="true" /> {directions}
                     </span>
                     <h2 className="mt-4 wrap-break-word text-3xl leading-tight font-bold text-ink-strong sm:text-4xl lg:text-[clamp(3rem,4.4vw,8rem)] lg:leading-[1.18]">{heading}</h2>
-                    {scan && (scan.time || scan.alreadyRecorded) && (
+                    {scan?.time && (
                       <p className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-lg lg:text-[clamp(1.5rem,2.2vw,4rem)] font-semibold text-ink">
                         {scan.time && <span className="inline-flex items-center gap-2 tabular-nums"><Clock3 className="size-5" aria-hidden="true" /> {scan.time} น.</span>}
-                        {scan.alreadyRecorded && <span className="rounded-md bg-card px-2 py-1 text-sm text-muted">บันทึกไว้แล้ว</span>}
+
                       </p>
                     )}
                     {!scan && connection === "ready" && <p className="mt-3 max-w-[30ch] text-base text-muted sm:text-lg lg:text-[clamp(1.15rem,1.5vw,2.5rem)]">{nextReport ? `เริ่มรอบถัดไป ${nextReport}` : "มองกล้องที่เครื่องสแกน แล้วดูผลการบันทึกบนจอนี้"}</p>}

@@ -94,6 +94,17 @@ describe("dedicated kiosk display", () => {
     }
     } finally { vi.useRealTimers(); }
   });
+  it("shows a repeat once while retaining the same student's opposite direction", async () => {
+    device.mockResolvedValue({ displayOverride: "ON", showScanHistory: true });
+    const now = new Date();
+    events.mockResolvedValue(["already_out", "checked_out", "checked_in"].map((result, i) => ({
+      eventId: String(i), studentId: "s", result, createdAt: now, capturedAt: now,
+    })));
+    students.mockResolvedValue([{ id: "s" }]);
+    const response = await getLiveScan(viewer, "device");
+    expect(response.scan).toMatchObject({ direction: "out", alreadyRecorded: true });
+    expect(response.history.map(row => row.direction)).toEqual(["in"]);
+  });
   it("lets the display distinguish a hidden history from an empty history", async () => {
     events.mockResolvedValue([]);
     students.mockResolvedValue([]);
