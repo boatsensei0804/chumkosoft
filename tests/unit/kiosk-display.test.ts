@@ -2,10 +2,11 @@ import { describe, expect, it, vi } from "vitest";
 import { getLiveScan } from "@/features/faces/services/live-scan-service";
 import { decryptSession, encryptSession } from "@/lib/session";
 
-const { device, events, students } = vi.hoisted(() => ({
-  device: vi.fn(), events: vi.fn(), students: vi.fn(),
+const { device, events, students, scanSetting } = vi.hoisted(() => ({
+  device: vi.fn(), events: vi.fn(), students: vi.fn(), scanSetting: vi.fn(),
 }));
 vi.mock("@/lib/prisma", () => ({ default: {
+  scanSetting: { findUnique: scanSetting },
   scannerDevice: { findFirst: device }, scannerSyncEvent: { findMany: events }, student: { findMany: students },
 } }));
 const viewer = { id: "kiosk-a", role: "KIOSK" } as const;
@@ -74,7 +75,8 @@ describe("dedicated kiosk display", () => {
   it("keeps the latest daytime result visible only in the requested view", async () => {
     vi.useFakeTimers();
     try {
-    vi.setSystemTime(new Date("2026-12-02T06:00:00+07:00"));
+    scanSetting.mockResolvedValue({ scanStartTime: "06:15", lateAfterTime: "08:15", dismissalTime: "17:00" });
+    vi.setSystemTime(new Date("2026-12-02T06:15:00+07:00"));
     const earlier = new Date(Date.now() - 60000);
     device.mockResolvedValue({ displayOverride: "ON", showStudentName: true, showScanTime: true, showScanHistory: false });
     events.mockResolvedValue([{ eventId: "older", studentId: "s", result: "checked_in", createdAt: earlier, capturedAt: earlier }]);
@@ -85,13 +87,14 @@ describe("dedicated kiosk display", () => {
     expect(held.showHistory).toBe(true);
     expect(held.history).toEqual([held.scan]);
     expect(held.scan).toMatchObject({ firstName: "สมใจ ดี", time: expect.stringMatching(/\d+:\d+/) });
-    for (const [time, active] of [["08:00", false], ["16:29", false], ["16:30", true], ["17:59", true], ["18:00", false]] as const) {
+    for (const [time, active] of [["06:14", false], ["08:14", true], ["08:15", false], ["16:59", false], ["17:00", true], ["18:29", true], ["18:30", false]] as const) {
       vi.setSystemTime(new Date(`2026-12-02T${time}:00+07:00`));
       const report = await getLiveScan(viewer, "device");
       expect(report.reportActive).toBe(active);
       expect(report.slides).toEqual([]);
       if (!active) expect(report).toMatchObject({ scan: null, paused: false, nextReport: expect.any(String) });
     }
+    expect((await getLiveScan(viewer, "device")).nextReport).toBe("พรุ่งนี้ 06:15 น.");
     } finally { vi.useRealTimers(); }
   });
   it("shows a repeat once while retaining the same student's opposite direction", async () => {

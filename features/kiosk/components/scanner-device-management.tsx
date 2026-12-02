@@ -137,7 +137,7 @@ export default async function ScannerDeviceManagement({ user }: { user: Pick<Cur
                     <Button variant="outline">ยืนยันลบเครื่อง</Button></form></details>}
                 <DisplayControlPreview id={device.id} name={device.name} current={device.displayOverride}
                   scheduled={device.displayScheduleEnabled} on={device.displayOnTime} off={device.displayOffTime}
-                  hasSlides={device.slides.length > 0} showName={device.showStudentName} showTime={device.showScanTime} />
+                  scanTime={scanTime} hasSlides={device.slides.length > 0} showName={device.showStudentName} showTime={device.showScanTime} />
                   </div>
                 </details>
               </li>
@@ -148,7 +148,7 @@ export default async function ScannerDeviceManagement({ user }: { user: Pick<Cur
           ))}
           <section className="rounded-2xl border border-line bg-white p-5 shadow-sm sm:p-7">
             <h2 className="text-xl font-bold">เวลาสแกนของโรงเรียน</h2>
-            <p className="mt-1 text-sm text-muted">ใช้เวลาไทยกับทุกเครื่อง และใช้ตัดสินว่าสแกนสายหรือไม่</p>
+            <p className="mt-1 text-sm text-muted">ใช้เวลาไทยกับทุกเครื่อง สำหรับบันทึกเข้าโรงเรียนและกำหนดช่วงแสดงผลในโหมดรายงาน Kiosk</p>
             <p className="mt-3 text-sm font-semibold text-ink">เริ่ม {scanTime.scanStartTime} น. · สายตั้งแต่ {scanTime.lateAfterTime} น. · เวลากลับบ้าน {scanTime.dismissalTime ? `${scanTime.dismissalTime} น.` : "ยังไม่ได้กำหนด"}</p>
             {user.role === "ADMIN" && (
               <DeviceSettingsDialog title="เวลาสแกนของโรงเรียน" description="กรอกเวลาไทยแบบ 24 ชั่วโมง เช่น 06:00 สำหรับหกโมงเช้า" action={saveScannerTime}>

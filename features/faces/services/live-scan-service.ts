@@ -4,6 +4,8 @@ import type { Prisma, Role } from "@prisma/client";
 import prisma from "@/lib/prisma";
 import { formatBangkokTime } from "@/utils/thai-date";
 import { getDisplaySession } from "@/lib/session";
+import { getScanSetting } from "@/features/kiosk/repositories/kiosk-repository";
+import { reportSchedule } from "@/features/kiosk/report-schedule";
 import type { LiveScan, LiveScanCursor, LiveScanResponse } from "@/features/faces/live-scan";
 
 const displayTimeMs = 15_000;
@@ -50,10 +52,10 @@ export async function getLiveScan(viewer: Viewer, deviceId: string | null, curso
   const inSchedule = on < off ? time >= on && time < off : time >= on || time < off;
   const holdLatest = device.displayOverride === "REPORT";
   if (device.displayOverride === "OFF") return empty;
-  const reportActive = holdLatest && ((time >= "06:00" && time < "08:00") || (time >= "16:30" && time < "18:00"));
-  if (holdLatest && !reportActive) {
-    const nextReport = time < "06:00" ? "วันนี้ 06:00 น." : time < "16:30" ? "วันนี้ 16:30 น." : "พรุ่งนี้ 06:00 น.";
-    return { ...empty, paused: false, reportActive, nextReport, slides: [] };
+  const report = holdLatest ? reportSchedule(time, await getScanSetting()) : null;
+  const reportActive = report?.active ?? false;
+  if (report && !report.active) {
+    return { ...empty, paused: false, reportActive, nextReport: report.nextReport, slides: [] };
   }
   const paused = !reportActive && device.displayOverride === "AUTO" && device.displayScheduleEnabled && !inSchedule;
   const midnight = new Date(now.getTime() + 7 * 3600000);

@@ -5,6 +5,9 @@ import { Button } from "@/components/ui/button";
 import Mascot from "@/components/ui/mascot";
 import { setScannerDisplayOverride } from "@/app/scanner-devices/actions";
 
+import { reportWindows } from "@/features/kiosk/report-schedule";
+import type { ScanSettingView } from "@/features/kiosk/types";
+
 const choices = [
   { mode: "AUTO", label: "ตามตาราง" },
   { mode: "ON", label: "เปิดจอ" },
@@ -14,8 +17,9 @@ const choices = [
 type Mode = typeof choices[number]["mode"];
 type Scene = "open" | "rest" | "scan";
 
-export default function DisplayControlPreview({ id, name, current, scheduled, on, off, hasSlides, showName, showTime }: {
+export default function DisplayControlPreview({ id, name, current, scheduled, on, off, hasSlides, showName, showTime, scanTime }: {
   id: string; name: string; current: string; scheduled: boolean; on: string; off: string;
+  scanTime: ScanSettingView;
   hasSlides: boolean; showName: boolean; showTime: boolean;
 }) {
   const [mode, setMode] = useState<Mode | null>(null);
@@ -51,7 +55,7 @@ export default function DisplayControlPreview({ id, name, current, scheduled, on
     </div>
     {mode && <div className="mt-4 space-y-3">
       <p className="text-sm font-semibold">ตัวอย่างจอทีวี · {label}</p>
-      {mode === "REPORT" && <p className="text-sm text-muted">รายงานค้างเวลา 06:00–08:00 และ 16:30–18:00 น. นอกช่วงนี้ทีวีแสดงเวลารอบถัดไป</p>}
+      {mode === "REPORT" && <p className="text-sm text-muted">รายงานค้างเวลา {reportWindows(scanTime).map(({ start, end }) => `${start}–${end}`).join(" และ ")} น. นอกช่วงนี้ทีวีแสดงเวลารอบถัดไป</p>}
       {mode === "AUTO" && <p className="text-sm text-muted">{scheduled ? `ช่วงเปิดจอ ${on}–${off} น. นอกช่วงนี้จอจะพัก` : "เครื่องนี้ยังไม่เปิดใช้ตาราง จอจะเปิดตลอดวัน"}</p>}
       {mode !== "OFF" && <div className="flex flex-wrap gap-2">
         {([{ value: "open", text: "ระหว่างรอสแกน" }, ...(mode === "AUTO" && scheduled ? [{ value: "rest", text: "ช่วงพักตามตาราง" }] : []),
