@@ -1,10 +1,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { GET, POST } from "@/app/api/internal/zkteco-adms/[command]/route";
+import { GET, POST as enqueuePost } from "@/app/api/internal/zkteco-adms/[command]/route";
 import { GET as scannerGet, POST as scannerPost } from "@/app/iclock/[command]/route";
+import { receiveAdms } from "@/features/faces/services/zkteco-adms";
 
-const { device, batch, recordedScans, students, updateDevice, networks, verification } = vi.hoisted(() => ({ device: vi.fn(), batch: vi.fn(), recordedScans: vi.fn(), students: vi.fn(), updateDevice: vi.fn(), networks: vi.fn(), verification: vi.fn() }));
+const { device, batch, recordedScans, students, updateDevice, networks, verification, queueFindUnique, queueCount, queueCreateMany } = vi.hoisted(() => ({ device: vi.fn(), batch: vi.fn(), recordedScans: vi.fn(), students: vi.fn(), updateDevice: vi.fn(), networks: vi.fn(), verification: vi.fn(), queueFindUnique: vi.fn(), queueCount: vi.fn(), queueCreateMany: vi.fn() }));
 vi.mock("@/lib/prisma", () => ({
-  default: { scannerDevice: { findFirst: device, updateMany: updateDevice }, scannerSyncEvent: { findMany: recordedScans }, student: { findMany: students }, zktecoNetworkSetting: { findUnique: networks } },
+  default: { scannerDevice: { findFirst: device, updateMany: updateDevice }, scannerSyncEvent: { findMany: recordedScans }, scannerAdmsQueueItem: { findUnique: queueFindUnique, count: queueCount, createMany: queueCreateMany }, student: { findMany: students }, zktecoNetworkSetting: { findUnique: networks } },
 }));
 vi.mock("@/features/faces/services/zkteco-verification", () => ({ recordVerificationScans: verification }));
 vi.mock("@/lib/rate-limit", () => ({ rateLimit: async () => ({ ok: true }) }));
@@ -16,11 +17,19 @@ const secret = "a-test-secret-with-at-least-32-characters";
 const deviceId = "1fcadb26-361f-4c77-9dde-759cb13d861f";
 const context = { params: Promise.resolve({ command: "cdata" }) };
 
+async function POST(request: Request, _context: typeof context) {
+  void _context;
+  return receiveAdms(request, "cdata", "gateway", { id: deviceId, serial: "MB10TEST", receivedAt: new Date() });
+}
+
 function configure() {
   vi.stubEnv("ZKTECO_ADMS_SECRET", secret);
   vi.stubEnv("ZKTECO_ADMS_SERIAL", "MB10TEST");
   vi.stubEnv("ZKTECO_ADMS_DEVICE_ID", deviceId);
   recordedScans.mockResolvedValue([]);
+  queueFindUnique.mockResolvedValue(null);
+  queueCount.mockResolvedValue(0);
+  queueCreateMany.mockResolvedValue({ count: 1 });
   verification.mockResolvedValue(new Set());
   students.mockImplementation(async ({ where }) => where.studentCode.in.includes("001") ? [{ studentCode: "001" }] : []);
   networks.mockResolvedValue(null);
@@ -68,6 +77,19 @@ describe("ZKTeco ADMS receiver", () => {
     const result = await GET(request("SN=MB10TEST&options=all"), context);
     expect(result.status).toBe(200);
     expect(await result.text()).toContain("TransFlag=TransData AttLog\r\n");
+  });
+
+  it("acknowledges a gateway upload only after persisting it for the queue worker", async () => {
+    configure();
+    const body = "001\t2026-11-27 08:01:59\t0\t15";
+    const result = await enqueuePost(request("SN=MB10TEST&table=ATTLOG", body), context);
+    expect(result.status).toBe(200);
+    expect(await result.text()).toBe("OK: 1");
+    expect(queueCreateMany).toHaveBeenCalledWith({
+      data: [expect.objectContaining({ deviceId, serial: "MB10TEST", payload: body, payloadHash: expect.any(String) })],
+      skipDuplicates: true,
+    });
+    expect(batch).not.toHaveBeenCalled();
   });
 
   it("uses a registered serial without per-device environment settings and marks a real heartbeat", async () => {
@@ -238,7 +260,7 @@ describe("ZKTeco ADMS receiver", () => {
     }));
   });
 
-  it("accepts a Tunnel heartbeat and writes attendance through the server API without a Worker", async () => {
+  it("stores Tunnel attendance uploads before acknowledging them to the device", async () => {
     configure();
     vi.stubEnv("ZKTECO_ADMS_TUNNEL_HOST", "scanner-0123456789abcdef0123456789abcdef.internal");
     vi.stubEnv("ZKTECO_ADMS_ALLOWED_IPS", "198.51.100.42");
@@ -253,7 +275,11 @@ describe("ZKTeco ADMS receiver", () => {
     }), context);
     expect(result.status).toBe(200);
     expect(await result.text()).toBe("OK: 1");
-    expect(batch.mock.calls[0][1][0].studentCode).toBe("001");
+    expect(queueCreateMany).toHaveBeenCalledWith({
+      data: [expect.objectContaining({ deviceId, serial: "MB10TEST", payload: body, payloadHash: expect.any(String) })],
+      skipDuplicates: true,
+    });
+    expect(batch).not.toHaveBeenCalled();
   });
 
   it("uses web-managed IPs immediately and stops accepting IPs removed from the list", async () => {
