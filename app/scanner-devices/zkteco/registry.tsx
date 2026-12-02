@@ -133,14 +133,16 @@ function status(device: Device, now: number) {
   return { label: "ออนไลน์", className: "bg-success-soft text-success" };
 }
 
-export default function ZktecoRegistry({ devices, kiosks, inheritedIps, now }: {
+export default function ZktecoRegistry({ devices, kiosks, inheritedIps, now, initialDeviceId }: {
   devices: Device[];
   kiosks: DisplayAccount[];
   inheritedIps: string[];
   now: number;
+  initialDeviceId?: string;
 }) {
   const [statusMessage, setStatusMessage] = useState<typeof idleAction | null>(null);
   const [editor, setEditor] = useState<Device | "new" | null>(null);
+  const [selectedDeviceId, setSelectedDeviceId] = useState(initialDeviceId);
   const [refreshing, startRefresh] = useTransition();
   const [updating, startUpdate] = useTransition();
   const trigger = useRef<HTMLButtonElement>(null);
@@ -176,55 +178,71 @@ export default function ZktecoRegistry({ devices, kiosks, inheritedIps, now }: {
         </p>
       )}
 
-      {devices.length ? (
-        <ul className="space-y-4">
-          {devices.map((device) => {
-            const current = status(device, now);
-            return (
-              <li key={device.id} id={`scanner-${device.id}`} tabIndex={-1} className="scroll-mt-24 space-y-4 rounded-2xl border border-line bg-card p-4 shadow-school-panel sm:p-5">
-                <header className="flex flex-wrap items-start gap-3">
-                  <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-brand-soft text-brand-ink"><ScanLine className="size-5" aria-hidden="true" /></span>
-                  <div className="min-w-0 flex-1 basis-32">
-                    <h3 className="wrap-anywhere text-base font-bold text-ink-strong">{device.name}</h3>
-                    <p className="wrap-anywhere text-sm text-muted">{device.location || "ยังไม่ระบุจุดติดตั้ง"} · Serial {device.serial}</p>
-                  </div>
-                  <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${current.className}`}>{current.label}</span>
-                </header>
+      {devices.length ? (() => {
+        const selected = devices.find((device) => device.id === selectedDeviceId) ?? devices[0];
+        const selectedStatus = status(selected, now);
+        return <div className="grid items-start gap-4 lg:grid-cols-[minmax(14rem,0.32fr)_minmax(0,1fr)]">
+          <nav aria-label="เลือกเครื่องสแกน" className="min-w-0 rounded-2xl border border-line bg-card p-3 shadow-school-panel lg:sticky lg:top-4">
+            <h3 className="px-2 pb-2 text-sm font-bold text-ink-strong">เครื่องที่ลงทะเบียน <span className="font-normal text-muted">({devices.length})</span></h3>
+            <ul className="flex gap-2 overflow-x-auto pb-1 lg:flex-col lg:overflow-visible">
+              {devices.map((device) => {
+                const current = status(device, now);
+                const active = selected.id === device.id;
+                return <li key={device.id} className="min-w-56 flex-1 lg:min-w-0">
+                  <button type="button" aria-pressed={active} onClick={() => setSelectedDeviceId(device.id)} className={`w-full rounded-xl border p-3 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand ${active ? "border-brand bg-brand-soft" : "border-line bg-card hover:bg-surface"}`}>
+                    <span className="flex items-start gap-2">
+                      <ScanLine className="mt-0.5 size-4 shrink-0 text-brand" aria-hidden="true" />
+                      <span className="min-w-0 flex-1">
+                        <span className="block wrap-anywhere text-sm font-semibold text-ink-strong">{device.name}</span>
+                        <span className="mt-0.5 block truncate text-xs text-muted">{device.location || "ยังไม่ระบุจุดติดตั้ง"}</span>
+                      </span>
+                      <span aria-label={current.label} className={`mt-1 size-2.5 shrink-0 rounded-full ${current.className.includes("success") ? "bg-success" : current.className.includes("warning") ? "bg-warning" : "bg-line-strong"}`} />
+                    </span>
+                    <span className="mt-2 flex flex-wrap gap-1.5 pl-6 text-[11px] text-muted">
+                      <span>{current.label}</span>
+                      {device.pendingQueueCount > 0 && <span className="rounded-full bg-warning-soft px-2 text-warning">รอ {device.pendingQueueCount}</span>}
+                      {device.failedQueueCount > 0 && <span className="rounded-full bg-danger-soft px-2 text-danger">ผิดพลาด {device.failedQueueCount}</span>}
+                    </span>
+                  </button>
+                </li>;
+              })}
+            </ul>
+            <p className="px-2 pt-3 text-xs leading-relaxed text-muted">เลือกเครื่องเพื่อดูสถานะ บันทึก และตั้งค่าของเครื่องนั้น</p>
+          </nav>
 
-                <dl className="grid gap-3 rounded-xl bg-surface px-4 py-3 text-sm sm:grid-cols-2">
-                  <div><dt className="text-xs text-muted">ติดต่อครั้งล่าสุด</dt><dd className="mt-1 tabular-nums">{timestamp(device.lastSeen)}</dd></div>
-                  <div><dt className="text-xs text-muted">ซิงก์บันทึกล่าสุด</dt><dd className="mt-1 tabular-nums">{timestamp(device.lastSync)}</dd></div>
-                  <div className="min-w-0 sm:col-span-2">
-                    <dt className="text-xs text-muted">เครือข่ายที่อนุญาต</dt>
-                    <dd className="mt-1 wrap-anywhere">{device.allowedIps === null ? "ใช้ค่าเดิมของโรงเรียน" : device.allowedIps.join(" · ") || "ไม่มีเครือข่ายที่อนุญาต"}</dd>
-                  </div>
-                </dl>
+          <article id={`scanner-${selected.id}`} tabIndex={-1} className="scroll-mt-24 min-w-0 space-y-4 rounded-2xl border border-line bg-card p-4 shadow-school-panel sm:p-5">
+            <header className="flex flex-wrap items-start gap-3">
+              <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-brand-soft text-brand-ink"><ScanLine className="size-5" aria-hidden="true" /></span>
+              <div className="min-w-0 flex-1 basis-32">
+                <h3 className="wrap-anywhere text-base font-bold text-ink-strong">{selected.name}</h3>
+                <p className="wrap-anywhere text-sm text-muted">{selected.location || "ยังไม่ระบุจุดติดตั้ง"} · Serial {selected.serial}</p>
+              </div>
+              <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${selectedStatus.className}`}>{selectedStatus.label}</span>
+            </header>
 
-                <ScanRecords device={device} />
+            <dl className="grid gap-3 rounded-xl bg-surface px-4 py-3 text-sm sm:grid-cols-2">
+              <div><dt className="text-xs text-muted">ติดต่อครั้งล่าสุด</dt><dd className="mt-1 tabular-nums">{timestamp(selected.lastSeen)}</dd></div>
+              <div><dt className="text-xs text-muted">ซิงก์บันทึกล่าสุด</dt><dd className="mt-1 tabular-nums">{timestamp(selected.lastSync)}</dd></div>
+              <div className="min-w-0 sm:col-span-2"><dt className="text-xs text-muted">เครือข่ายที่อนุญาต</dt><dd className="mt-1 wrap-anywhere">{selected.allowedIps === null ? "ใช้ค่าเดิมของโรงเรียน" : selected.allowedIps.join(" · ") || "ไม่มีเครือข่ายที่อนุญาต"}</dd></div>
+            </dl>
 
-                <div className="flex flex-wrap gap-2">
-                  {device.kioskActive && (
-                    <DisplayModeButtons deviceId={device.id} from="points" />
-                  )}
-                  {device.kioskActive && (
-                    <Button asChild variant="outline" className="h-11"><Link href={`/kiosk/login?device=${device.id}`} target="_blank" rel="noopener">ลิงก์เข้าสู่จอนี้</Link></Button>
-                  )}
-                  {device.enabled && device.kioskActive && <LiveVerificationDialog deviceId={device.id} deviceName={device.name} />}
-                  <UserIdCheckDialog deviceId={device.id} deviceName={device.name} />
-                  <Button type="button" variant="outline" className="h-11" onClick={(event) => { trigger.current = event.currentTarget; setEditor(device); }}>
-                    <Settings2 aria-hidden="true" /> ตั้งค่าเครื่อง
-                  </Button>
-                  <form action={update}>
-                    <input type="hidden" name="id" value={device.id} />
-                    <input type="hidden" name="operation" value={device.enabled ? "disable" : "enable"} />
-                    <Button type="submit" variant="outline" className="h-11" disabled={updating}>{device.enabled ? "หยุดรับบันทึก" : "เปิดรับบันทึก"}</Button>
-                  </form>
-                </div>
-              </li>
-            );
-          })}
-        </ul>
-      ) : <p className="rounded-2xl border border-line bg-card p-5 text-sm text-muted">ยังไม่มีเครื่อง ZKTeco ที่ลงทะเบียน</p>}
+            <ScanRecords device={selected} />
+
+            <div className="flex flex-wrap gap-2">
+              {selected.kioskActive && <DisplayModeButtons deviceId={selected.id} from="points" />}
+              {selected.kioskActive && <Button asChild variant="outline" className="h-11"><Link href={`/kiosk/login?device=${selected.id}`} target="_blank" rel="noopener">ลิงก์เข้าสู่จอนี้</Link></Button>}
+              {selected.enabled && selected.kioskActive && <LiveVerificationDialog deviceId={selected.id} deviceName={selected.name} />}
+              <UserIdCheckDialog deviceId={selected.id} deviceName={selected.name} />
+              <Button type="button" variant="outline" className="h-11" onClick={(event) => { trigger.current = event.currentTarget; setEditor(selected); }}><Settings2 aria-hidden="true" /> ตั้งค่าเครื่อง</Button>
+              <form action={update}>
+                <input type="hidden" name="id" value={selected.id} />
+                <input type="hidden" name="operation" value={selected.enabled ? "disable" : "enable"} />
+                <Button type="submit" variant="outline" className="h-11" disabled={updating}>{selected.enabled ? "หยุดรับบันทึก" : "เปิดรับบันทึก"}</Button>
+              </form>
+            </div>
+          </article>
+        </div>;
+      })() : <p className="rounded-2xl border border-line bg-card p-5 text-sm text-muted">ยังไม่มีเครื่อง ZKTeco ที่ลงทะเบียน</p>}
 
       {editor !== null && (
         <DeviceEditor

@@ -19,7 +19,7 @@ import { getScanSetting } from "@/features/kiosk/services/kiosk-service";
 export const metadata: Metadata = { title: "จุดสแกนใบหน้า · chumkosoft" };
 export const dynamic = "force-dynamic";
 
-export default async function KioskPage({ searchParams }: { searchParams: Promise<{ view?: string; device?: string }> }): Promise<React.ReactNode> {
+export default async function KioskPage({ searchParams }: { searchParams: Promise<{ view?: string; device?: string; scanner?: string }> }): Promise<React.ReactNode> {
   const user = await requireRoles(["ADMIN"]);
   const params = await searchParams;
   const view = params.view === "devices" || params.view === "verification" ? params.view : "points";
@@ -118,14 +118,14 @@ async function ScannerPoints(): Promise<React.ReactNode> {
               {connectivity.map(({ label, count, tone }) => count > 0 && <div key={label} className={tone} style={{ width: `${count / rows.length * 100}%` }} />)}
             </div>}
           </SectionCard>
-          <ZktecoRegistry devices={rows} kiosks={kiosks} inheritedIps={network.allowedIps} now={now} />
+          <ZktecoRegistry key={params.scanner ?? "default"} devices={rows} kiosks={kiosks} inheritedIps={network.allowedIps} now={now} initialDeviceId={params.scanner} />
         </div>
 
         <aside aria-label="สรุปและตั้งค่าจุดสแกน" className="min-w-0 space-y-5">
           <SectionCard title="เครื่องที่ต้องตรวจ" caption={`${needsReview.length} เครื่อง`} bodyClassName="p-0">
             {needsReview.length ? <ul className="divide-y divide-line">{needsReview.map((device) => (
               <li key={device.id}>
-                <Link href={`#scanner-${device.id}`} className="flex min-h-11 items-center gap-2 px-4 py-3 text-sm font-medium text-ink hover:bg-surface">
+                <Link href={`?scanner=${encodeURIComponent(device.id)}#scanner-${device.id}`} className="flex min-h-11 items-center gap-2 px-4 py-3 text-sm font-medium text-ink hover:bg-surface">
                   <CircleAlert className="size-4 shrink-0 text-warning" aria-hidden="true" />
                   <span className="flex-1 wrap-anywhere">{device.name}<span className="block text-xs text-muted">{!device.kioskActive ? "สิทธิ์เปิดจอไม่พร้อม" : !device.lastSeen ? "รอเครื่องติดต่อ" : !online.includes(device) ? "ออฟไลน์" : !device.lastSync ? "ยังไม่มีผลซิงก์" : "ตรวจผลรับบันทึกล่าสุด"}</span></span>
                   <ArrowRight className="size-4 shrink-0 text-muted" aria-hidden="true" />
