@@ -15,6 +15,7 @@ import { manageAdmsDevice, retryFailedAdmsQueueAction } from "./actions";
 import LiveVerificationDialog from "./live-verification-dialog";
 import UserIdCheckDialog from "./user-id-check-dialog";
 import DisplayModeButtons from "@/features/kiosk/components/display-mode-buttons";
+import { ScannerQueueStateProvider, useScannerQueueState, type ScannerQueueFilter } from "@/features/faces/components/scanner-queue-state";
 
 type ScanRecord = {
   id: string;
@@ -75,6 +76,54 @@ const queueStatus: Record<string, { label: string; className: string }> = {
   FAILED: { label: "ผิดพลาด · ต้องตรวจ", className: "bg-danger-soft text-danger" },
   DONE: { label: "ประมวลผลแล้ว", className: "bg-success-soft text-success" },
 };
+
+function QueueStatusFilters({ device }: { device: Device }) {
+  const filter = useScannerQueueState((state) => state.filter);
+  const setFilter = useScannerQueueState((state) => state.setFilter);
+  const options: { id: ScannerQueueFilter; label: string; count: number; className: string }[] = [
+    { id: "ALL", label: "ทั้งหมด", count: device.pendingQueueCount + device.processingQueueCount + device.failedQueueCount + device.doneQueueCount, className: "bg-surface text-ink-strong" },
+    { id: "PENDING", label: "รอประมวลผล", count: device.pendingQueueCount, className: "bg-warning-soft text-warning" },
+    { id: "PROCESSING", label: "กำลังประมวลผล", count: device.processingQueueCount, className: "bg-brand-soft text-brand-ink" },
+    { id: "FAILED", label: "ผิดพลาด", count: device.failedQueueCount, className: "bg-danger-soft text-danger" },
+    { id: "DONE", label: "ประมวลผลแล้ว", count: device.doneQueueCount, className: "bg-success-soft text-success" },
+  ];
+  return <>
+    <p className="mt-3 text-xs text-muted">แตะสถานะเพื่อกรองรายการด้านล่าง</p>
+    <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-5">
+      {options.map(({ id, label, count, className }) => <button key={id} type="button" aria-pressed={filter === id} onClick={() => setFilter(id)} className={`rounded-lg px-3 py-2 text-left ${className} ${filter === id ? "ring-2 ring-brand ring-offset-1" : ""}`}>
+        <span className="block text-xs font-semibold">{label}</span>
+        <span className="mt-0.5 block text-lg font-bold tabular-nums">{count.toLocaleString("th-TH")} ชุด</span>
+      </button>)}
+    </div>
+  </>;
+}
+
+function QueueItemsList({ items }: { items: Device["queueItems"] }) {
+  const filter = useScannerQueueState((state) => state.filter);
+  const visibleItems = filter === "ALL" ? items : items.filter((item) => item.status === filter);
+  if (!visibleItems.length) return <p className="mt-3 rounded-lg bg-surface px-3 py-3 text-sm text-muted">{items.length ? "ไม่มีรายการล่าสุดในสถานะนี้" : "ยังไม่มีชุดข้อมูลในคิว เครื่องส่งข้อมูลมาแล้วจะแสดงเป็นรายการที่นี่"}</p>;
+
+  return <ol className="mt-3 space-y-2">
+    {visibleItems.map((item) => {
+      const state = queueStatus[item.status] ?? { label: item.status, className: "bg-surface text-muted" };
+      const rows = item.payload.split(/\r?\n/u).filter((line) => line.trim());
+      return <li key={item.id} className="overflow-hidden rounded-lg border border-line">
+        <details>
+          <summary className="flex min-h-11 cursor-pointer flex-wrap items-center gap-2 px-3 py-2">
+            <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${state.className}`}>{state.label}</span>
+            <time dateTime={item.receivedAt.toISOString()} className="text-xs tabular-nums text-muted">รับเมื่อ {queueTimestamp(item.receivedAt)}</time>
+            <span className="text-xs text-muted">{rows.length} รายการ · ลองประมวลผล {item.attempts} ครั้ง</span>
+          </summary>
+          <div className="space-y-2 border-t border-line bg-surface px-3 py-2">
+            {item.processedAt && <time dateTime={item.processedAt.toISOString()} className="block text-xs tabular-nums text-muted">ประมวลผลเมื่อ {queueTimestamp(item.processedAt)}</time>}
+            {item.lastError && <p className="wrap-anywhere rounded-md bg-danger-soft px-2 py-1 text-xs text-danger">สาเหตุ: {item.lastError}</p>}
+            <pre className="max-h-40 overflow-auto whitespace-pre-wrap break-all rounded-md bg-card p-2 text-xs">{item.payload || "ไม่มีข้อมูลคงเหลือในชุดนี้"}</pre>
+          </div>
+        </details>
+      </li>;
+    })}
+  </ol>;
+}
 
 function status(device: Device, now: number) {
   if (!device.enabled) return { label: "หยุดรับบันทึก", className: "bg-surface text-muted" };
@@ -197,7 +246,6 @@ function ScanRecords({ device }: { device: Device }) {
   const router = useRouter();
   const upload = device.lastUploadResult;
   const uploadMessage = device.lastUpload ? upload ? uploadLabels[upload.outcome] : "ได้รับข้อมูลจากเครื่องแล้ว" : "ยังไม่พบการส่งบันทึก";
-  const queueTotal = device.pendingQueueCount + device.processingQueueCount + device.failedQueueCount + device.doneQueueCount;
   return (
     <details className="group overflow-hidden rounded-xl border border-line">
       <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 bg-surface px-4 py-3 focus-visible:-outline-offset-2 [&::-webkit-details-marker]:hidden">
@@ -211,43 +259,16 @@ function ScanRecords({ device }: { device: Device }) {
         <ChevronDown className="size-4 shrink-0 text-brand motion-safe:transition-transform group-open:rotate-180" aria-hidden="true" />
       </summary>
       <section className="max-h-72 overflow-auto border-t border-line px-4 py-3 text-sm">
+        <ScannerQueueStateProvider>
         <section aria-labelledby={`queue-${device.id}`} className="mb-4 rounded-xl border border-line bg-card p-3">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <h4 id={`queue-${device.id}`} className="font-bold text-ink-strong">คิวรับข้อมูลจากเครื่อง</h4>
-            <span className="text-xs text-muted">ทั้งหมด {queueTotal.toLocaleString("th-TH")} ชุด · แสดง 50 ชุดล่าสุด</span>
+            <span className="text-xs text-muted">รายการสถานะที่เก็บไว้ · แสดง 50 ชุดล่าสุด</span>
           </div>
-          <dl className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
-            {[
-              ["รอประมวลผล", device.pendingQueueCount, "bg-warning-soft text-warning"],
-              ["กำลังประมวลผล", device.processingQueueCount, "bg-brand-soft text-brand-ink"],
-              ["ผิดพลาด", device.failedQueueCount, "bg-danger-soft text-danger"],
-              ["ประมวลผลแล้ว", device.doneQueueCount, "bg-success-soft text-success"],
-            ].map(([label, count, tone]) => <div key={label} className={`rounded-lg px-3 py-2 ${tone}`}>
-              <dt className="text-xs font-semibold">{label}</dt>
-              <dd className="mt-0.5 text-xl font-bold tabular-nums">{Number(count).toLocaleString("th-TH")} ชุด</dd>
-            </div>)}
-          </dl>
-          {device.queueItems.length ? <ol className="mt-3 space-y-2">
-            {device.queueItems.map((item) => {
-              const state = queueStatus[item.status] ?? { label: item.status, className: "bg-surface text-muted" };
-              const rows = item.payload.split(/\r?\n/u).filter((line) => line.trim());
-              return <li key={item.id} className="overflow-hidden rounded-lg border border-line">
-                <details>
-                  <summary className="flex min-h-11 cursor-pointer flex-wrap items-center gap-2 px-3 py-2">
-                    <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${state.className}`}>{state.label}</span>
-                    <time dateTime={item.receivedAt.toISOString()} className="text-xs tabular-nums text-muted">รับเมื่อ {queueTimestamp(item.receivedAt)}</time>
-                    <span className="text-xs text-muted">{rows.length} รายการ · ลองประมวลผล {item.attempts} ครั้ง</span>
-                  </summary>
-                  <div className="space-y-2 border-t border-line bg-surface px-3 py-2">
-                    {item.processedAt && <time dateTime={item.processedAt.toISOString()} className="block text-xs tabular-nums text-muted">ประมวลผลเมื่อ {queueTimestamp(item.processedAt)}</time>}
-                    {item.lastError && <p className="wrap-anywhere rounded-md bg-danger-soft px-2 py-1 text-xs text-danger">สาเหตุ: {item.lastError}</p>}
-                    <pre className="max-h-40 overflow-auto whitespace-pre-wrap break-all rounded-md bg-card p-2 text-xs">{item.payload || "ไม่มีข้อมูลคงเหลือในชุดนี้"}</pre>
-                  </div>
-                </details>
-              </li>;
-            })}
-          </ol> : <p className="mt-3 rounded-lg bg-surface px-3 py-3 text-sm text-muted">ยังไม่มีชุดข้อมูลในคิว เครื่องส่งข้อมูลมาแล้วจะแสดงเป็นรายการที่นี่</p>}
+          <QueueStatusFilters device={device} />
+          <QueueItemsList items={device.queueItems} />
         </section>
+        </ScannerQueueStateProvider>
         <h4 className="font-semibold">ข้อมูลที่เครื่องส่งมา · ATTLOG</h4>
         <p className="text-xs text-muted">100 ชุดล่าสุด แสดงสูงสุด 20 แถวที่อ่านได้ต่อชุด</p>
         {device.failedQueueCount > 0 && <div className="my-3 flex flex-wrap items-center gap-3 rounded-lg bg-danger-soft px-3 py-2 text-danger">
