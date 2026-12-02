@@ -290,7 +290,7 @@ Never expose passwords, secrets, or access tokens. Use environment variables onl
 | Authentication  | NextAuth.js          |
 | Icons           | Material Icons       |
 | Date            | date-fns             |
-| State           | Zustand              |
+| Local UI state  | React useState       |
 | Tables          | Material React Table |
 | Charts          | MUI X Charts         |
 

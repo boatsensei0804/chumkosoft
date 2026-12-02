@@ -15,7 +15,6 @@ import { manageAdmsDevice, retryFailedAdmsQueueAction } from "./actions";
 import LiveVerificationDialog from "./live-verification-dialog";
 import UserIdCheckDialog from "./user-id-check-dialog";
 import DisplayModeButtons from "@/features/kiosk/components/display-mode-buttons";
-import { ScannerQueueStateProvider, useScannerQueueState, type ScannerQueueFilter } from "@/features/faces/components/scanner-queue-state";
 
 type ScanRecord = {
   id: string;
@@ -77,9 +76,13 @@ const queueStatus: Record<string, { label: string; className: string }> = {
   DONE: { label: "ประมวลผลแล้ว", className: "bg-success-soft text-success" },
 };
 
-function QueueStatusFilters({ device }: { device: Device }) {
-  const filter = useScannerQueueState((state) => state.filter);
-  const setFilter = useScannerQueueState((state) => state.setFilter);
+type ScannerQueueFilter = "ALL" | "PENDING" | "PROCESSING" | "FAILED" | "DONE";
+
+function QueueStatusFilters({ device, filter, setFilter }: {
+  device: Device;
+  filter: ScannerQueueFilter;
+  setFilter: (filter: ScannerQueueFilter) => void;
+}) {
   const options: { id: ScannerQueueFilter; label: string; count: number; className: string }[] = [
     { id: "ALL", label: "ทั้งหมด", count: device.pendingQueueCount + device.processingQueueCount + device.failedQueueCount + device.doneQueueCount, className: "bg-surface text-ink-strong" },
     { id: "PENDING", label: "รอประมวลผล", count: device.pendingQueueCount, className: "bg-warning-soft text-warning" },
@@ -89,7 +92,7 @@ function QueueStatusFilters({ device }: { device: Device }) {
   ];
   return <>
     <p className="mt-3 text-xs text-muted">แตะสถานะเพื่อกรองรายการด้านล่าง</p>
-    <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-5">
+    <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3 2xl:grid-cols-5">
       {options.map(({ id, label, count, className }) => <button key={id} type="button" aria-pressed={filter === id} onClick={() => setFilter(id)} className={`rounded-lg px-3 py-2 text-left ${className} ${filter === id ? "ring-2 ring-brand ring-offset-1" : ""}`}>
         <span className="block text-xs font-semibold">{label}</span>
         <span className="mt-0.5 block text-lg font-bold tabular-nums">{count.toLocaleString("th-TH")} ชุด</span>
@@ -98,8 +101,7 @@ function QueueStatusFilters({ device }: { device: Device }) {
   </>;
 }
 
-function QueueItemsList({ items }: { items: Device["queueItems"] }) {
-  const filter = useScannerQueueState((state) => state.filter);
+function QueueItemsList({ items, filter }: { items: Device["queueItems"]; filter: ScannerQueueFilter }) {
   const visibleItems = filter === "ALL" ? items : items.filter((item) => item.status === filter);
   if (!visibleItems.length) return <p className="mt-3 rounded-lg bg-surface px-3 py-3 text-sm text-muted">{items.length ? "ไม่มีรายการล่าสุดในสถานะนี้" : "ยังไม่มีชุดข้อมูลในคิว เครื่องส่งข้อมูลมาแล้วจะแสดงเป็นรายการที่นี่"}</p>;
 
@@ -133,16 +135,15 @@ function status(device: Device, now: number) {
   return { label: "ออนไลน์", className: "bg-success-soft text-success" };
 }
 
-export default function ZktecoRegistry({ devices, kiosks, inheritedIps, now, initialDeviceId }: {
+export default function ZktecoRegistry({ devices, kiosks, inheritedIps, now, selectedDeviceId }: {
   devices: Device[];
   kiosks: DisplayAccount[];
   inheritedIps: string[];
   now: number;
-  initialDeviceId?: string;
+  selectedDeviceId?: string;
 }) {
   const [statusMessage, setStatusMessage] = useState<typeof idleAction | null>(null);
   const [editor, setEditor] = useState<Device | "new" | null>(null);
-  const [selectedDeviceId, setSelectedDeviceId] = useState(initialDeviceId);
   const [refreshing, startRefresh] = useTransition();
   const [updating, startUpdate] = useTransition();
   const trigger = useRef<HTMLButtonElement>(null);
@@ -181,15 +182,15 @@ export default function ZktecoRegistry({ devices, kiosks, inheritedIps, now, ini
       {devices.length ? (() => {
         const selected = devices.find((device) => device.id === selectedDeviceId) ?? devices[0];
         const selectedStatus = status(selected, now);
-        return <div className="grid items-start gap-4 lg:grid-cols-[minmax(14rem,0.32fr)_minmax(0,1fr)]">
-          <nav aria-label="เลือกเครื่องสแกน" className="min-w-0 rounded-2xl border border-line bg-card p-3 shadow-school-panel lg:sticky lg:top-4">
+        return <div className="grid items-start gap-4 xl:grid-cols-[minmax(12rem,0.32fr)_minmax(0,1fr)]">
+          <nav aria-label="เลือกเครื่องสแกน" className="min-w-0 rounded-2xl border border-line bg-card p-3 shadow-school-panel xl:sticky xl:top-24">
             <h3 className="px-2 pb-2 text-sm font-bold text-ink-strong">เครื่องที่ลงทะเบียน <span className="font-normal text-muted">({devices.length})</span></h3>
-            <ul className="flex gap-2 overflow-x-auto pb-1 lg:flex-col lg:overflow-visible">
+            <ul className="flex gap-2 overflow-x-auto pb-1 xl:max-h-[60vh] xl:flex-col xl:overflow-y-auto">
               {devices.map((device) => {
                 const current = status(device, now);
                 const active = selected.id === device.id;
-                return <li key={device.id} className="min-w-56 flex-1 lg:min-w-0">
-                  <button type="button" aria-pressed={active} onClick={() => setSelectedDeviceId(device.id)} className={`w-full rounded-xl border p-3 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand ${active ? "border-brand bg-brand-soft" : "border-line bg-card hover:bg-surface"}`}>
+                return <li key={device.id} className="min-w-56 flex-1 xl:min-w-0">
+                  <Link href={`?scanner=${encodeURIComponent(device.id)}`} scroll={false} prefetch={false} aria-current={active ? "true" : undefined} className={`block w-full rounded-xl border p-3 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand ${active ? "border-brand bg-brand-soft" : "border-line bg-card hover:bg-surface"}`}>
                     <span className="flex items-start gap-2">
                       <ScanLine className="mt-0.5 size-4 shrink-0 text-brand" aria-hidden="true" />
                       <span className="min-w-0 flex-1">
@@ -203,14 +204,14 @@ export default function ZktecoRegistry({ devices, kiosks, inheritedIps, now, ini
                       {device.pendingQueueCount > 0 && <span className="rounded-full bg-warning-soft px-2 text-warning">รอ {device.pendingQueueCount}</span>}
                       {device.failedQueueCount > 0 && <span className="rounded-full bg-danger-soft px-2 text-danger">ผิดพลาด {device.failedQueueCount}</span>}
                     </span>
-                  </button>
+                  </Link>
                 </li>;
               })}
             </ul>
             <p className="px-2 pt-3 text-xs leading-relaxed text-muted">เลือกเครื่องเพื่อดูสถานะ บันทึก และตั้งค่าของเครื่องนั้น</p>
           </nav>
 
-          <article id={`scanner-${selected.id}`} tabIndex={-1} className="scroll-mt-24 min-w-0 space-y-4 rounded-2xl border border-line bg-card p-4 shadow-school-panel sm:p-5">
+          <article key={selected.id} id={`scanner-${selected.id}`} tabIndex={-1} className="scroll-mt-24 min-w-0 space-y-4 rounded-2xl border border-line bg-card p-4 shadow-school-panel sm:p-5">
             <header className="flex flex-wrap items-start gap-3">
               <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-brand-soft text-brand-ink"><ScanLine className="size-5" aria-hidden="true" /></span>
               <div className="min-w-0 flex-1 basis-32">
@@ -228,18 +229,24 @@ export default function ZktecoRegistry({ devices, kiosks, inheritedIps, now, ini
 
             <ScanRecords device={selected} />
 
-            <div className="flex flex-wrap gap-2">
-              {selected.kioskActive && <DisplayModeButtons deviceId={selected.id} from="points" />}
-              {selected.kioskActive && <Button asChild variant="outline" className="h-11"><Link href={`/kiosk/login?device=${selected.id}`} target="_blank" rel="noopener">ลิงก์เข้าสู่จอนี้</Link></Button>}
-              {selected.enabled && selected.kioskActive && <LiveVerificationDialog deviceId={selected.id} deviceName={selected.name} />}
-              <UserIdCheckDialog deviceId={selected.id} deviceName={selected.name} />
-              <Button type="button" variant="outline" className="h-11" onClick={(event) => { trigger.current = event.currentTarget; setEditor(selected); }}><Settings2 aria-hidden="true" /> ตั้งค่าเครื่อง</Button>
-              <form action={update}>
-                <input type="hidden" name="id" value={selected.id} />
-                <input type="hidden" name="operation" value={selected.enabled ? "disable" : "enable"} />
-                <Button type="submit" variant="outline" className="h-11" disabled={updating}>{selected.enabled ? "หยุดรับบันทึก" : "เปิดรับบันทึก"}</Button>
-              </form>
-            </div>
+            <details className="group rounded-xl border border-line">
+              <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 px-4 py-3 font-semibold text-ink-strong [&::-webkit-details-marker]:hidden">
+                จัดการเครื่องและจอ Kiosk
+                <ChevronDown className="size-4 shrink-0 text-brand group-open:rotate-180" aria-hidden="true" />
+              </summary>
+              <div className="flex flex-wrap gap-2 border-t border-line p-4">
+                {selected.kioskActive && <DisplayModeButtons deviceId={selected.id} from="points" />}
+                {selected.kioskActive && <Button asChild variant="outline" className="h-11"><Link href={`/kiosk/login?device=${selected.id}`} target="_blank" rel="noopener">ลิงก์เข้าสู่จอนี้</Link></Button>}
+                {selected.enabled && selected.kioskActive && <LiveVerificationDialog deviceId={selected.id} deviceName={selected.name} />}
+                <UserIdCheckDialog deviceId={selected.id} deviceName={selected.name} />
+                <Button type="button" variant="outline" className="h-11" onClick={(event) => { trigger.current = event.currentTarget; setEditor(selected); }}><Settings2 aria-hidden="true" /> ตั้งค่าเครื่อง</Button>
+                <form action={update}>
+                  <input type="hidden" name="id" value={selected.id} />
+                  <input type="hidden" name="operation" value={selected.enabled ? "disable" : "enable"} />
+                  <Button type="submit" variant="outline" className="h-11" disabled={updating}>{selected.enabled ? "หยุดรับบันทึก" : "เปิดรับบันทึก"}</Button>
+                </form>
+              </div>
+            </details>
           </article>
         </div>;
       })() : <p className="rounded-2xl border border-line bg-card p-5 text-sm text-muted">ยังไม่มีเครื่อง ZKTeco ที่ลงทะเบียน</p>}
@@ -259,82 +266,90 @@ export default function ZktecoRegistry({ devices, kiosks, inheritedIps, now, ini
 }
 
 function ScanRecords({ device }: { device: Device }) {
+  const [filter, setFilter] = useState<ScannerQueueFilter>("ALL");
   const [retrying, startRetry] = useTransition();
   const [retryMessage, setRetryMessage] = useState("");
   const router = useRouter();
   const upload = device.lastUploadResult;
   const uploadMessage = device.lastUpload ? upload ? uploadLabels[upload.outcome] : "ได้รับข้อมูลจากเครื่องแล้ว" : "ยังไม่พบการส่งบันทึก";
   return (
-    <details className="group overflow-hidden rounded-xl border border-line">
-      <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 bg-surface px-4 py-3 focus-visible:-outline-offset-2 [&::-webkit-details-marker]:hidden">
-        <span className="min-w-0">
-          <span className="block text-sm font-semibold text-ink-strong">ผลรับบันทึกล่าสุด</span>
-          <span className="mt-0.5 block text-xs text-muted">{uploadMessage}{device.lastUpload && ` · ${timestamp(device.lastUpload)}`}</span>
-        </span>
-        {device.pendingQueueCount > 0 && <span className="shrink-0 rounded-full bg-warning-soft px-3 py-1 text-xs font-semibold text-warning">รอส่ง {device.pendingQueueCount >= 100 ? "100+" : device.pendingQueueCount} ชุด</span>}
-        {device.processingQueueCount > 0 && <span className="shrink-0 rounded-full bg-brand-soft px-3 py-1 text-xs font-semibold text-brand-ink">กำลังประมวลผล {device.processingQueueCount >= 100 ? "100+" : device.processingQueueCount} ชุด</span>}
-        {device.failedQueueCount > 0 && <span className="shrink-0 rounded-full bg-danger-soft px-3 py-1 text-xs font-semibold text-danger">ต้องตรวจสอบ {device.failedQueueCount >= 100 ? "100+" : device.failedQueueCount} ชุด</span>}
-        <ChevronDown className="size-4 shrink-0 text-brand motion-safe:transition-transform group-open:rotate-180" aria-hidden="true" />
-      </summary>
-      <section className="max-h-72 overflow-auto border-t border-line px-4 py-3 text-sm">
-        <ScannerQueueStateProvider>
-        <section aria-labelledby={`queue-${device.id}`} className="mb-4 rounded-xl border border-line bg-card p-3">
-          <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <h4 id={`queue-${device.id}`} className="font-bold text-ink-strong">คิวรับข้อมูลจากเครื่อง</h4>
-            <span className="text-xs text-muted">รายการสถานะที่เก็บไว้ · แสดง 50 ชุดล่าสุด</span>
-          </div>
-          <QueueStatusFilters device={device} />
-          <QueueItemsList items={device.queueItems} />
-        </section>
-        </ScannerQueueStateProvider>
-        <h4 className="font-semibold">ข้อมูลที่เครื่องส่งมา · ATTLOG</h4>
-        <p className="text-xs text-muted">100 ชุดล่าสุด แสดงสูงสุด 20 แถวที่อ่านได้ต่อชุด</p>
-        {device.failedQueueCount > 0 && <div className="my-3 flex flex-wrap items-center gap-3 rounded-lg bg-danger-soft px-3 py-2 text-danger">
-          <span className="text-xs font-semibold">มีข้อมูลในคิวที่ประมวลผลไม่สำเร็จ</span>
-          <button type="button" disabled={retrying} onClick={() => startRetry(async () => {
-            const result = await retryFailedAdmsQueueAction(device.id);
-            setRetryMessage(result.message);
-            router.refresh();
-          })} className="min-h-9 rounded-lg border border-danger/30 bg-card px-3 text-xs font-semibold disabled:opacity-50">{retrying ? "กำลังนำกลับเข้าคิว…" : "ลองประมวลผลซ้ำ"}</button>
-          {retryMessage && <span role="status" className="text-xs">{retryMessage}</span>}
-        </div>}
-        {device.uploads.length === 0 && <p>รอเครื่องส่งบันทึกชุดใหม่</p>}
-        {device.uploads.map((batch, index) => <details key={batch.at + index} className="border-b border-line py-2">
-          <summary className="cursor-pointer">{timestamp(new Date(batch.at + (/Z$|[+-]\d\d:\d\d$/.test(batch.at) ? "" : "Z")))} · {uploadLabels[batch.result.outcome]}</summary>
-          {batch.rows.length ? <table className="w-full text-left"><thead><tr>{["เวลาที่เครื่องบันทึก", "User ID", "Status", "วิธีสแกน"].map(label => <th key={label}>{label}</th>)}</tr></thead>
-          <tbody>{batch.rows.map((row, i) => <tr key={i}><td>{row.timestamp}</td><td>{row.pin}</td><td>{row.status}</td><td>{row.verification === "15" ? "ใบหน้า (15)" : row.verification === "1" ? "ลายนิ้วมือ (1)" : row.verification}</td></tr>)}</tbody></table> : <p>ไม่มีแถวข้อมูลที่อ่านได้</p>}
-        </details>)}
-      </section>
-      {upload?.outcome === "status_or_verification" && <p className="border-t border-line px-4 py-2 text-xs text-muted">Status {upload.status ?? "—"} · Verify {upload.verification ?? "—"}</p>}
-      {device.records.length ? (
-        <div tabIndex={0} role="region" aria-label={`ตารางบันทึกเข้า–ออก ${device.name}`} className="max-h-72 overflow-auto border-t border-line focus-visible:-outline-offset-2">
-          <table className="w-full min-w-[36rem] border-collapse text-left text-sm">
-            <caption className="sr-only">รายการเข้า–ออกล่าสุดจาก {device.name} สูงสุด 20 รายการ</caption>
-            <thead className="sticky top-0 bg-surface-2 text-muted">
-              <tr>
-                {["เวลาสแกน", "นักเรียน", "ประเภท", "ผลรับบันทึก", "เวลาที่ระบบรับ"].map((name) => (
-                  <th key={name} scope="col" className="px-3 py-2 font-semibold">{name}</th>
-                ))}
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-line">
-              {device.records.map((record) => (
-                <tr key={record.id}>
-                  <td className="px-3 py-2 whitespace-nowrap"><time dateTime={record.capturedAt.toISOString()}>{timestamp(record.capturedAt)}</time></td>
-                  <td className="px-3 py-2">
-                    <span className="block wrap-anywhere font-medium">{record.studentName ?? "ไม่พบข้อมูลนักเรียนปัจจุบัน"}</span>
-                    {record.studentCode && <span className="block text-xs text-muted">{record.studentCode}</span>}
-                  </td>
-                  <td className="px-3 py-2 whitespace-nowrap">{record.direction === "in" ? "เข้าโรงเรียน" : "ออกโรงเรียน"}</td>
-                  <td className="px-3 py-2 whitespace-nowrap">{record.duplicate ? "มีบันทึกแล้ว" : "บันทึกสำเร็จ"}</td>
-                  <td className="px-3 py-2 whitespace-nowrap"><time dateTime={record.receivedAt.toISOString()}>{timestamp(record.receivedAt)}</time></td>
+    <div className="space-y-4">
+      <section aria-label="บันทึกเข้า–ออกล่าสุด" className="overflow-hidden rounded-xl border border-line">
+        <header className="bg-surface px-4 py-3">
+          <h4 className="font-bold text-ink-strong">บันทึกเข้า–ออกล่าสุด</h4>
+          <p className="mt-1 text-xs text-muted">{uploadMessage}{device.lastUpload && ` · ${timestamp(device.lastUpload)}`}</p>
+        </header>
+        {device.records.length ? (
+          <div tabIndex={0} role="region" aria-label={`ตารางบันทึกเข้า–ออก ${device.name}`} className="max-h-72 overflow-auto border-t border-line focus-visible:-outline-offset-2">
+            <table className="w-full min-w-[36rem] border-collapse text-left text-sm">
+              <caption className="sr-only">รายการเข้า–ออกล่าสุดจาก {device.name} สูงสุด 20 รายการ</caption>
+              <thead className="sticky top-0 bg-surface-2 text-muted">
+                <tr>
+                  {["เวลาสแกน", "นักเรียน", "ประเภท", "ผลรับบันทึก", "เวลาที่ระบบรับ"].map((name) => (
+                    <th key={name} scope="col" className="px-3 py-2 font-semibold">{name}</th>
+                  ))}
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody className="divide-y divide-line">
+                {device.records.map((record) => (
+                  <tr key={record.id}>
+                    <td className="px-3 py-2 whitespace-nowrap"><time dateTime={record.capturedAt.toISOString()}>{timestamp(record.capturedAt)}</time></td>
+                    <td className="px-3 py-2">
+                      <span className="block wrap-anywhere font-medium">{record.studentName ?? "ไม่พบข้อมูลนักเรียนปัจจุบัน"}</span>
+                      {record.studentCode && <span className="block text-xs text-muted">{record.studentCode}</span>}
+                    </td>
+                    <td className="px-3 py-2 whitespace-nowrap">{record.direction === "in" ? "เข้าโรงเรียน" : "ออกโรงเรียน"}</td>
+                    <td className="px-3 py-2 whitespace-nowrap">{record.duplicate ? "มีบันทึกแล้ว" : "บันทึกสำเร็จ"}</td>
+                    <td className="px-3 py-2 whitespace-nowrap"><time dateTime={record.receivedAt.toISOString()}>{timestamp(record.receivedAt)}</time></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : <p className="border-t border-line px-4 py-4 text-sm text-muted">ยังไม่มีรายการเข้า–ออกจากเครื่องนี้</p>}
+      </section>
+      <details className="group rounded-xl border border-line">
+        <summary className="flex min-h-11 cursor-pointer list-none flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3 [&::-webkit-details-marker]:hidden">
+          <span className="font-semibold text-ink-strong">คิวรับข้อมูล</span>
+          <span className="flex flex-1 flex-wrap gap-x-3 gap-y-1 text-xs text-muted">
+            <span>รอ {device.pendingQueueCount}</span>
+            <span>กำลังประมวลผล {device.processingQueueCount}</span>
+            <span className={device.failedQueueCount ? "font-semibold text-danger" : undefined}>ผิดพลาด {device.failedQueueCount}</span>
+          </span>
+          <ChevronDown className="ml-auto size-4 shrink-0 text-brand group-open:rotate-180" aria-hidden="true" />
+        </summary>
+        <div className="border-t border-line p-4">
+          <p className="text-xs text-muted">แสดง 50 ชุดล่าสุด</p>
+          {device.failedQueueCount > 0 && <div className="my-3 flex flex-wrap items-center gap-3 rounded-lg bg-danger-soft px-3 py-2 text-danger">
+            <span className="text-xs font-semibold">มีข้อมูลในคิวที่ประมวลผลไม่สำเร็จ</span>
+            <button type="button" disabled={retrying} onClick={() => startRetry(async () => {
+              const result = await retryFailedAdmsQueueAction(device.id);
+              setRetryMessage(result.message);
+              router.refresh();
+            })} className="min-h-9 rounded-lg border border-danger/30 bg-card px-3 text-xs font-semibold disabled:opacity-50">{retrying ? "กำลังนำกลับเข้าคิว…" : "ลองประมวลผลซ้ำ"}</button>
+          </div>}
+          {retryMessage && <p role="status" className="my-2 text-sm text-ink-strong">{retryMessage}</p>}
+          <QueueStatusFilters device={device} filter={filter} setFilter={setFilter} />
+          <div className="max-h-72 overflow-auto"><QueueItemsList items={device.queueItems} filter={filter} /></div>
         </div>
-      ) : <p className="border-t border-line px-4 py-4 text-sm text-muted">ยังไม่มีรายการเข้า–ออกจากเครื่องนี้</p>}
-    </details>
+      </details>
+      <details className="group rounded-xl border border-line">
+        <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 px-4 py-3 font-semibold text-ink-strong [&::-webkit-details-marker]:hidden">
+          ข้อมูลดิบจากเครื่อง (ATTLOG)
+          <ChevronDown className="size-4 shrink-0 text-brand group-open:rotate-180" aria-hidden="true" />
+        </summary>
+        <div className="max-h-72 overflow-auto border-t border-line px-4 py-3 text-sm">
+          <p className="mb-2 text-xs text-muted">100 ชุดล่าสุด แสดงสูงสุด 20 แถวต่อชุด</p>
+          {device.uploads.length === 0 && <p>รอเครื่องส่งบันทึกชุดใหม่</p>}
+          {device.uploads.map((batch, index) => <details key={batch.at + index} className="border-b border-line py-2">
+            <summary className="cursor-pointer">{timestamp(new Date(batch.at + (/Z$|[+-]\d\d:\d\d$/.test(batch.at) ? "" : "Z")))} · {uploadLabels[batch.result.outcome]}</summary>
+            {batch.rows.length ? <table className="w-full text-left"><thead><tr>{["เวลาที่เครื่องบันทึก", "User ID", "Status", "วิธีสแกน"].map(label => <th key={label}>{label}</th>)}</tr></thead>
+            <tbody>{batch.rows.map((row, i) => <tr key={i}><td>{row.timestamp}</td><td>{row.pin}</td><td>{row.status}</td><td>{row.verification === "15" ? "ใบหน้า (15)" : row.verification === "1" ? "ลายนิ้วมือ (1)" : row.verification}</td></tr>)}</tbody></table> : <p>ไม่มีแถวข้อมูลที่อ่านได้</p>}
+          </details>)}
+        </div>
+      {upload?.outcome === "status_or_verification" && <p className="border-t border-line px-4 py-2 text-xs text-muted">Status {upload.status ?? "—"} · Verify {upload.verification ?? "—"}</p>}
+      </details>
+    </div>
   );
 }
 
