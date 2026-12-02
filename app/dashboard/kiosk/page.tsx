@@ -68,9 +68,11 @@ async function ScannerPoints(): Promise<React.ReactNode> {
     lastUpload: device.admsLastUploadAt,
     lastUploadResult: admsUploadResultSchema.safeParse(device.admsLastUploadResult).data ?? null,
     uploads: uploadHistorySchema.safeParse(device.admsUploadHistory).data ?? [],
-    pendingQueueCount: device.admsQueueItems.filter(({ status }) => status === "PENDING").length,
-    processingQueueCount: device.admsQueueItems.filter(({ status }) => status === "PROCESSING").length,
-    failedQueueCount: device.admsQueueItems.filter(({ status }) => status === "FAILED").length,
+    pendingQueueCount: device.admsQueueCounts.PENDING,
+    processingQueueCount: device.admsQueueCounts.PROCESSING,
+    failedQueueCount: device.admsQueueCounts.FAILED,
+    doneQueueCount: device.admsQueueCounts.DONE,
+    queueItems: device.admsQueueItems,
     records: syncEvents.map((event) => {
       const student = studentById.get(event.studentId);
       return {

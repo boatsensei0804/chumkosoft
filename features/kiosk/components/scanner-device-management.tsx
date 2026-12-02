@@ -77,8 +77,12 @@ export default async function ScannerDeviceManagement({ user }: { user: Pick<Cur
                   <div><p className="mb-1 text-xs text-muted">ผลบันทึก</p>
                     <p className="text-sm font-semibold">{adms && upload && upload.outcome !== "synced" ? "รายการล่าสุดต้องตรวจ" : lastSync ? "มีบันทึกที่ซิงก์แล้ว" : "ยังไม่มีผลซิงก์"}</p>
                     {lastSync && <p className="text-xs text-muted">ซิงก์ล่าสุด {formatter.format(lastSync)}</p>}
-                    {adms ? <p className="text-xs text-muted">คิวส่งข้อมูล · รอส่ง {queuePending >= 100 ? "100+" : queuePending} · กำลังประมวลผล {queueProcessing >= 100 ? "100+" : queueProcessing} · ผิดพลาด {queueFailed >= 100 ? "100+" : queueFailed}</p> : <p className="text-xs text-muted">{!lastSeen ? "ยังไม่มีรายงานคิว" : `รอส่งตามรายงานล่าสุด ${device.pendingCount} รายการ`}</p>}
-                    {adms && user.role === "ADMIN" && (queueFailed > 0 || (upload && upload.outcome !== "synced")) && <Link href={`/dashboard/kiosk#scanner-${device.id}`} className="inline-flex min-h-11 items-center text-sm font-semibold text-brand-ink underline">ดูข้อมูลคิวและสแกนล่าสุด</Link>}
+                    {adms ? <div className="mt-2 flex flex-wrap gap-1.5" aria-label="สรุปคิวส่งข้อมูล">
+                      <span className="rounded-full bg-warning-soft px-2.5 py-1 text-xs font-semibold text-warning">รอ {queuePending >= 100 ? "100+" : queuePending}</span>
+                      <span className="rounded-full bg-brand-soft px-2.5 py-1 text-xs font-semibold text-brand-ink">กำลังทำ {queueProcessing >= 100 ? "100+" : queueProcessing}</span>
+                      <span className="rounded-full bg-danger-soft px-2.5 py-1 text-xs font-semibold text-danger">ผิดพลาด {queueFailed >= 100 ? "100+" : queueFailed}</span>
+                    </div> : <p className="text-xs text-muted">{!lastSeen ? "ยังไม่มีรายงานคิว" : `รอส่งตามรายงานล่าสุด ${device.pendingCount} รายการ`}</p>}
+                    {adms && user.role === "ADMIN" && <Link href={`/dashboard/kiosk#scanner-${device.id}`} className="inline-flex min-h-11 items-center text-sm font-semibold text-brand-ink underline">เปิดรายการคิวและข้อมูลสแกน</Link>}
                   </div>
                   <div><p className="mb-1 text-xs text-muted">โหมดจอ Kiosk</p><p className="text-sm font-semibold">{displayMode}</p>{device.slides.length > 0 && <p className="text-xs text-muted">{device.slides.length} ภาพ · ภาพละ {device.slideSeconds} วินาที</p>}</div>
                 </div>

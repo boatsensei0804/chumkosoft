@@ -34,7 +34,7 @@ export function registeredAdmsDevices(): Prisma.ScannerDeviceWhereInput {
 }
 
 export async function listAdmsDevices() {
-  return prisma.scannerDevice.findMany({
+  const devices = await prisma.scannerDevice.findMany({
     where: registeredAdmsDevices(),
     select: {
       id: true, name: true, admsLocation: true, admsSerial: true, admsEnabled: true,
@@ -46,13 +46,36 @@ export async function listAdmsDevices() {
         take: 20, orderBy: [{ createdAt: "desc" }, { eventId: "desc" }],
       },
       admsQueueItems: {
-        where: { status: { in: ["PENDING", "PROCESSING", "FAILED"] } },
-        select: { id: true, status: true },
-        take: 100,
+        where: { status: { in: ["PENDING", "PROCESSING", "FAILED", "DONE"] } },
+        select: { id: true, status: true, attempts: true, lastError: true, receivedAt: true, processedAt: true, payload: true },
+        take: 50,
+        orderBy: { receivedAt: "desc" },
       },
     },
     orderBy: { createdAt: "desc" },
   });
+  if (!devices.length) return [];
+
+  const queueCounts = await prisma.scannerAdmsQueueItem.groupBy({
+    by: ["deviceId", "status"],
+    where: { deviceId: { in: devices.map(({ id }) => id) }, status: { in: ["PENDING", "PROCESSING", "FAILED", "DONE"] } },
+    _count: { _all: true },
+  });
+  const countByDevice = new Map<string, Record<string, number>>();
+  for (const row of queueCounts) {
+    const counts = countByDevice.get(row.deviceId) ?? {};
+    counts[row.status] = row._count._all;
+    countByDevice.set(row.deviceId, counts);
+  }
+  return devices.map((device) => ({
+    ...device,
+    admsQueueCounts: {
+      PENDING: countByDevice.get(device.id)?.PENDING ?? 0,
+      PROCESSING: countByDevice.get(device.id)?.PROCESSING ?? 0,
+      FAILED: countByDevice.get(device.id)?.FAILED ?? 0,
+      DONE: countByDevice.get(device.id)?.DONE ?? 0,
+    },
+  }));
 }
 
 export async function saveAdmsDevice(input: AdmsDeviceInput, actorId: string, id?: string): Promise<ActionResult> {
