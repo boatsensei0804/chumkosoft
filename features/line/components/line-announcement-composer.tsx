@@ -247,7 +247,7 @@ export default function LineAnnouncementComposer({ recipientCount, configured, h
     {feedback && <div role="status" className="rounded-xl border border-line bg-brand-soft px-4 py-3 text-sm font-semibold text-ink">{feedback}</div>}
 
     {history.some((item) => item.kind === "NEWS" && (item.errorCode === "HTTP_401" || item.errorCode === "HTTP_403")) && <div className="rounded-xl border border-warning bg-warning-soft px-4 py-3 text-sm text-ink">
-      LINE ปฏิเสธ Channel access token บนเซิร์ฟเวอร์ กรุณาสร้างโทเคนใหม่จาก Messaging API ของ OA ที่ใช้งาน แล้วแก้ <code>LINE_CHANNEL_ACCESS_TOKEN</code> ในไฟล์ <code>.env</code> บนเซิร์ฟเวอร์ จากนั้นสร้างคอนเทนเนอร์แอปใหม่และกด “ลองส่งต่อ” ไม่ต้องสร้างประกาศซ้ำ
+      LINE ปฏิเสธ Channel access token บนเซิร์ฟเวอร์ (401/403) กรุณาตรวจว่าเซิร์ฟเวอร์ใช้โทเคนแบบ Long-lived จาก OA ที่ถูกต้องและยังไม่ถูกเพิกถอน โทเคนชนิดนี้ไม่ต้องเปลี่ยนตามรอบปกติ อย่าออกโทเคนใหม่ถ้ายังไม่จำเป็น เพราะการออกใหม่อาจทำให้โทเคนเดิมใช้ไม่ได้ หากโทเคนถูกเพิกถอนหรือใช้ไม่ได้จริง ให้เปลี่ยนค่า <code>LINE_CHANNEL_ACCESS_TOKEN</code> ในการตั้งค่าเซิร์ฟเวอร์ แล้วเริ่มแอปใหม่ก่อนกด “ลองส่งต่อ” ไม่ต้องสร้างประกาศซ้ำ
     </div>}
 
     <section id="line-announcement-history" className="scroll-mt-20 overflow-hidden rounded-xl border border-line bg-card">

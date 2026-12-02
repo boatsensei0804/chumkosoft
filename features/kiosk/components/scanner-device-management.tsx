@@ -19,7 +19,11 @@ export default async function ScannerDeviceManagement({ user }: { user: Pick<Cur
   const [devices, scanTime, clock] = await Promise.all([
     prisma.scannerDevice.findMany({
       where: { removedAt: null, ...(user.role === "KIOSK" && { kioskUserId: user.id }) },
-      include: { slides: { select: { id: true }, orderBy: { position: "asc" } }, kioskUser: { select: { email: true, role: true, isActive: true, isDeleted: true } } },
+      include: {
+        slides: { select: { id: true }, orderBy: { position: "asc" } },
+        kioskUser: { select: { email: true, role: true, isActive: true, isDeleted: true } },
+        admsQueueItems: { where: { status: { in: ["PENDING", "PROCESSING", "FAILED"] } }, select: { id: true, status: true }, take: 100 },
+      },
       orderBy: { createdAt: "desc" },
     }),
     getScanSetting(),
@@ -35,8 +39,11 @@ export default async function ScannerDeviceManagement({ user }: { user: Pick<Cur
     const accountReady = device.kioskUser.role === "KIOSK" && device.kioskUser.isActive && !device.kioskUser.isDeleted;
     const online = Boolean(lastSeen && now - lastSeen.getTime() <= (adms ? 120_000 : 90_000));
     const connection = adms && !device.admsEnabled ? "หยุดรับบันทึก" : !accountReady ? "บัญชีไม่พร้อม" : !lastSeen ? "รอติดต่อ" : online ? "ออนไลน์" : "ออฟไลน์";
-    const needsReview = connection !== "ออนไลน์" || (adms && (!lastSync || Boolean(upload && upload.outcome !== "synced"))) || (!adms && (device.pendingCount > 0 || !device.cameraActive));
-    return { device, adms, lastSeen, lastSync, upload, connection, needsReview };
+    const needsReview = connection !== "ออนไลน์" || (adms && (device.admsQueueItems.some(({ status }) => status === "FAILED") || !lastSync || Boolean(upload && upload.outcome !== "synced"))) || (!adms && (device.pendingCount > 0 || !device.cameraActive));
+    const queuePending = device.admsQueueItems.filter(({ status }) => status === "PENDING").length;
+    const queueProcessing = device.admsQueueItems.filter(({ status }) => status === "PROCESSING").length;
+    const queueFailed = device.admsQueueItems.filter(({ status }) => status === "FAILED").length;
+    return { device, adms, lastSeen, lastSync, upload, connection, needsReview, queuePending, queueProcessing, queueFailed };
   });
   const groups = [
     { id: "scanner-review", title: "เครื่องที่ต้องตรวจ", rows: rows.filter((row) => row.needsReview) },
@@ -45,7 +52,7 @@ export default async function ScannerDeviceManagement({ user }: { user: Pick<Cur
   const field = "mt-1 w-full rounded-xl border border-line bg-white px-3 py-3 text-ink focus:border-brand focus:outline-none";
   return (
     <>
-      <ScannerDevicesAutoRefresh />
+      <ScannerDevicesAutoRefresh fast={rows.some((row) => row.adms)} />
         <nav aria-label="สรุปสถานะอุปกรณ์" className="mb-5 flex flex-wrap items-center gap-3 rounded-xl border border-line bg-card px-4 py-3">
           <strong className="text-sm">ออนไลน์ {rows.filter((row) => row.connection === "ออนไลน์").length} จาก {rows.length} เครื่อง</strong>
           {groups.filter((group) => group.rows.length > 0).map((group) => <Link key={group.id} href={`#${group.id}`} className="inline-flex min-h-11 items-center rounded-lg bg-brand-soft px-3 text-sm font-semibold text-brand-ink hover:underline">{group.title} {group.rows.length} เครื่อง</Link>)}
@@ -58,7 +65,7 @@ export default async function ScannerDeviceManagement({ user }: { user: Pick<Cur
             <section key={group.id} id={group.id} aria-labelledby={`${group.id}-title`} tabIndex={-1} className="scroll-mt-6 overflow-hidden rounded-2xl border border-line bg-card">
               <h2 id={`${group.id}-title`} className="border-b border-line bg-surface px-4 py-3 font-bold text-ink-strong">{group.title} <span className="text-sm font-normal text-muted">· {group.rows.length} เครื่อง</span></h2>
               <ul className="divide-y divide-line">
-          {group.rows.map(({ device, adms, lastSeen, lastSync, upload, connection }) => {
+          {group.rows.map(({ device, adms, lastSeen, lastSync, upload, connection, queuePending, queueProcessing, queueFailed }) => {
             const displayMode = device.displayOverride === "REPORT" ? "รายงานเข้า–ออก" : device.displayOverride === "ON" ? "เปิดค้าง" : device.displayOverride === "OFF" ? "พักจอค้าง" : device.displayScheduleEnabled ? `${device.displayOnTime}–${device.displayOffTime} น.` : "ตามตาราง · ยังไม่เปิดตาราง";
             return (
               <li id={`equipment-${device.id}`} key={device.id} className="scroll-mt-24 px-4 py-4 sm:px-5">
@@ -70,8 +77,8 @@ export default async function ScannerDeviceManagement({ user }: { user: Pick<Cur
                   <div><p className="mb-1 text-xs text-muted">ผลบันทึก</p>
                     <p className="text-sm font-semibold">{adms && upload && upload.outcome !== "synced" ? "รายการล่าสุดต้องตรวจ" : lastSync ? "มีบันทึกที่ซิงก์แล้ว" : "ยังไม่มีผลซิงก์"}</p>
                     {lastSync && <p className="text-xs text-muted">ซิงก์ล่าสุด {formatter.format(lastSync)}</p>}
-                    <p className="text-xs text-muted">{adms ? "เครื่องไม่ได้รายงานจำนวนคิว" : !lastSeen ? "ยังไม่มีรายงานคิว" : `รอส่งตามรายงานล่าสุด ${device.pendingCount} รายการ`}</p>
-                    {adms && user.role === "ADMIN" && upload && upload.outcome !== "synced" && <Link href={`/dashboard/kiosk#scanner-${device.id}`} className="inline-flex min-h-11 items-center text-sm font-semibold text-brand-ink underline">ตรวจสาเหตุจากเครื่อง</Link>}
+                    {adms ? <p className="text-xs text-muted">คิวส่งข้อมูล · รอส่ง {queuePending >= 100 ? "100+" : queuePending} · กำลังประมวลผล {queueProcessing >= 100 ? "100+" : queueProcessing} · ผิดพลาด {queueFailed >= 100 ? "100+" : queueFailed}</p> : <p className="text-xs text-muted">{!lastSeen ? "ยังไม่มีรายงานคิว" : `รอส่งตามรายงานล่าสุด ${device.pendingCount} รายการ`}</p>}
+                    {adms && user.role === "ADMIN" && (queueFailed > 0 || (upload && upload.outcome !== "synced")) && <Link href={`/dashboard/kiosk#scanner-${device.id}`} className="inline-flex min-h-11 items-center text-sm font-semibold text-brand-ink underline">ดูข้อมูลคิวและสแกนล่าสุด</Link>}
                   </div>
                   <div><p className="mb-1 text-xs text-muted">โหมดจอ Kiosk</p><p className="text-sm font-semibold">{displayMode}</p>{device.slides.length > 0 && <p className="text-xs text-muted">{device.slides.length} ภาพ · ภาพละ {device.slideSeconds} วินาที</p>}</div>
                 </div>

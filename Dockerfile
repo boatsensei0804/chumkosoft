@@ -42,6 +42,7 @@ COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
 # Next's file tracer can miss Prisma's native query engine binary; copy the
 # generated client explicitly so the standalone server can reach the database.
 COPY --from=builder --chown=nextjs:nodejs /app/node_modules/.prisma ./node_modules/.prisma
+COPY --from=builder --chown=nextjs:nodejs /app/scripts/scanner-adms-worker.mjs ./scripts/scanner-adms-worker.mjs
 
 USER nextjs
 EXPOSE 3000

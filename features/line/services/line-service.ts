@@ -30,11 +30,11 @@ async function notifyGuardiansOfCheckIn(studentId: string, studentName: string, 
   if (targets.length === 0) return;
   const body = overrideBody ?? `${studentName} เข้าโรงเรียนแล้วเมื่อเวลา ${time} น.`;
   const message = `แจ้งเตือนการเข้าโรงเรียน\n${body}`;
-  await Promise.all(targets.map(async (to) => {
+  for (const to of targets) {
     const retryKey = randomUUID();
     const result = await sendLineTextToUsers([to], message, retryKey);
     await prisma.lineOutboundMessage.create({ data: { kind: "ATTENDANCE", title: `เข้าเรียน · ${studentName}`, body: message, recipientId: to, status: result.accepted ? "ACCEPTED" : "FAILED", errorCode: result.accepted ? null : result.code, retryKey, requestId: result.requestId, acceptedRequestId: result.acceptedRequestId } });
-  }));
+  }
 }
 
 /** Generates a fresh 6-digit link code for a guardian and returns it. */

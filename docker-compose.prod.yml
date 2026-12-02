@@ -68,5 +68,8 @@ services:
     depends_on:
       - app
 
+  scanner-worker:
+    logging: *prod-logging
+
   cloudflared:
     logging: *prod-logging

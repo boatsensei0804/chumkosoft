@@ -112,6 +112,20 @@ services:
       migrate:
         condition: service_completed_successfully
 
+  scanner-worker:
+    build:
+      context: .
+      target: runner
+      args:
+        APP_ALLOWED_ORIGINS: ${APP_ALLOWED_ORIGINS}
+    container_name: chumkosoft-scanner-worker
+    restart: unless-stopped
+    env_file: .env
+    command: ["node", "scripts/scanner-adms-worker.mjs"]
+    depends_on:
+      app:
+        condition: service_started
+
   # Cloudflare Tunnel — exposes the app on a public HTTPS URL without opening a
   # port or a static IP. Needed for LINE OA webhooks (public HTTPS callback) and
   # for reaching the app off-network. Opt-in: only starts under the "tunnel"

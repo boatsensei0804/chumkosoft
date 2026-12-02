@@ -111,7 +111,7 @@ export default function LiveScanDisplay({ deviceId, deviceName, controls }: {
     : connection === "ready" ? (nextReport ? "รอรอบรายงานถัดไป" : "พร้อมสแกนแล้ว")
     : connection === "expired" ? "เข้าสู่จออีกครั้ง"
     : connection === "error" ? "กำลังเชื่อมต่อใหม่" : "กำลังเปิดจอแสดงผล";
-  const directions = scan?.alreadyRecorded ? (leaving ? "ลงชื่อออกแล้ววันนี้" : "ลงชื่อเข้าแล้ววันนี้") : scan ? (leaving ? "บันทึกออกโรงเรียนแล้ว" : "บันทึกเข้าโรงเรียนแล้ว") : "สแกนเข้า–ออกโรงเรียน";
+  const directions = scan?.alreadyRecorded ? (leaving ? "ลงชื่อออกแล้ววันนี้" : "ลงชื่อเข้าแล้ววันนี้") : scan ? (leaving ? "สแกนออกจากโรงเรียนแล้ว" : "สแกนเข้าโรงเรียนแล้ว") : "สแกนเข้า–ออกโรงเรียน";
   const ResultIcon = scan ? CheckCircle2 : ScanFace;
 
   async function toggleFullScreen() {

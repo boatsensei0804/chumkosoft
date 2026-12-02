@@ -11,7 +11,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import type { AdmsUploadResult, UploadHistory } from "@/features/faces/zkteco-upload-result";
 import { idleAction } from "@/types/form";
-import { manageAdmsDevice } from "./actions";
+import { manageAdmsDevice, retryFailedAdmsQueueAction } from "./actions";
 import LiveVerificationDialog from "./live-verification-dialog";
 import UserIdCheckDialog from "./user-id-check-dialog";
 import DisplayModeButtons from "@/features/kiosk/components/display-mode-buttons";
@@ -40,6 +40,9 @@ type Device = {
   lastUpload: Date | null;
   lastUploadResult: AdmsUploadResult | null;
   uploads: UploadHistory;
+  pendingQueueCount: number;
+  processingQueueCount: number;
+  failedQueueCount: number;
   records: ScanRecord[];
 };
 
@@ -178,6 +181,9 @@ export default function ZktecoRegistry({ devices, kiosks, inheritedIps, now }: {
 }
 
 function ScanRecords({ device }: { device: Device }) {
+  const [retrying, startRetry] = useTransition();
+  const [retryMessage, setRetryMessage] = useState("");
+  const router = useRouter();
   const upload = device.lastUploadResult;
   const uploadMessage = device.lastUpload ? upload ? uploadLabels[upload.outcome] : "ได้รับข้อมูลจากเครื่องแล้ว" : "ยังไม่พบการส่งบันทึก";
   return (
@@ -187,11 +193,23 @@ function ScanRecords({ device }: { device: Device }) {
           <span className="block text-sm font-semibold text-ink-strong">ผลรับบันทึกล่าสุด</span>
           <span className="mt-0.5 block text-xs text-muted">{uploadMessage}{device.lastUpload && ` · ${timestamp(device.lastUpload)}`}</span>
         </span>
+        {device.pendingQueueCount > 0 && <span className="shrink-0 rounded-full bg-warning-soft px-3 py-1 text-xs font-semibold text-warning">รอส่ง {device.pendingQueueCount >= 100 ? "100+" : device.pendingQueueCount} ชุด</span>}
+        {device.processingQueueCount > 0 && <span className="shrink-0 rounded-full bg-brand-soft px-3 py-1 text-xs font-semibold text-brand-ink">กำลังประมวลผล {device.processingQueueCount >= 100 ? "100+" : device.processingQueueCount} ชุด</span>}
+        {device.failedQueueCount > 0 && <span className="shrink-0 rounded-full bg-danger-soft px-3 py-1 text-xs font-semibold text-danger">ต้องตรวจสอบ {device.failedQueueCount >= 100 ? "100+" : device.failedQueueCount} ชุด</span>}
         <ChevronDown className="size-4 shrink-0 text-brand motion-safe:transition-transform group-open:rotate-180" aria-hidden="true" />
       </summary>
       <section className="max-h-72 overflow-auto border-t border-line px-4 py-3 text-sm">
         <h4 className="font-semibold">ข้อมูลที่เครื่องส่งมา · ATTLOG</h4>
-        <p className="text-xs text-muted">20 ชุดล่าสุด แสดงสูงสุด 20 แถวที่อ่านได้ต่อชุด</p>
+        <p className="text-xs text-muted">100 ชุดล่าสุด แสดงสูงสุด 20 แถวที่อ่านได้ต่อชุด</p>
+        {device.failedQueueCount > 0 && <div className="my-3 flex flex-wrap items-center gap-3 rounded-lg bg-danger-soft px-3 py-2 text-danger">
+          <span className="text-xs font-semibold">มีข้อมูลในคิวที่ประมวลผลไม่สำเร็จ</span>
+          <button type="button" disabled={retrying} onClick={() => startRetry(async () => {
+            const result = await retryFailedAdmsQueueAction(device.id);
+            setRetryMessage(result.message);
+            router.refresh();
+          })} className="min-h-9 rounded-lg border border-danger/30 bg-card px-3 text-xs font-semibold disabled:opacity-50">{retrying ? "กำลังนำกลับเข้าคิว…" : "ลองประมวลผลซ้ำ"}</button>
+          {retryMessage && <span role="status" className="text-xs">{retryMessage}</span>}
+        </div>}
         {device.uploads.length === 0 && <p>รอเครื่องส่งบันทึกชุดใหม่</p>}
         {device.uploads.map((batch, index) => <details key={batch.at + index} className="border-b border-line py-2">
           <summary className="cursor-pointer">{timestamp(new Date(batch.at + (/Z$|[+-]\d\d:\d\d$/.test(batch.at) ? "" : "Z")))} · {uploadLabels[batch.result.outcome]}</summary>

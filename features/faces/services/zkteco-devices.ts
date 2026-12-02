@@ -45,6 +45,11 @@ export async function listAdmsDevices() {
         select: { eventId: true, studentId: true, capturedAt: true, createdAt: true, result: true },
         take: 20, orderBy: [{ createdAt: "desc" }, { eventId: "desc" }],
       },
+      admsQueueItems: {
+        where: { status: { in: ["PENDING", "PROCESSING", "FAILED"] } },
+        select: { id: true, status: true },
+        take: 100,
+      },
     },
     orderBy: { createdAt: "desc" },
   });

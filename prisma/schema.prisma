@@ -862,6 +862,7 @@ model ScannerDevice {
   verificationUserIds      Json?
   verificationInventoryAt  DateTime?
   syncEvents               ScannerSyncEvent[]
+  admsQueueItems           ScannerAdmsQueueItem[]
   verificationSessions     ScannerVerificationSession[]
   pinMappings              ScannerPinMapping[]
   emergencyIncidents       EmergencyIncident[]
@@ -924,6 +925,26 @@ model ScannerSyncEvent {
 
   @@index([deviceId, capturedAt])
   @@index([deviceId, createdAt, eventId])
+}
+
+model ScannerAdmsQueueItem {
+  id          String        @id @default(uuid()) @db.Uuid
+  deviceId    String        @db.Uuid
+  device      ScannerDevice @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+  serial      String
+  payloadHash String
+  payload     String        @db.Text
+  status      String        @default("PENDING")
+  attempts    Int           @default(0)
+  lastError   String?
+  receivedAt  DateTime      @default(now())
+  nextAttemptAt DateTime    @default(now())
+  lockedAt    DateTime?
+  processedAt DateTime?
+
+  @@unique([deviceId, payloadHash])
+  @@index([status, receivedAt])
+  @@index([deviceId, status])
 }
 
 model EmergencyIncident {

@@ -74,6 +74,25 @@ export async function manageAdmsDevice(_state: ActionResult, form: FormData): Pr
   });
 }
 
+export async function retryFailedAdmsQueueAction(deviceId: string) {
+  const admin = await requireRoles(["ADMIN"]);
+  if (!z.uuid().safeParse(deviceId).success) return { ok: false, message: "ไม่พบเครื่อง ZKTeco ที่เลือก" };
+  const retried = await prisma.$transaction(async (tx) => {
+    const device = await tx.scannerDevice.findFirst({ where: { ...registeredAdmsDevices(), id: deviceId }, select: { id: true } });
+    if (!device) return 0;
+    const result = await tx.scannerAdmsQueueItem.updateMany({
+      where: { deviceId, status: "FAILED" },
+      data: { status: "PENDING", attempts: 0, lastError: null, nextAttemptAt: new Date(), lockedAt: null, processedAt: null },
+    });
+    if (result.count) await tx.auditLog.create({
+      data: { actorId: admin.id, action: "scanner.adms.queue.retry", targetType: "scanner-device", targetId: deviceId, detail: `retried ${result.count} failed batches` },
+    });
+    return result.count;
+  });
+  revalidatePath("/dashboard/kiosk");
+  return { ok: retried > 0, message: retried > 0 ? `นำข้อมูล ${retried} ชุดกลับเข้าคิวแล้ว` : "ไม่มีชุดข้อมูลที่ต้องลองใหม่" };
+}
+
 export async function startAdmsVerificationAction(deviceId: string, code: string) {
   const admin = await requireRoles(["ADMIN"]);
   if (!z.uuid().safeParse(deviceId).success || typeof code !== "string" || code.length > 20) {

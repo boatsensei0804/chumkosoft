@@ -1,6 +1,7 @@
 import "server-only";
 
 import { createHash, timingSafeEqual } from "node:crypto";
+import { Prisma } from "@prisma/client";
 import type { z } from "zod";
 import prisma from "@/lib/prisma";
 import { rateLimit } from "@/lib/rate-limit";
@@ -15,6 +16,7 @@ import { admsUserIdPattern, findStudentCodesByUserId } from "@/features/faces/se
 type AdmsTransport = "gateway" | "tunnel";
 const maxBytes = 64 * 1024;
 const batchSize = 20;
+const maxUploadsPerMinute = 120;
 const uploadErrors = {
   invalid_row: "Invalid ATTLOG row",
   invalid_timestamp: "Invalid ATTLOG timestamp",
@@ -143,19 +145,52 @@ function isAttendanceScan({ status, verification }: { status: string; verificati
   return (status === "0" || status === "1") && (verification === "15" || verification === "1");
 }
 
-export async function receiveAdms(request: Request, command: string, transport: AdmsTransport): Promise<Response> {
-  const receivedAt = new Date();
+export async function receiveAdms(request: Request, command: string, transport: AdmsTransport, queuedDevice?: { id: string; serial: string; receivedAt: Date }): Promise<Response> {
+  const receivedAt = queuedDevice?.receivedAt ?? new Date();
   if (command !== "cdata") return reply("Unknown ADMS command", 404);
   const query = new URL(request.url).searchParams;
-  const device = await configuredDevice(request, query, transport);
+  const device = queuedDevice ?? await configuredDevice(request, query, transport);
   if (device instanceof Response) return device;
   const table = query.get("table");
   // Devices report their capabilities separately from attendance records.
   if (table === "options") return reply("OK");
   if (table !== "ATTLOG") return reply("Only attendance logs are supported", 415);
-  if (!(await rateLimit(`zkteco-adms:${device.id}`, 15, 60)).ok) return reply("Too many requests", 429);
+  if (!queuedDevice && !(await rateLimit(`zkteco-adms:${device.id}`, maxUploadsPerMinute, 60)).ok) return reply("Too many requests", 429);
 
   const deviceId = device.id;
+  if (!queuedDevice) {
+    const body = await readAttendanceBody(request);
+    if (body instanceof Response) return body;
+    const payloadHash = createHash("sha256").update(body).digest("hex");
+    try {
+      const existing = await prisma.scannerAdmsQueueItem.findUnique({
+        where: { deviceId_payloadHash: { deviceId, payloadHash } },
+        select: { status: true },
+      });
+      if (existing?.status === "FAILED") {
+        await prisma.scannerAdmsQueueItem.updateMany({
+          where: { deviceId, payloadHash, status: "FAILED" },
+          data: { status: "PENDING", attempts: 0, lastError: null, nextAttemptAt: new Date(), lockedAt: null, processedAt: null },
+        });
+      } else if (!existing) {
+        const queued = await prisma.scannerAdmsQueueItem.count({
+          where: { deviceId, status: { in: ["PENDING", "PROCESSING"] } },
+        });
+        if (queued >= 500) return reply("Attendance queue is full", 503);
+        await prisma.scannerAdmsQueueItem.createMany({
+          data: [{ deviceId, serial: device.serial, payloadHash, payload: body }],
+          skipDuplicates: true,
+        });
+      }
+      await prisma.scannerDevice.updateMany({ where: { id: deviceId }, data: { admsLastSeenAt: new Date() } });
+    } catch {
+      console.error("[ZKTeco ADMS] Could not persist incoming attendance batch", { deviceId });
+      return reply("Attendance queue unavailable", 503);
+    }
+    const rowCount = body.split(/\r?\n/u).filter((line) => line.trim()).length;
+    return reply(`OK: ${rowCount}`);
+  }
+
   const diagnosticRows: { pin: string; timestamp: string; status: string; verification: string }[] = [];
   let synced = false;
   async function finishUpload(response: Response, result: AdmsUploadResult): Promise<Response> {
@@ -253,8 +288,80 @@ export async function receiveAdms(request: Request, command: string, transport: 
     }
     const result: AdmsUploadResult = synced ? { outcome: "synced" } : (skipped ?? { outcome: "invalid_body" });
     return await finishUpload(reply(`OK: ${lines.length}`), result);
-  } catch {
+  } catch (error) {
+    console.error("[ZKTeco ADMS] Attendance upload failed", {
+      deviceId,
+      rows: diagnosticRows.length,
+      errorName: error instanceof Error ? error.name : "UnknownError",
+      errorCode: typeof error === "object" && error !== null && "code" in error && typeof error.code === "string" ? error.code : undefined,
+    });
     const response = reply("Attendance service unavailable", 503);
     return finishUpload(response, { outcome: "unavailable" }).catch(() => response);
   }
+}
+
+export async function drainScannerAdmsQueue(limit = 10): Promise<{ processed: number; pending: number; failed: number }> {
+  const jobs = await prisma.$transaction((tx) => tx.$queryRaw<Array<{
+    id: string; deviceId: string; serial: string; payload: string; attempts: number; receivedAt: Date;
+  }>>(Prisma.sql`
+    WITH picked AS (
+      SELECT "id"
+      FROM "ScannerAdmsQueueItem"
+      WHERE ("status" = 'PENDING' AND "nextAttemptAt" <= NOW())
+         OR ("status" = 'PROCESSING' AND "lockedAt" < NOW() - INTERVAL '5 minutes')
+      ORDER BY "receivedAt", "id"
+      FOR UPDATE SKIP LOCKED
+      LIMIT ${Math.max(1, Math.min(50, Math.floor(limit)))}
+    )
+    UPDATE "ScannerAdmsQueueItem" AS job
+    SET "status" = 'PROCESSING', "attempts" = job."attempts" + 1, "lockedAt" = NOW()
+    FROM picked
+    WHERE job."id" = picked."id"
+    RETURNING job."id", job."deviceId", job."serial", job."payload", job."attempts", job."receivedAt"
+  `));
+
+  let processed = 0;
+  let failed = 0;
+  for (const job of jobs) {
+    try {
+      const response = await receiveAdms(
+        new Request(`http://scanner.local/iclock/cdata?SN=${encodeURIComponent(job.serial)}&table=ATTLOG`, {
+          method: "POST",
+          headers: { "Content-Type": "text/plain" },
+          body: job.payload,
+        }),
+        "cdata",
+        "gateway",
+        { id: job.deviceId, serial: job.serial, receivedAt: job.receivedAt },
+      );
+      if (response.status >= 500) throw new Error(`HTTP_${response.status}`);
+      await prisma.scannerAdmsQueueItem.update({
+        where: { id: job.id },
+        data: { status: "DONE", processedAt: new Date(), lockedAt: null, lastError: null },
+      });
+      processed += 1;
+    } catch (error) {
+      const code = error instanceof Error ? error.message.slice(0, 80) : "UNKNOWN_ERROR";
+      const isFailed = job.attempts >= 5;
+      const retryDelaySeconds = [2, 10, 30, 60][Math.min(job.attempts - 1, 3)];
+      await prisma.scannerAdmsQueueItem.update({
+        where: { id: job.id },
+        data: { status: isFailed ? "FAILED" : "PENDING", nextAttemptAt: new Date(Date.now() + retryDelaySeconds * 1000), lockedAt: null, lastError: code },
+      });
+      console.error("[ZKTeco ADMS] Queued batch processing failed", {
+        deviceId: job.deviceId, attempt: job.attempts, errorCode: code,
+      });
+      if (isFailed) failed += 1;
+    }
+  }
+
+  const pending = processed > 0
+    ? await prisma.scannerAdmsQueueItem.count({ where: { status: { in: ["PENDING", "PROCESSING"] } } })
+    : 0;
+  if (processed > 0) {
+    await prisma.scannerAdmsQueueItem.deleteMany({
+      where: { status: "DONE", processedAt: { lt: new Date(Date.now() - 30 * 24 * 60 * 60 * 1000) } },
+    });
+  }
+  return { processed, pending, failed };
 }
