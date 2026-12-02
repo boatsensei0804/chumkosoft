@@ -34,12 +34,12 @@ export default async function KioskPage({ searchParams }: { searchParams: Promis
         { id: "devices", label: "อุปกรณ์และจอ", href: "/dashboard/kiosk?view=devices", icon: Monitor },
       ]} />
       {view === "devices" ? <ScannerDeviceManagement user={user} /> : view === "verification"
-        ? <ScannerVerificationCoverage key={params.device ?? ""} deviceId={params.device} /> : <ScannerPoints /> }
+        ? <ScannerVerificationCoverage key={params.device ?? ""} deviceId={params.device} /> : <ScannerPoints initialDeviceId={params.scanner} /> }
     </>
   );
 }
 
-async function ScannerPoints(): Promise<React.ReactNode> {
+async function ScannerPoints({ initialDeviceId }: { initialDeviceId?: string }): Promise<React.ReactNode> {
   const [devices, kiosks, clock, setting, network] = await Promise.all([
     listAdmsDevices(),
     prisma.user.findMany({ where: admsKioskAccount, select: { id: true, email: true }, orderBy: { email: "asc" } }),
@@ -118,7 +118,7 @@ async function ScannerPoints(): Promise<React.ReactNode> {
               {connectivity.map(({ label, count, tone }) => count > 0 && <div key={label} className={tone} style={{ width: `${count / rows.length * 100}%` }} />)}
             </div>}
           </SectionCard>
-          <ZktecoRegistry key={params.scanner ?? "default"} devices={rows} kiosks={kiosks} inheritedIps={network.allowedIps} now={now} initialDeviceId={params.scanner} />
+          <ZktecoRegistry key={initialDeviceId ?? "default"} devices={rows} kiosks={kiosks} inheritedIps={network.allowedIps} now={now} initialDeviceId={initialDeviceId} />
         </div>
 
         <aside aria-label="สรุปและตั้งค่าจุดสแกน" className="min-w-0 space-y-5">
