@@ -4,7 +4,7 @@ import type { Prisma, Role } from "@prisma/client";
 import prisma from "@/lib/prisma";
 import { formatBangkokTime } from "@/utils/thai-date";
 import { getDisplaySession } from "@/lib/session";
-import type { LiveScan, LiveScanResponse } from "@/features/faces/live-scan";
+import type { LiveScan, LiveScanCursor, LiveScanResponse } from "@/features/faces/live-scan";
 
 const displayTimeMs = 15_000;
 type Viewer = { id: string; role: Role; displayDeviceId?: string };
@@ -34,10 +34,10 @@ export async function getDisplayViewer() {
   return user ? { ...user, displayDeviceId: session.displayDeviceId } : null;
 }
 
-export async function getLiveScan(viewer: Viewer, deviceId: string | null): Promise<LiveScanResponse> {
+export async function getLiveScan(viewer: Viewer, deviceId: string | null, cursor?: LiveScanCursor): Promise<LiveScanResponse> {
   const empty = { scan: null, history: [], paused: true, showHistory: false };
-  if (viewer.displayDeviceId && viewer.displayDeviceId !== deviceId) return empty;
-  const device = deviceId && await prisma.scannerDevice.findFirst({
+  if (!deviceId || (viewer.displayDeviceId && viewer.displayDeviceId !== deviceId)) return empty;
+  const device = await prisma.scannerDevice.findFirst({
     where: { ...deviceScope(viewer), id: deviceId },
     select: { slideSeconds: true, displayOverride: true, displayScheduleEnabled: true, displayOnTime: true, displayOffTime: true,
       slides: { select: { id: true }, orderBy: { position: "asc" } },
@@ -59,29 +59,64 @@ export async function getLiveScan(viewer: Viewer, deviceId: string | null): Prom
   const midnight = new Date(now.getTime() + 7 * 3600000);
   midnight.setUTCHours(0, 0, 0, 0);
   const showHistory = reportActive || device.showScanHistory;
-  const events = await prisma.scannerSyncEvent.findMany({
-    where: { deviceId: deviceId!, capturedAt: { gte: new Date(midnight.getTime() - 7 * 3600000), lte: new Date(now.getTime() + 300000) },
-      result: { in: ["checked_in", "checked_out", "already_in", "already_out"] } },
-    orderBy: [{ capturedAt: "desc" }, { createdAt: "desc" }, { eventId: "desc" }], take: showHistory ? 12 : 1,
-    ...(showHistory && { distinct: ["studentId", "result"] as ("studentId" | "result")[] }),
-    select: { eventId: true, studentId: true, capturedAt: true, createdAt: true, result: true },
-  });
+  const startOfDay = new Date(midnight.getTime() - 7 * 3600000);
+  const where: Prisma.ScannerSyncEventWhereInput = {
+    deviceId,
+    capturedAt: { gte: startOfDay, lte: new Date(now.getTime() + 300000) },
+    result: { in: ["checked_in", "checked_out", "already_in", "already_out"] },
+  };
+  const select = { eventId: true, studentId: true, capturedAt: true, createdAt: true, result: true } as const;
+  const after = cursor ? new Date(cursor.at) : null;
+  const [events, newEvents] = await Promise.all([
+    prisma.scannerSyncEvent.findMany({
+      where,
+      orderBy: [{ capturedAt: "desc" }, { createdAt: "desc" }, { eventId: "desc" }], take: showHistory ? 12 : 1,
+      ...(showHistory && { distinct: ["studentId", "result"] as ("studentId" | "result")[] }),
+      select,
+    }),
+    after && prisma.scannerSyncEvent.findMany({
+      where: {
+        ...where,
+        OR: [
+          { createdAt: { gt: after } },
+          { createdAt: after, ...(cursor?.id && { eventId: { gt: cursor.id } }) },
+        ],
+      },
+      orderBy: [{ createdAt: "asc" }, { eventId: "asc" }],
+      take: 50,
+      select,
+    }),
+  ]);
+  const incoming = newEvents || [];
   const students = await prisma.student.findMany({
-    where: { id: { in: events.map(e => e.studentId) }, isDeleted: false, faceConsent: true },
+    where: { id: { in: [...new Set([...events, ...incoming].map(e => e.studentId))] }, isDeleted: false, faceConsent: true },
     select: { id: true, firstName: true, lastName: true },
   });
-  const seen = new Set<string>();
-  const rows: LiveScan[] = events.flatMap(e => {
-    const student = students.find(s => s.id === e.studentId);
-    const key = e.studentId + (e.result.endsWith("_out") ? ":out" : ":in");
-    if (!student || seen.has(key)) return [];
-    seen.add(key);
+  const studentsById = new Map(students.map(student => [student.id, student]));
+  const toScan = (e: typeof events[number], live: boolean): LiveScan[] => {
+    const student = studentsById.get(e.studentId);
+    if (!student) return [];
     return [{ id: e.eventId, firstName: device.showStudentName ? [student.firstName, student.lastName].join(" ") : "",
       time: device.showScanTime ? formatBangkokTime(e.capturedAt) : "", direction: e.result.endsWith("_out") ? "out" : "in",
-      alreadyRecorded: e.result.startsWith("already"), visibleForMs: Math.min(e.createdAt.getTime(), e.capturedAt.getTime()) + displayTimeMs - Date.now() }];
+      alreadyRecorded: e.result.startsWith("already"), visibleForMs: (live ? e.createdAt.getTime() : Math.min(e.createdAt.getTime(), e.capturedAt.getTime())) + displayTimeMs - Date.now() }];
+  };
+  const seen = new Set<string>();
+  const rows = events.flatMap(e => {
+    const key = e.studentId + (e.result.endsWith("_out") ? ":out" : ":in");
+    if (seen.has(key)) return [];
+    const scans = toScan(e, false);
+    if (scans.length) seen.add(key);
+    return scans;
   });
+  const last = incoming.at(-1);
   const latest = rows[0];
   const scan = latest && (reportActive || latest.visibleForMs > 0) ? latest : null;
   return { paused, reportActive, slideSeconds: device.slideSeconds, slides: holdLatest || paused ? [] : device.slides?.map(slide => slide.id) ?? [], scan, showHistory,
+    updates: {
+      cursor: last ? { at: last.createdAt.toISOString(), id: last.eventId } : cursor ?? { at: now.toISOString() },
+      scans: incoming.flatMap(e => toScan(e, true)),
+      showName: Boolean(device.showStudentName),
+      showTime: Boolean(device.showScanTime),
+    },
     history: showHistory ? rows.filter(row => reportActive || row !== scan).slice(0, 5) : [] };
 }

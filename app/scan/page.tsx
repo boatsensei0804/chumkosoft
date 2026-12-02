@@ -13,7 +13,7 @@ export default async function ScanPage({ searchParams }: { searchParams: Promise
   if (!viewer) redirect(params.device ? `/kiosk/login?device=${encodeURIComponent(params.device)}` : "/kiosk/login");
   const devices = await listLiveScanDevices(viewer);
   const device = params.device ? devices.find(({ id }) => id === params.device) : devices[0];
-  const backHref = params.from === "points" ? `/dashboard/kiosk${device ? `#scanner-${device.id}` : ""}`
+  const backHref = params.from === "points" ? `/dashboard/kiosk${device ? `?scanner=${encodeURIComponent(device.id)}#scanner-${device.id}` : ""}`
     : params.from === "devices" ? `/dashboard/kiosk?view=devices${device ? `#equipment-${device.id}` : ""}`
     : params.from === "kiosk" ? `/scanner-devices${device ? `#equipment-${device.id}` : ""}` : null;
 

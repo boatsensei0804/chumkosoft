@@ -9,5 +9,12 @@ export async function GET(request: Request): Promise<Response> {
 
   const device = z.string().uuid().nullable().safeParse(new URL(request.url).searchParams.get("device") || null);
   if (!device.success) return Response.json({ ok: false }, { status: 400, headers });
-  return Response.json(await getLiveScan(viewer, device.data), { headers });
+  const query = new URL(request.url).searchParams;
+  const cursor = z.object({
+    at: z.iso.datetime(),
+    id: z.string().uuid().optional(),
+  }).safeParse({ at: query.get("after"), id: query.get("afterId") ?? undefined });
+  if (query.has("after") && !cursor.success) return Response.json({ ok: false }, { status: 400, headers });
+
+  return Response.json(await getLiveScan(viewer, device.data, cursor.data), { headers });
 }

@@ -5,7 +5,13 @@ import { CheckCircle2, Clock3, History, LogIn, LogOut, Maximize, Minimize, ScanF
 import { Button } from "@/components/ui/button";
 import Mascot from "@/components/ui/mascot";
 import BrandMark from "@/features/dashboard/components/brand-mark";
-import type { LiveScan, LiveScanResponse } from "@/features/faces/live-scan";
+import type { LiveScan, LiveScanCursor, LiveScanResponse } from "@/features/faces/live-scan";
+
+const pollIntervalMs = 1800;
+const minResultMs = 1800;
+const idleResultMs = 15_000;
+const groupedResultMs = 3000;
+const resultsPerGroup = 6;
 
 export default function LiveScanDisplay({ deviceId, deviceName, controls }: {
   deviceId: string | null;
@@ -13,7 +19,8 @@ export default function LiveScanDisplay({ deviceId, deviceName, controls }: {
   controls: ReactNode;
 }) {
   const hasDevice = deviceId !== null;
-  const [scan, setScan] = useState<LiveScan | null>(null);
+  const [results, setResults] = useState<LiveScan[]>([]);
+  const scan = results[0] ?? null;
   const [history, setHistory] = useState<LiveScan[]>([]);
   const [showHistory, setShowHistory] = useState(false);
   const [reportMode, setReportMode] = useState(false);
@@ -43,15 +50,59 @@ export default function LiveScanDisplay({ deviceId, deviceName, controls }: {
     let active = true;
     let request: AbortController | undefined;
     let pollTimer: number | undefined;
-    let clearTimer: number | undefined;
+    let displayTimer: number | undefined;
+    let cursor: LiveScanCursor | undefined;
+    let current: LiveScan[] = [];
+    let shownAt = 0;
+    let expiresAt = 0;
+    let hold = false;
+    let queued: LiveScan[] = [];
+
+    function resetResults() {
+      window.clearTimeout(displayTimer);
+      queued = [];
+      current = [];
+      cursor = undefined;
+      setResults([]);
+    }
+
+    function showNext() {
+      window.clearTimeout(displayTimer);
+      const now = performance.now();
+      const minDuration = current.length > 1 ? groupedResultMs : minResultMs;
+      if (queued.length && current.length > 0 && current.length < resultsPerGroup && now - shownAt < groupedResultMs) {
+        current = [...current, ...queued.splice(0, resultsPerGroup - current.length)];
+        shownAt = now;
+        expiresAt = now + idleResultMs;
+        setResults(current);
+      } else if (queued.length && (!current.length || now - shownAt >= minDuration)) {
+        current = queued.splice(0, resultsPerGroup);
+        shownAt = now;
+        expiresAt = now + idleResultMs;
+        setResults(current);
+      }
+      if (queued.length) {
+        const nextDuration = current.length > 1 ? groupedResultMs : minResultMs;
+        displayTimer = window.setTimeout(showNext, Math.max(0, shownAt + nextDuration - now));
+      } else if (current.length && !hold) {
+        displayTimer = window.setTimeout(() => {
+          current = [];
+          setResults([]);
+        }, Math.max(0, expiresAt - now));
+      }
+    }
 
     async function poll() {
       const started = performance.now();
       request = new AbortController();
       const requestTimeout = window.setTimeout(() => request?.abort(), 6000);
       try {
-        const query = deviceId ? `?device=${encodeURIComponent(deviceId)}` : "";
-        const response = await fetch(`/api/scanner/live${query}`, {
+        const query = new URLSearchParams(deviceId ? { device: deviceId } : {});
+        if (cursor) {
+          query.set("after", cursor.at);
+          if (cursor.id) query.set("afterId", cursor.id);
+        }
+        const response = await fetch(`/api/scanner/live?${query}`, {
           cache: "no-store",
           signal: request.signal,
         });
@@ -59,12 +110,12 @@ export default function LiveScanDisplay({ deviceId, deviceName, controls }: {
         if (response.status === 401 || response.status === 403) {
           setShowHistory(false);
           setHistory([]);
-          setScan(null);
+          resetResults();
           setConnection("expired");
           return;
         }
         if (!response.ok) throw new Error("Live scan unavailable");
-        const { scan: next, history: recent, paused: asleep, nextReport: upcoming, reportActive: activeReport, slides: playlist, slideSeconds: interval, showHistory }: LiveScanResponse = await response.json();
+        const { updates, scan: next, history: recent, paused: asleep, nextReport: upcoming, reportActive: activeReport, slides: playlist, slideSeconds: interval, showHistory }: LiveScanResponse = await response.json();
         if (!active) return;
         setShowHistory(showHistory);
         setHistory(recent);
@@ -72,23 +123,43 @@ export default function LiveScanDisplay({ deviceId, deviceName, controls }: {
         setSlides(playlist ?? []);
         setSlideSeconds(interval ?? 8);
         const remaining = next ? next.visibleForMs - (performance.now() - started) : 0;
-        const hold = Boolean(activeReport);
+        hold = Boolean(activeReport);
         setReportMode(hold || Boolean(upcoming));
         setNextReport(upcoming ?? "");
-        setScan(hold || remaining > 0 ? next : null);
+        if (!updates) {
+          resetResults();
+        } else {
+          if (!cursor && next && (hold || remaining > 0)) {
+            current = [next];
+            shownAt = performance.now() - minResultMs;
+            expiresAt = performance.now() + remaining;
+            setResults(current);
+          }
+          cursor = updates.cursor;
+          const applyVisibility = (item: LiveScan) => ({
+            ...item,
+            firstName: updates.showName ? item.firstName : "",
+            time: updates.showTime ? item.time : "",
+          });
+          if (current.length && (!updates.showName || !updates.showTime)) {
+            current = current.map(applyVisibility);
+            setResults(current);
+          }
+          if (!updates.showName || !updates.showTime) queued = queued.map(applyVisibility);
+          queued.push(...updates.scans.filter(item => !current.some(displayed => displayed.id === item.id)));
+          showNext();
+        }
         setConnection("ready");
-        window.clearTimeout(clearTimer);
-        if (!hold && remaining > 0) clearTimer = window.setTimeout(() => setScan(null), remaining);
       } catch {
         if (!active) return;
-        setScan(null);
+        resetResults();
         setHistory([]);
         setShowHistory(false);
         setConnection("error");
       } finally {
         window.clearTimeout(requestTimeout);
       }
-      pollTimer = window.setTimeout(poll, 1800);
+      pollTimer = window.setTimeout(poll, pollIntervalMs);
     }
 
     void poll();
@@ -96,7 +167,7 @@ export default function LiveScanDisplay({ deviceId, deviceName, controls }: {
       active = false;
       request?.abort();
       window.clearTimeout(pollTimer);
-      window.clearTimeout(clearTimer);
+      window.clearTimeout(displayTimer);
     };
   }, [deviceId, hasDevice]);
 
@@ -162,25 +233,49 @@ export default function LiveScanDisplay({ deviceId, deviceName, controls }: {
             <div className={`grid flex-1 items-stretch gap-3 lg:gap-4 ${showHistory ? "lg:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)]" : ""}`}>
               <section aria-label="ผลสแกนปัจจุบัน" className="flex min-w-0 flex-col overflow-hidden rounded-2xl border border-school-panel-border bg-card">
                 <div className="flex items-center gap-2 border-b border-line px-4 py-3.5 text-sm font-semibold text-brand-ink sm:px-6">
-                  <ScanFace className="size-5" aria-hidden="true" /> {reportMode ? "รายงานเข้า–ออกโรงเรียนวันนี้" : "โหมดแสดงผลสแกน 15 วินาที"}
+                  <ScanFace className="size-5" aria-hidden="true" /> {reportMode ? "รายงานเข้า–ออกโรงเรียนวันนี้" : "ผลสแกนล่าสุด"}
                 </div>
-                <div className={`grid min-h-[19rem] flex-1 grid-cols-1 items-center gap-x-3 gap-y-2 px-5 py-6 sm:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] sm:px-7 xl:px-9 ${scan && !leaving ? "bg-success-soft" : "bg-brand-softer"}`}>
-                  <div role="status" aria-live="polite" aria-atomic="true" className="min-w-0">
-                    <span className={`inline-flex items-center gap-2 rounded-lg px-3 py-2 text-sm lg:text-[clamp(1.15rem,1.5vw,2.6rem)] font-bold ${scan && !leaving ? "bg-card text-success" : "bg-brand-soft text-brand-ink"}`}>
-                      <ResultIcon className="size-5 shrink-0" aria-hidden="true" /> {directions}
-                    </span>
-                    <h2 className="mt-4 wrap-break-word text-3xl leading-tight font-bold text-ink-strong sm:text-4xl lg:text-[clamp(3rem,4.4vw,8rem)] lg:leading-[1.18]">{heading}</h2>
-                    {scan?.time && (
-                      <p className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-lg lg:text-[clamp(1.5rem,2.2vw,4rem)] font-semibold text-ink">
-                        {scan.time && <span className="inline-flex items-center gap-2 tabular-nums"><Clock3 className="size-5" aria-hidden="true" /> {scan.time} น.</span>}
+                {results.length > 1 ? (
+                  <ul aria-label="ผลสแกนที่แสดงพร้อมกัน" aria-live="polite" className={`grid flex-1 auto-rows-fr gap-px bg-line sm:grid-cols-2 ${showHistory ? "" : "xl:grid-cols-3"}`}>
+                    {results.map(result => {
+                      const isExit = result.direction === "out";
+                      const DirectionIcon = isExit ? LogOut : LogIn;
+                      return (
+                        <li key={result.id} className="flex min-w-0 flex-col justify-center bg-card px-5 py-4 sm:px-6 lg:py-6">
+                          <span className={`flex items-center gap-2 text-sm font-semibold lg:text-lg ${isExit ? "text-brand-ink" : "text-success"}`}>
+                            <DirectionIcon className="size-5 shrink-0" aria-hidden="true" />
+                            {isExit ? "ออกโรงเรียน" : "เข้าโรงเรียน"}
+                          </span>
+                          <p className="mt-2 wrap-break-word text-xl font-bold leading-snug text-ink-strong lg:text-[clamp(1.5rem,2vw,3rem)]">
+                            {result.firstName || "สแกนสำเร็จ"}
+                          </p>
+                          <div className="mt-2 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                            {result.time && <span className="text-lg font-semibold tabular-nums text-ink lg:text-2xl">{result.time} น.</span>}
+                            <span className="text-sm text-muted">{result.alreadyRecorded ? "ลงชื่อแล้ววันนี้" : "บันทึกแล้ว"}</span>
+                          </div>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                ) : (
+                  <div className={`grid min-h-[19rem] flex-1 grid-cols-1 items-center gap-x-3 gap-y-2 px-5 py-6 sm:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] sm:px-7 xl:px-9 ${scan && !leaving ? "bg-success-soft" : "bg-brand-softer"}`}>
+                    <div role="status" aria-live="polite" aria-atomic="true" className="min-w-0">
+                      <span className={`inline-flex items-center gap-2 rounded-lg px-3 py-2 text-sm lg:text-[clamp(1.15rem,1.5vw,2.6rem)] font-bold ${scan && !leaving ? "bg-card text-success" : "bg-brand-soft text-brand-ink"}`}>
+                        <ResultIcon className="size-5 shrink-0" aria-hidden="true" /> {directions}
+                      </span>
+                      <h2 className="mt-4 wrap-break-word text-3xl leading-tight font-bold text-ink-strong sm:text-4xl lg:text-[clamp(3rem,4.4vw,8rem)] lg:leading-[1.18]">{heading}</h2>
+                      {scan?.time && (
+                        <p className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-lg lg:text-[clamp(1.5rem,2.2vw,4rem)] font-semibold text-ink">
+                          {scan.time && <span className="inline-flex items-center gap-2 tabular-nums"><Clock3 className="size-5" aria-hidden="true" /> {scan.time} น.</span>}
 
-                      </p>
+                        </p>
                     )}
                     {!scan && connection === "ready" && <p className="mt-3 max-w-[30ch] text-base text-muted sm:text-lg lg:text-[clamp(1.15rem,1.5vw,2.5rem)]">{nextReport ? `เริ่มรอบถัดไป ${nextReport}` : "มองกล้องที่เครื่องสแกน แล้วดูผลการบันทึกบนจอนี้"}</p>}
                     {connection === "expired" && <a href={deviceId ? `/kiosk/login?device=${encodeURIComponent(deviceId)}` : "/kiosk/login"} className="mt-3 inline-flex min-h-11 items-center font-semibold text-brand-ink underline underline-offset-4">เข้าสู่จอแสดงผล</a>}
                   </div>
                   <Mascot pose={scan ? (leaving ? "checkout" : "success") : "scan"} size={320} decorative priority className="mx-auto size-40 max-w-full sm:size-56 lg:size-[min(19vw,32vh)]" />
                 </div>
+                )}
               </section>
               {showHistory && <ScanHistory rows={history} />}
             </div>

@@ -7,6 +7,7 @@ import { z } from "zod";
 import prisma from "@/lib/prisma";
 import { requireRoles } from "@/lib/dal";
 import { createSession } from "@/lib/session";
+import type { ActionResult } from "@/types/form";
 import { scanSettingSchema } from "@/features/kiosk/schemas/kiosk-schema";
 import { upsertScanSetting } from "@/features/kiosk/repositories/kiosk-repository";
 
@@ -89,22 +90,35 @@ export async function setScannerDisplayOverride(formData: FormData): Promise<voi
   revalidatePath("/dashboard/kiosk");
 }
 
-export async function openScannerDisplay(formData: FormData): Promise<void> {
+export async function openScannerDisplay(formData: FormData): Promise<ActionResult> {
   const user = await requireRoles(["ADMIN", "KIOSK"]);
   const from = user.role === "KIOSK" ? "kiosk" : formData.get("from") === "points" ? "points" : "devices";
   const origin = from === "kiosk" ? "/scanner-devices" : from === "points" ? "/dashboard/kiosk" : "/dashboard/kiosk?view=devices";
   const id = z.uuid().safeParse(formData.get("deviceId")).data;
   if (!id) redirect(origin);
-  const device = await prisma.scannerDevice.findFirst({
-    where: {
-      id, removedAt: null, kioskUser: { role: "KIOSK", isActive: true, isDeleted: false },
-      ...(user.role === "KIOSK" && { kioskUserId: user.id }),
-    },
-    select: { id: true, kioskUserId: true },
-  });
-  if (!device) redirect(origin);
-  await createSession(device.kioskUserId, "KIOSK", true, device.id);
-  redirect(`/scan?${new URLSearchParams({ device: device.id, from })}`);
+  let found = false;
+  try {
+    const device = await prisma.scannerDevice.findFirst({
+      where: {
+        id, removedAt: null, kioskUser: { role: "KIOSK", isActive: true, isDeleted: false },
+        ...(user.role === "KIOSK" && { kioskUserId: user.id }),
+      },
+      select: { id: true, kioskUserId: true },
+    });
+    if (device) {
+      await createSession(device.kioskUserId, "KIOSK", true, device.id);
+      found = true;
+    }
+  } catch (error) {
+    console.error("Could not open scanner display", { deviceId: id, error });
+    return { ok: false, message: "เปิดจอไม่ได้ในขณะนี้ กรุณาลองอีกครั้ง หรือใช้ลิงก์เข้าสู่จอนี้" };
+  }
+  if (!found) redirect(origin);
+  redirect(`/scan?${new URLSearchParams({ device: id, from })}`);
+}
+
+export async function openScannerDisplayAction(_previous: ActionResult, formData: FormData): Promise<ActionResult> {
+  return openScannerDisplay(formData);
 }
 
 export async function removeScannerDevice(form: FormData) {

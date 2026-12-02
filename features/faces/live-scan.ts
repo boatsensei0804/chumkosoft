@@ -7,7 +7,13 @@ export interface LiveScan {
   visibleForMs: number;
 }
 
+export interface LiveScanCursor {
+  at: string;
+  id?: string;
+}
+
 export interface LiveScanResponse {
+  updates?: { cursor: LiveScanCursor; scans: LiveScan[]; showName: boolean; showTime: boolean };
   scan: LiveScan | null;
   history: LiveScan[];
   slideSeconds?: number;
