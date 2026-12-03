@@ -5,8 +5,8 @@ import { z } from "zod";
 import { runAction } from "@/lib/action-error";
 import { requireRoles } from "@/lib/dal";
 import type { ActionResult } from "@/types/form";
-import { isTrashKind } from "./admin-records";
-import { changeAdminAccount, purgeArchivedRecord, purgeTrash, saveAdminAccount, type BulkTrashResult, type PurgeResult } from "./services/admin-records-service";
+import { isTrashKind, parseArchiveParent } from "./admin-records";
+import { changeAdminAccount, listArchivedRecords, trashPageSize, purgeArchivedRecord, purgeTrash, saveAdminAccount, type BulkTrashResult, type PurgeResult } from "./services/admin-records-service";
 
 const idSchema = z.string().trim().min(1).max(100);
 const changes = z.enum(["enable", "disable", "archive", "restore"]);
@@ -28,6 +28,15 @@ export async function purgeRecordAction(kind: string, id: string, relatedToken?:
     if (result.ok) revalidateRecords();
     return result;
   });
+}
+
+export async function listRelatedTrashAction(kind: string, parent: string, page: number) {
+  await requireRoles(["ADMIN"]);
+  if (!isTrashKind(kind) || !Number.isSafeInteger(page) || page < 1 || page > 100_000) return null;
+  const scope = parseArchiveParent(parent, kind);
+  if (!scope) return null;
+  const rows = await listArchivedRecords(kind, page, scope);
+  return { rows: rows.slice(0, trashPageSize), hasNext: rows.length > trashPageSize };
 }
 
 export async function changeAdminAction(id: string, change: string): Promise<ActionResult> {

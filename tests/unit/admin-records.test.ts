@@ -4,8 +4,8 @@ import { changeAdminAccount, purgeArchivedRecord, purgeTrash } from "@/features/
 const db = vi.hoisted(() => ({
   $executeRaw: vi.fn(), $queryRaw: vi.fn(), user: { findFirst: vi.fn(), count: vi.fn(), updateMany: vi.fn(), deleteMany: vi.fn() },
   student: { deleteMany: vi.fn(), findUnique: vi.fn() },
-  enrollment: { findMany: vi.fn(), deleteMany: vi.fn() },
-  guardian: { findMany: vi.fn(), deleteMany: vi.fn() },
+  enrollment: { count: vi.fn(), findMany: vi.fn(), deleteMany: vi.fn() },
+  guardian: { count: vi.fn(), findMany: vi.fn(), deleteMany: vi.fn() },
   classroom: { deleteMany: vi.fn(), findUnique: vi.fn() },
   course: { deleteMany: vi.fn(), findUnique: vi.fn() }, courseOffering: { count: vi.fn(), findMany: vi.fn(), deleteMany: vi.fn() }, timetableSlot: { findMany: vi.fn(), deleteMany: vi.fn() }, auditLog: { create: vi.fn() },
 }));
@@ -14,6 +14,8 @@ vi.mock("@/lib/prisma", () => ({ default: { $transaction: (run: (tx: typeof db) 
 beforeEach(() => {
   vi.resetAllMocks();
   db.user.findFirst.mockResolvedValue({ id: "actor", isActive: true });
+  db.enrollment.count.mockResolvedValue(0);
+  db.guardian.count.mockResolvedValue(0);
 });
 
 describe("administrator data management", () => {

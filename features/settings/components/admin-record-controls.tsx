@@ -13,7 +13,7 @@ import { isAcademicRecordKind } from "@/features/academic-records/types";
 import { idleAction, type ActionResult } from "@/types/form";
 import { trashHref, trashKinds, type AdminChange, type TrashKind, type TrashScope } from "../admin-records";
 import type { BulkTrashResult, PurgeResult } from "../services/admin-records-service";
-import { changeAdminAction, purgeRecordAction, purgeTrashAction, saveAdminAction } from "../admin-records-actions";
+import { changeAdminAction, listRelatedTrashAction, purgeRecordAction, purgeTrashAction, saveAdminAction } from "../admin-records-actions";
 
 type RecordOperation = { change: AdminChange } | { purge: TrashKind };
 
@@ -21,7 +21,7 @@ const captions: Record<AdminChange, string> = {
   enable: "เปิดใช้งาน", disable: "ปิดใช้งาน", archive: "ย้ายไปถังขยะ", restore: "กู้บัญชี",
 };
 
-export function RecordActionButton({ operation, id, item }: { operation: RecordOperation; id: string; item: string }): React.ReactNode {
+export function RecordActionButton({ operation, id, item, onRemoved }: { operation: RecordOperation; id: string; item: string; onRemoved?: () => void }): React.ReactNode {
   const [confirmation, setConfirmation] = useState<"single" | "related" | null>(null);
   const [pending, startTransition] = useTransition();
   const [failure, setFailure] = useState<PurgeResult | null>(null);
@@ -59,7 +59,10 @@ export function RecordActionButton({ operation, id, item }: { operation: RecordO
         result = { ok: false, message: "ไม่ได้รับผลการดำเนินการ กรุณาโหลดหน้าใหม่เพื่อตรวจสอบ" };
       }
       setFailure(purge && !result.ok ? result : null);
-      if (result.ok) toast.success(result.message);
+      if (result.ok) {
+        toast.success(result.message);
+        if (purge) onRemoved?.();
+      }
       else if (!purge) toast.error(result.message ?? "ดำเนินการไม่สำเร็จ");
       setConfirmation(purge && result.related ? "related" : null);
     });
@@ -78,10 +81,7 @@ export function RecordActionButton({ operation, id, item }: { operation: RecordO
               {label} {count.toLocaleString("th-TH")} รายการ
               {archived !== undefined && <> · ยังอยู่นอกถังขยะ {(count - archived).toLocaleString("th-TH")} รายการ</>}
               {trashKind && (archived ?? 0) > 0 && (
-                <Link className="ml-2 inline-block font-semibold underline underline-offset-2"
-                  href={trashHref(trashKind, `${operation.purge}:${id}`)}>
-                  ดูในถังขยะ {archived?.toLocaleString("th-TH")} รายการ
-                </Link>
+                <RelatedTrashList kind={trashKind} parent={`${operation.purge}:${id}`} />
               )}
             </li>
           ))}
@@ -92,7 +92,7 @@ export function RecordActionButton({ operation, id, item }: { operation: RecordO
         </Button>}
         {!related && isAcademicRecordKind(operation.purge) && references.some(({ trashKind }) => trashKind) && (
           <Button size="sm" variant="outline" className="mt-3 h-auto min-h-10 whitespace-normal" onClick={() => setArchiveOpen(true)}>
-            ตรวจรายการที่อยู่นอกถังขยะ
+            ย้ายรายการที่เกี่ยวข้องไปถังขยะ
           </Button>
         )}
       </div>
@@ -102,6 +102,61 @@ export function RecordActionButton({ operation, id, item }: { operation: RecordO
         onClose={() => setArchiveOpen(false)} onArchived={() => setFailure(null)} />
     )}
   </>;
+}
+
+function RelatedTrashList({ kind, parent }: { kind: TrashKind; parent: string }) {
+  const [open, setOpen] = useState(false);
+  const [page, setPage] = useState(1);
+  const [result, setResult] = useState<Awaited<ReturnType<typeof listRelatedTrashAction>>>(null);
+  const [error, setError] = useState("");
+  const [pending, start] = useTransition();
+
+  function load(target: number) {
+    setError("");
+    start(async () => {
+      try {
+        const next = await listRelatedTrashAction(kind, parent, target);
+        if (!next) throw new Error("Related trash unavailable");
+        setResult(next);
+        setPage(target);
+      } catch {
+        setError("เปิดรายการที่เกี่ยวข้องไม่ได้ กรุณาลองอีกครั้ง");
+      }
+    });
+  }
+
+  return (
+    <div className="mt-1">
+      <Button type="button" variant="outline" size="sm" className="min-h-10" aria-expanded={open}
+        onClick={() => { setOpen(!open); if (!open) load(1); }}>
+        {open ? "ซ่อนรายการในถังขยะ" : "เปิดรายการและลบตรงนี้"}
+      </Button>
+      {open && (
+        <div className="mt-2 rounded-lg border border-line bg-card p-3 text-ink">
+          {pending && <p role="status" className="text-muted">กำลังโหลดรายการ…</p>}
+          {error && <div role="alert"><p>{error}</p><Button type="button" variant="ghost" onClick={() => load(page)}>ลองใหม่</Button></div>}
+          {!pending && !error && result && (
+            <>
+              {result.rows.length ? (
+                <ul className="divide-y divide-line">
+                  {result.rows.map(row => (
+                    <li key={row.id} className="flex flex-wrap items-start gap-2 py-2">
+                      <span className="min-w-0 flex-1 wrap-anywhere">{row.label}</span>
+                      <RecordActionButton operation={{ purge: kind }} id={row.id} item={row.label} onRemoved={() => load(page)} />
+                    </li>
+                  ))}
+                </ul>
+              ) : <p className="text-muted">ไม่มีรายการที่เกี่ยวข้องในหน้านี้</p>}
+              {(page > 1 || result.hasNext) && <div className="mt-2 flex gap-2">
+                {page > 1 && <Button type="button" variant="outline" onClick={() => load(page - 1)}>ก่อนหน้า</Button>}
+                {result.hasNext && <Button type="button" variant="outline" onClick={() => load(page + 1)}>ถัดไป</Button>}
+              </div>}
+            </>
+          )}
+        </div>
+      )}
+    </div>
+  );
 }
 
 export function BulkTrashButton({ scope }: { scope: TrashScope }): React.ReactNode {
@@ -131,7 +186,7 @@ export function BulkTrashButton({ scope }: { scope: TrashScope }): React.ReactNo
     }
   }}>
     <DialogTrigger asChild><Button variant="outline" className="min-h-11 text-destructive">{label}</Button></DialogTrigger>
-    <DialogContent showCloseButton={false}>
+    <DialogContent showCloseButton={false} className="max-h-[85dvh] overflow-y-auto">
       <DialogHeader>
         <DialogTitle>{title}</DialogTitle>
         <DialogDescription>รายการที่ลบแล้วจะกู้คืนไม่ได้ ระบบจะเก็บรายการที่ยังเชื่อมกับข้อมูลที่ต้องรักษาไว้</DialogDescription>
@@ -141,6 +196,24 @@ export function BulkTrashButton({ scope }: { scope: TrashScope }): React.ReactNo
           <li key={kind} className="flex justify-between gap-4"><span>{trashKinds[kind]}</span><span className="shrink-0 tabular-nums">{count.toLocaleString("th-TH")} รายการ</span></li>
         ))}
       </ul>}
+      {result?.outcomes && (
+        <ul aria-label="ผลลบแยกตามหมวด" className="divide-y divide-line rounded-xl border border-line px-3 text-sm">
+          {result.outcomes.map(({ kind, removed, remaining }) => (
+            <li key={kind} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
+              <span className="font-semibold text-ink-strong">{trashKinds[kind]}</span>
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                <span className="tabular-nums text-muted">ลบแล้ว {removed.toLocaleString("th-TH")}</span>
+                {remaining > 0 && (
+                  <Link href={trashHref(kind)} onClick={() => setOpen(false)}
+                    className="inline-flex min-h-10 items-center font-semibold text-brand-ink underline underline-offset-2">
+                    ตรวจ {remaining.toLocaleString("th-TH")} รายการที่เหลือ
+                  </Link>
+                )}
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
       <div role="status" className={result?.ok ? "text-sm font-semibold text-ink" : "text-sm text-muted"}>
         {pending ? (preview ? "กำลังลบรายการ…" : "กำลังตรวจสอบถังขยะ…") : result?.message}
       </div>

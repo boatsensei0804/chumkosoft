@@ -25,24 +25,29 @@ export function isTrashKind(value: unknown): value is TrashKind {
 }
 
 export type ArchiveParent = { kind: "course" | "room" | "classroom" | "offering" | "staff"; id: string };
+export type TrashParent = ArchiveParent | { kind: "student"; id: string };
 export type RelatedTrash =
   | { token: string; offerings: number; slots: number; enrollments?: number }
   | { token: string; enrollments: number; guardians: number };
-export type TrashReference = { label: string; count: number; archived?: number; trashKind?: "offering" | "slot" | "enrollment" };
+export type TrashReference = { label: string; count: number; archived?: number; trashKind?: "offering" | "slot" | "enrollment" | "guardian" };
 
-export function parseArchiveParent(value: unknown, childKind: TrashKind): ArchiveParent | undefined {
+export function parseArchiveParent(value: unknown, childKind: TrashKind): TrashParent | undefined {
   if (typeof value !== "string") return undefined;
-  const match = /^(course|room|classroom|offering|staff):([\w-]{1,100})$/u.exec(value);
+  const match = /^(course|room|classroom|offering|staff|student):([\w-]{1,100})$/u.exec(value);
   if (!match) return undefined;
-  const kind = match[1] as ArchiveParent["kind"];
+  const kind = match[1] as TrashParent["kind"];
+  if (kind === "student") {
+    return childKind === "enrollment" || childKind === "guardian" ? { kind, id: match[2] } : undefined;
+  }
   if (childKind === "offering" && kind !== "offering" || childKind === "slot" || childKind === "enrollment" && kind === "classroom") {
     return { kind, id: match[2] };
   }
   return undefined;
 }
 
-export function trashHref(kind: TrashKind, parent?: string, page?: number): string {
-  const params = new URLSearchParams({ section: "administration", kind });
+export function trashHref(kind: TrashScope, parent?: string, page?: number): string {
+  const params = new URLSearchParams({ section: "administration" });
+  if (kind !== "all") params.set("kind", kind);
   if (parent) params.set("parent", parent);
   if (page && page > 1) params.set("page", String(page));
   return `/dashboard/settings?${params}#trash`;

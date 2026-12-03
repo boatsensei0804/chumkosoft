@@ -6,7 +6,7 @@ import prisma from "@/lib/prisma";
 import { hashPassword } from "@/lib/password";
 import type { ActionResult } from "@/types/form";
 import { parseArchiveParent } from "../admin-records";
-import type { AdminChange, ArchivedRecord, ArchiveParent, RelatedTrash, TrashKind, TrashScope, TrashReference } from "../admin-records";
+import type { AdminChange, ArchivedRecord, ArchiveParent, TrashParent, RelatedTrash, TrashKind, TrashScope, TrashReference } from "../admin-records";
 
 const deleted = { isDeleted: true } as const;
 const admin = { role: "ADMIN" as const };
@@ -50,8 +50,8 @@ function slotReference(parent: ArchiveParent): Prisma.TimetableSlotWhereInput {
   }
 }
 
-export async function listArchivedRecords(kind: TrashKind, page: number, parent?: ArchiveParent): Promise<ArchivedRecord[]> {
-  const query = { where: deleted, orderBy: order, skip: (page - 1) * trashPageSize, take: trashPageSize + 1 };
+export async function listArchivedRecords(kind: TrashKind, page: number, parent?: TrashParent, pageSize = trashPageSize): Promise<ArchivedRecord[]> {
+  const query = { where: deleted, orderBy: order, skip: (page - 1) * pageSize, take: pageSize + 1 };
   switch (kind) {
     case "course": return (await prisma.course.findMany({ ...query, select: { ...row, code: true, name: true } }))
       .map(({ code, name, ...record }) => ({ ...record, label: `${originalCode(code, record.id)} · ${name}` }));
@@ -61,10 +61,10 @@ export async function listArchivedRecords(kind: TrashKind, page: number, parent?
       ...query, select: { ...row, code: true, academicYear: { select: { buddhistYear: true } } },
     })).map(({ code, academicYear, ...record }) => ({ ...record, label: `${code} · ${academicYear.buddhistYear}` }));
     case "offering": return (await prisma.courseOffering.findMany({
-      ...query, where: { ...deleted, ...(parent && offeringReference(parent)) }, select: { ...row, course: { select: { code: true } }, classroom: { select: { code: true } }, term: { select: { name: true } } },
+      ...query, where: { ...deleted, ...(parent && parent.kind !== "student" && offeringReference(parent)) }, select: { ...row, course: { select: { code: true } }, classroom: { select: { code: true } }, term: { select: { name: true } } },
     })).map(({ course, classroom, term, ...record }) => ({ ...record, label: `${course.code} · ${classroom.code} · ${term.name}` }));
     case "slot": return (await prisma.timetableSlot.findMany({
-      ...query, where: { ...deleted, ...(parent && slotReference(parent)) }, select: { ...row, dayOfWeek: true, period: { select: { label: true } }, classroom: { select: { code: true } }, courseOffering: { select: { course: { select: { code: true } } } }, term: { select: { name: true } } },
+      ...query, where: { ...deleted, ...(parent && parent.kind !== "student" && slotReference(parent)) }, select: { ...row, dayOfWeek: true, period: { select: { label: true } }, classroom: { select: { code: true } }, courseOffering: { select: { course: { select: { code: true } } } }, term: { select: { name: true } } },
     })).map(({ dayOfWeek, period, classroom, courseOffering, term, ...record }) => ({
       ...record, label: `${courseOffering.course.code} · ${classroom.code} · ${slotDays[dayOfWeek]} ${period.label} · ${term.name}`,
     }));
@@ -72,10 +72,10 @@ export async function listArchivedRecords(kind: TrashKind, page: number, parent?
       .map(({ id, deletedAt, ...person }) => ({ id, deletedAt, label: `${originalCode(person.studentCode, id)} · ${name(person)}` }));
     case "staff": return (await prisma.staff.findMany({ ...query, select: { ...row, staffCode: true, firstName: true, lastName: true } }))
       .map(({ id, deletedAt, ...person }) => ({ id, deletedAt, label: `${originalCode(person.staffCode, id)} · ${name(person)}` }));
-    case "guardian": return (await prisma.guardian.findMany({ ...query, select: { ...row, fullName: true, student: { select: { studentCode: true } } } }))
+    case "guardian": return (await prisma.guardian.findMany({ ...query, where: { ...deleted, ...(parent?.kind === "student" && { studentId: parent.id }) }, select: { ...row, fullName: true, student: { select: { studentCode: true } } } }))
       .map(({ fullName, student, ...record }) => ({ ...record, label: `${fullName} · ${student.studentCode}` }));
     case "enrollment": return (await prisma.enrollment.findMany({
-      ...query, where: { ...deleted, ...(parent?.kind === "classroom" && { classroomId: parent.id }) },
+      ...query, where: { ...deleted, ...(parent?.kind === "classroom" && { classroomId: parent.id }), ...(parent?.kind === "student" && { studentId: parent.id }) },
       select: { ...row, student: { select: { firstName: true, lastName: true } }, term: { select: { name: true } }, classroom: { select: { id: true, code: true } } },
     })).map(({ student, term, classroom, ...record }) => ({ ...record, label: `${name(student)} · ${originalCode(classroom.code, classroom.id)} · ${term.name}` }));
     case "period": return await prisma.period.findMany({ ...query, select: { ...row, label: true } });
@@ -99,10 +99,17 @@ async function lockAdminAccounts(tx: Prisma.TransactionClient, actorId: string) 
   return tx.user.findFirst({ where: { ...activeAdmin, id: actorId }, select: { id: true } });
 }
 
-// An enrollment is the record of which classroom a student's term history belongs to.
+const enrollmentHistoryTables = {
+  dailyAttendances: "DailyAttendance",
+  classAttendances: "ClassAttendance",
+  schoolEntries: "SchoolEntry",
+  leaveRequests: "LeaveRequest",
+  behaviorPoints: "BehaviorPointEntry",
+} as const;
+
+// An enrollment links the student's term history to their classroom.
 function enrollmentWithoutHistory() {
-  const tables = ["DailyAttendance", "ClassAttendance", "SchoolEntry", "LeaveRequest", "BehaviorPointEntry"];
-  return Prisma.join(tables.map((table) => Prisma.sql`NOT EXISTS (
+  return Prisma.join(Object.values(enrollmentHistoryTables).map(table => Prisma.sql`NOT EXISTS (
     SELECT 1 FROM ${Prisma.raw(`"${table}"`)} AS history
     WHERE history."studentId" = enrollment."studentId" AND history."termId" = enrollment."termId"
   )`), " AND ");
@@ -195,7 +202,17 @@ async function referenceCounts(tx: Prisma.TransactionClient, kind: TrashKind, id
       const record = await tx.guardian.findUnique({ where, select: { userId: true, lineUserId: true, lineLinkCode: true } });
       return { user: Number(Boolean(record?.userId)), lineLink: Number(Boolean(record?.lineUserId || record?.lineLinkCode)) };
     }
-    case "enrollment": return {};
+    case "enrollment": {
+      const linkedCounts = Object.entries(enrollmentHistoryTables).map(([key, table]) => Prisma.sql`
+        SELECT ${key}::text AS key, COUNT(*)::int AS count
+        FROM "Enrollment" AS enrollment
+        JOIN ${Prisma.raw(`"${table}"`)} AS history
+          ON history."studentId" = enrollment."studentId" AND history."termId" = enrollment."termId"
+        WHERE enrollment.id = ${id}
+      `);
+      const rows = await tx.$queryRaw<{ key: string; count: number }[]>`${Prisma.join(linkedCounts, " UNION ALL ")}`;
+      return Object.fromEntries(rows.map(({ key, count }) => [key, count]));
+    }
     case "period": return (await tx.period.findUnique({ where, select: { _count: { select: { timetableSlots: true, classAttendances: true } } } }))?._count ?? {};
     case "term": {
       const record = await tx.term.findUnique({ where, select: { isActive: true, _count: { select: {
@@ -223,7 +240,8 @@ export type PurgeResult = ActionResult & { references?: TrashReference[]; relate
 
 async function referenceDetails(tx: Prisma.TransactionClient, kind: TrashKind, id: string) {
   const counts = await referenceCounts(tx, kind, id);
-  const parent = parseArchiveParent(`${kind}:${id}`, "offering") ?? parseArchiveParent(`${kind}:${id}`, "slot");
+  const candidate = parseArchiveParent(`${kind}:${id}`, "offering") ?? parseArchiveParent(`${kind}:${id}`, "slot");
+  const parent = candidate?.kind === "student" ? undefined : candidate;
   const entries = Object.entries(counts).filter(([, count]) => count > 0);
   const references = await Promise.all(entries.map(async ([key, count]): Promise<TrashReference> => {
     const label = referenceLabels[key];
@@ -240,6 +258,12 @@ async function referenceDetails(tx: Prisma.TransactionClient, kind: TrashKind, i
     }
     if (parent?.kind === "classroom" && key === "enrollments") {
       return { label, count, archived: await tx.enrollment.count({ where: { ...deleted, classroomId: id } }), trashKind: "enrollment" };
+    }
+    if (kind === "student" && key === "enrollments") {
+      return { label, count, archived: await tx.enrollment.count({ where: { ...deleted, studentId: id } }), trashKind: "enrollment" };
+    }
+    if (kind === "student" && key === "guardians") {
+      return { label, count, archived: await tx.guardian.count({ where: { ...deleted, studentId: id } }), trashKind: "guardian" };
     }
     return { label, count };
   }));
@@ -383,7 +407,7 @@ export async function purgeArchivedRecord(actorId: string, kind: TrashKind, id: 
       return { ok: true, message: detail ? "ลบถาวรพร้อมรายการที่เกี่ยวข้องแล้ว" : "ลบถาวรแล้ว" };
     });
   } catch (error) {
-    if (error instanceof RelatedRecordsChanged) {
+    if (error instanceof RelatedRecordsChanged || (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2003")) {
       return { ok: false, message: "ข้อมูลอ้างอิงเปลี่ยนระหว่างการลบ ระบบยกเลิกทั้งชุดแล้ว กรุณาตรวจสอบอีกครั้ง" };
     }
     throw error;
@@ -411,6 +435,7 @@ export type BulkTrashResult = ActionResult & {
   preview?: { token: string; groups: { kind: TrashKind; count: number }[] };
   removed?: number;
   remaining?: number;
+  outcomes?: { kind: TrashKind; removed: number; remaining: number }[];
 };
 
 export async function purgeTrash(actorId: string, scope: TrashScope, token?: string): Promise<BulkTrashResult> {
@@ -426,8 +451,9 @@ export async function purgeTrash(actorId: string, scope: TrashScope, token?: str
         preview: { token: plan.token, groups: plan.summary },
       };
 
-      let removed = 0;
+      const outcomes = [];
       for (const { kind, ids } of plan.groups) {
+        let removed = 0;
         const targets = kind === "admin" ? ids.filter((id) => id !== actorId) : ids;
         let removedInPass: number;
         do {
@@ -438,13 +464,15 @@ export async function purgeTrash(actorId: string, scope: TrashScope, token?: str
           removed += removedInPass;
           // Terms can reference older terms. Removing the latest one may unblock its source.
         } while (kind === "term" && removedInPass > 0);
+        outcomes.push({ kind, removed, remaining: ids.length - removed });
       }
+      const removed = outcomes.reduce((sum, row) => sum + row.removed, 0);
       const remaining = total - removed;
       if (removed) await tx.auditLog.create({ data: {
         actorId, action: "trash.purge.batch", targetType: "trash", targetId: scope,
         detail: `ลบ ${removed} รายการ · เหลือ ${remaining} รายการ`,
       } });
-      return { ok: removed > 0, removed, remaining, message: removed
+      return { ok: removed > 0, removed, remaining, outcomes, message: removed
         ? `ลบถาวรแล้ว ${removed} รายการ${remaining ? ` · ยังมีข้อมูลอ้างอิง ${remaining} รายการ` : ""}`
         : "รายการที่เลือกยังมีข้อมูลอ้างอิง กรุณาตรวจรายละเอียดรายรายการ" };
     }, { timeout: 30_000 });
