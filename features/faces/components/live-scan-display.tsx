@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { CheckCircle2, Clock3, History, LogIn, LogOut, Maximize, Minimize, ScanFace } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import Mascot from "@/components/ui/mascot";
+import Image from "next/image";
 import BrandMark from "@/features/dashboard/components/brand-mark";
 import type { LiveScan, LiveScanCursor, LiveScanResponse } from "@/features/faces/live-scan";
 
@@ -273,7 +273,8 @@ export default function LiveScanDisplay({ deviceId, deviceName, controls }: {
                     {!scan && connection === "ready" && <p className="mt-3 max-w-[30ch] text-base text-muted sm:text-lg lg:text-[clamp(1.15rem,1.5vw,2.5rem)]">{nextReport ? `เริ่มรอบถัดไป ${nextReport}` : "มองกล้องที่เครื่องสแกน แล้วดูผลการบันทึกบนจอนี้"}</p>}
                     {connection === "expired" && <a href={deviceId ? `/kiosk/login?device=${encodeURIComponent(deviceId)}` : "/kiosk/login"} className="mt-3 inline-flex min-h-11 items-center font-semibold text-brand-ink underline underline-offset-4">เข้าสู่จอแสดงผล</a>}
                   </div>
-                  <Mascot pose={scan ? (leaving ? "checkout" : "success") : "scan"} size={320} decorative priority className="mx-auto size-40 max-w-full sm:size-56 lg:size-[min(19vw,32vh)]" />
+                  <Image src="/mascot/dashboard/scanner.webp" alt="" width={360} height={360}
+                    className="mx-auto size-40 max-w-full object-contain sm:size-56 lg:size-[min(19vw,32vh)]" />
                 </div>
                 )}
               </section>

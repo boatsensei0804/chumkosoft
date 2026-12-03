@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Image from "next/image";
 import Link from "next/link";
 import { ArrowRight, ClipboardCheck, Monitor, MessageSquare, ScanLine } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -141,10 +142,24 @@ export default async function DailyReviewPage({ searchParams }: {
                   </li>
                 ))}
               </ul>
-            ) : <p className="px-4 py-4 text-sm text-muted">{rooms.some(room => room.total > 0) ? "ยังไม่มีรายการที่ต้องตรวจในช่วงนี้" : "ไม่มีรายชื่อนักเรียนให้ตรวจในภาคเรียนปัจจุบัน"}</p>}
-            <Link href={attendanceUrl("school", date, date.slice(0, 7))} className="inline-flex min-h-11 items-center gap-2 px-4 text-sm font-semibold text-brand-ink hover:underline">
-              เปิดปฏิทินเช็กชื่อ <ArrowRight className="size-4" aria-hidden="true" />
-            </Link>
+            ) : (
+              <div className="flex items-center gap-4 px-4 py-4 sm:gap-6 sm:px-6">
+                <Image src="/mascot/dashboard/attendance.webp" alt="" width={128} height={128}
+                  className="size-20 shrink-0 object-contain sm:size-28" />
+                <div>
+                  <p className="font-semibold text-ink-strong">{rooms.some(room => room.total > 0) ? "ยังไม่มีรายการที่ต้องตรวจในช่วงนี้" : "ไม่มีรายชื่อนักเรียนให้ตรวจในภาคเรียนปัจจุบัน"}</p>
+                  <Link href={attendanceUrl("school", date, date.slice(0, 7))}
+                    className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-brand-ink hover:underline">
+                    เปิดปฏิทินเช็กชื่อ <ArrowRight className="size-4" aria-hidden="true" />
+                  </Link>
+                </div>
+              </div>
+            )}
+            {needsReview.length > 0 && (
+              <Link href={attendanceUrl("school", date, date.slice(0, 7))} className="inline-flex min-h-11 items-center gap-2 px-4 text-sm font-semibold text-brand-ink hover:underline">
+                เปิดปฏิทินเช็กชื่อ <ArrowRight className="size-4" aria-hidden="true" />
+              </Link>
+            )}
           </SectionCard>
         </div>
 

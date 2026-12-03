@@ -61,8 +61,8 @@ export default function PageHeader({
                 alt=""
                 width={360}
                 height={360}
-                sizes="(min-width: 768px) 180px, 26vw"
-                className={cn("aspect-square w-full object-contain", compact ? "max-w-36" : "max-w-44")}
+                sizes="(min-width: 768px) 208px, 26vw"
+                className={cn("aspect-square w-full object-contain", compact ? "max-w-36" : "max-w-52")}
               />
             ) : (
               <Mascot pose={pose} size={176} decorative className="aspect-square w-full max-w-36" />
