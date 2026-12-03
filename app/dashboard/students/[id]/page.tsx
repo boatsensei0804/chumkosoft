@@ -5,7 +5,7 @@ import { notFound } from "next/navigation";
 import { ChevronLeft, MessageSquare } from "lucide-react";
 import SectionCard from "@/features/dashboard/components/section-card";
 import StatusChip from "@/features/dashboard/components/status-chip";
-import Mascot from "@/components/ui/mascot";
+import PageHeader from "@/features/dashboard/components/page-header";
 import { findRecentFaceCheckIns } from "@/features/attendance/repositories/school-entry-repository";
 import { STAFF_ROLES } from "@/features/auth/roles";
 import { requireRoles } from "@/lib/dal";
@@ -113,21 +113,8 @@ export default async function StudentDetailPage({ params, inDialog = false }: St
         กลับไปรายชื่อนักเรียน
       </Link>}
 
-      {/* Header */}
-      <section className="flex flex-col gap-4 rounded-[24px] school-card bg-linear-to-r from-school-panel to-school-panel-tint p-4 sm:p-5 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex items-center gap-3.5">
-          <span className="grid size-14 place-items-center rounded-full text-[20px] font-semibold" style={{ backgroundColor: "var(--brand-soft)", color: "var(--brand-ink)" }} aria-hidden="true">
-            {s.firstName.charAt(0)}
-          </span>
-          <div>
-            <h1 className="wrap-anywhere text-[22px] font-bold leading-snug text-ink-strong">{fullName}</h1>
-            <p className="text-[13px] text-muted">
-              รหัส {s.code} · ห้อง {s.classroom} · {s.grade}
-            </p>
-          </div>
-        </div>
-        <div className="flex items-center gap-3"><StatusChip status={s.status} /><Mascot pose="students" size={76} decorative className="hidden lg:block" /></div>
-      </section>
+      <PageHeader compact scene="students" showIllustration={!inDialog} title={fullName}
+        subtitle={`รหัส ${s.code} · ห้อง ${s.classroom} · ${s.grade}`} actions={<StatusChip status={s.status} />} />
 
       {user.role === "ADMIN" && (
         <div id="face-consent" className="scroll-mt-24">

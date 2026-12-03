@@ -17,7 +17,7 @@ export default async function ClassroomsPage(): Promise<React.ReactNode> {
 
   return (
     <div className="min-w-0">
-      <PageHeader pose="learning"
+      <PageHeader scene="classrooms"
         title="ห้องเรียน"
         subtitle="ดูครูที่ปรึกษา นักเรียน และรายวิชาของแต่ละห้อง"
       />

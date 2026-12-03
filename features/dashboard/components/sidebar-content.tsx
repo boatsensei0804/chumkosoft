@@ -1,6 +1,7 @@
 "use client";
 
 import { BookOpen, ChevronDown } from "lucide-react";
+import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import SidebarNav from "./sidebar-nav";
@@ -27,6 +28,17 @@ export default function SidebarContent({ user, onNavigate, compact = false }: Si
       </Link>
 
       <nav aria-label="เมนูหลัก" className={cn("flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto overscroll-contain py-4 [scrollbar-width:thin]", compact ? "px-2" : "px-3")}>
+        {!compact && (
+          <div aria-hidden="true" className="mb-1 grid h-24 shrink-0 place-items-center overflow-hidden rounded-xl border border-nav-line bg-nav-hover [@media(max-height:640px)]:hidden">
+            <Image
+              src="/mascot/dashboard/welcome.webp"
+              alt=""
+              width={112}
+              height={112}
+              className="pointer-events-none size-22 object-contain"
+            />
+          </div>
+        )}
         {groups.map((group, i) => {
           if (compact) return (
             <div key={group.label ?? "overview"} className={cn("shrink-0", i > 0 && "border-t border-nav-line pt-2")}>

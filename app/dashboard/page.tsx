@@ -8,6 +8,7 @@ import { validReportDate } from "@/features/leave/daily-report";
 import Announcements from "@/features/dashboard/components/announcements";
 import DailySchoolOverview from "@/features/dashboard/components/daily-school-overview";
 import EnrolmentTrend from "@/features/dashboard/components/enrolment-trend";
+import PageHeader from "@/features/dashboard/components/page-header";
 import SectionCard from "@/features/dashboard/components/section-card";
 import StudentsTable from "@/features/dashboard/components/students-table";
 import SummaryFigures from "@/features/dashboard/components/summary-figures";
@@ -86,16 +87,11 @@ export default async function DashboardOverviewPage({ searchParams }: {
 
   return (
     <>
-      <header className="mb-5 flex flex-wrap items-end justify-between gap-4 border-b border-line pb-5 sm:mb-6">
-        <div className="min-w-0">
-          <p className="text-sm font-medium text-muted">{greeting}</p>
-          <h1 className="mt-1 wrap-anywhere text-3xl font-bold leading-[1.22] tracking-tight text-ink-strong sm:text-4xl">{isAdmin ? "ภาพรวมโรงเรียน" : "งานของฉันวันนี้"}</h1>
-          <p className="mt-2 flex items-start gap-2 text-sm text-muted">
-            <CalendarDays className="mt-0.5 size-4 shrink-0 text-brand" aria-hidden="true" />
-            <span>{formatThaiWeekdayLong(now)} · {term}</span>
-          </p>
-        </div>
-        <div className="flex flex-wrap gap-2">
+      <PageHeader
+        scene="overview"
+        title={isAdmin ? "ภาพรวมโรงเรียน" : "งานของฉันวันนี้"}
+        subtitle={<><p>{greeting}</p><p className="mt-1">{formatThaiWeekdayLong(now)} · {term}</p></>}
+        actions={<>
           <Button asChild variant="outline" className="h-11">
             <Link href={`/dashboard/review?date=${date}`}>งานที่ต้องตรวจ <ArrowRight aria-hidden="true" /></Link>
           </Button>
@@ -105,8 +101,8 @@ export default async function DashboardOverviewPage({ searchParams }: {
               {isAdmin ? "เปิดเช็คชื่อประจำห้อง" : "เช็คชื่อรายคาบ"}
             </Link>
           </Button>
-        </div>
-      </header>
+        </>}
+      />
 
       <div className="grid min-w-0 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(250px,0.44fr)]">
         <div className="min-w-0 space-y-5">

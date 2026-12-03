@@ -39,7 +39,7 @@ export default async function LinePage({ searchParams }: { searchParams: Promise
   const view = items.find((item) => item.id === params.view)?.id ?? "overview";
   return (
     <>
-      <PageHeader compact pose="family" title="การแจ้งเตือนและประกาศ LINE"
+      <PageHeader compact scene="communication" title="การแจ้งเตือนและประกาศ LINE"
         subtitle="จัดการบัญชี ตั้งค่าแจ้งเตือน ส่งประกาศ และติดตามผลการส่ง" />
       <WorkspaceNav label="เมนูจัดการ LINE" active={view} items={items} />
       {view === "overview" && <LineOverview params={params} />}

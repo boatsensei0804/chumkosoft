@@ -2,12 +2,12 @@ import WorkspacePanels from "@/features/dashboard/components/workspace-panels";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ChevronLeft, Users, UserCheck } from "lucide-react";
+import { ChevronLeft, UserCheck } from "lucide-react";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import StatusChip from "@/features/dashboard/components/status-chip";
 import SectionCard from "@/features/dashboard/components/section-card";
-import Mascot from "@/components/ui/mascot";
+import PageHeader from "@/features/dashboard/components/page-header";
 import ClassroomOfferings from "@/features/classrooms/components/classroom-offerings";
 import { getClassroomDetail, listOfferingOptions } from "@/features/classrooms/services/classroom-service";
 import { requireRoles } from "@/lib/dal";
@@ -36,45 +36,33 @@ export default async function ClassroomDetailPage({ params, inDialog = false }: 
         กลับไปรายการห้องเรียน
       </Link>}
 
-      {/* Header: the relationship anchor — classroom + homeroom teacher */}
-      <section className="flex flex-col gap-4 rounded-[24px] school-card bg-linear-to-r from-school-panel to-school-panel-tint p-4 sm:p-5 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex items-center gap-3.5">
-          <span className="grid size-12 place-items-center rounded-[12px] bg-brand-soft text-brand-ink">
-            <Users className="size-6" />
-          </span>
-          <div>
-            <h1 className="wrap-anywhere text-[22px] font-bold leading-snug text-ink-strong">{detail.code}</h1>
-            <p className="text-[13px] text-muted">
-              {detail.gradeLevel}
-              {detail.termLabel ? ` · ${detail.termLabel}` : ""}
-            </p>
+      <PageHeader compact scene="classrooms" showIllustration={!inDialog} title={detail.code}
+        subtitle={[detail.gradeLevel, detail.termLabel].filter(Boolean).join(" · ")}
+        actions={
+          <div className="flex items-start gap-3 rounded-[12px] border border-blue-100 bg-white/80 px-4 py-3">
+            <span className="grid size-9 shrink-0 place-items-center rounded-full bg-brand-soft text-brand-ink" aria-hidden="true">
+              <UserCheck className="size-[19px]" />
+            </span>
+            <div>
+              <p className="text-[11.5px] font-semibold uppercase tracking-wide text-faint">
+                ครูที่ปรึกษา{detail.advisors.length > 1 ? ` (${detail.advisors.length} คน)` : ""}
+              </p>
+              {detail.advisors.length > 0 ? (
+                <ul className="mt-0.5 flex flex-col gap-1">
+                  {detail.advisors.map((a, i) => (
+                    <li key={`${a.name}-${i}`}>
+                      <span className="text-[14px] font-semibold text-ink-strong">{a.name}</span>
+                      {a.position && <span className="ml-1.5 text-[12px] text-muted">· {a.position}</span>}
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-[13.5px] text-faint">ยังไม่กำหนด</p>
+              )}
+            </div>
           </div>
-        </div>
-
-        <div className="flex items-start gap-3 rounded-[12px] border border-blue-100 bg-white/80 px-4 py-3">
-          <span className="grid size-9 shrink-0 place-items-center rounded-full bg-brand-soft text-brand-ink" aria-hidden="true">
-            <UserCheck className="size-[19px]" />
-          </span>
-          <div>
-            <p className="text-[11.5px] font-semibold uppercase tracking-wide text-faint">
-              ครูที่ปรึกษา{detail.advisors.length > 1 ? ` (${detail.advisors.length} คน)` : ""}
-            </p>
-            {detail.advisors.length > 0 ? (
-              <ul className="mt-0.5 flex flex-col gap-1">
-                {detail.advisors.map((a, i) => (
-                  <li key={`${a.name}-${i}`}>
-                    <span className="text-[14px] font-semibold text-ink-strong">{a.name}</span>
-                    {a.position && <span className="ml-1.5 text-[12px] text-muted">· {a.position}</span>}
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="text-[13.5px] text-faint">ยังไม่กำหนด</p>
-            )}
-          </div>
-        </div>
-        <Mascot pose="learning" size={72} decorative className="hidden xl:block" />
-      </section>
+        }
+      />
 
       <nav aria-label="งานของห้องเรียนนี้" className="flex flex-wrap gap-2">
         {(user.role === "ADMIN" || detail.advisors.some((advisor) => advisor.id === user.staffId)) && (

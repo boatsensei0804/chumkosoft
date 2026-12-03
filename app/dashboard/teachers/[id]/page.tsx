@@ -4,7 +4,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ChevronLeft } from "lucide-react";
 import SectionCard from "@/features/dashboard/components/section-card";
-import Mascot from "@/components/ui/mascot";
+import PageHeader from "@/features/dashboard/components/page-header";
 import { getStaffDetail } from "@/services/staff-service";
 import { requireRoles } from "@/lib/dal";
 import type { StaffKind } from "@/features/teachers/types";
@@ -77,22 +77,8 @@ export default async function TeacherDetailPage({ params, inDialog = false }: Te
         กลับไปรายชื่อครูและบุคลากร
       </Link>}
 
-      {/* Header */}
-      <section className="flex flex-col gap-4 rounded-[24px] school-card bg-linear-to-r from-school-panel to-school-panel-tint p-4 sm:p-5 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex items-center gap-3.5">
-          <span className="grid size-14 place-items-center rounded-full text-[20px] font-semibold" style={{ backgroundColor: "var(--brand-soft)", color: "var(--brand-ink)" }} aria-hidden="true">
-            {s.firstName.charAt(0)}
-          </span>
-          <div>
-            <h1 className="wrap-anywhere text-[22px] font-bold leading-snug text-ink-strong">{fullName}</h1>
-            <p className="text-[13px] text-muted">
-              รหัส {s.code}
-              {s.position ? ` · ${s.position}` : ""}
-            </p>
-          </div>
-        </div>
-        <div className="flex items-center gap-3"><span className="inline-flex w-fit items-center rounded-full bg-brand-soft px-3 py-1.5 text-[13px] font-semibold text-brand-ink">{KIND_LABEL[s.type]}</span><Mascot pose="staff" size={76} decorative className="hidden lg:block" /></div>
-      </section>
+      <PageHeader compact scene="staff" showIllustration={!inDialog} title={fullName}
+        subtitle={`รหัส ${s.code}${s.position ? ` · ${s.position}` : ""}`} actions={<span className="inline-flex w-fit items-center rounded-full bg-brand-soft px-3 py-1.5 text-sm font-semibold text-brand-ink">{KIND_LABEL[s.type]}</span>} />
 
       <RecordSections labels={["ข้อมูลส่วนบุคคล", "ข้อมูลราชการและใบประกอบวิชาชีพ", "วุฒิการศึกษา", "วิชาที่สอน (ภาคเรียนปัจจุบัน)"]}>
         <SectionCard title="ข้อมูลส่วนบุคคล" bodyClassName="p-5">

@@ -16,7 +16,7 @@ export default async function RoomsPage(): Promise<React.ReactNode> {
 
   return (
     <div className="min-w-0">
-      <PageHeader pose="learning" title="ห้องและสถานที่" subtitle="จัดการพื้นที่เรียน อาคาร และความจุของแต่ละห้อง" />
+      <PageHeader scene="rooms" title="ห้องและสถานที่" subtitle="จัดการพื้นที่เรียน อาคาร และความจุของแต่ละห้อง" />
       <RoomsBrowser rooms={rooms} canManage={user.role === "ADMIN"} />
     </div>
   );
