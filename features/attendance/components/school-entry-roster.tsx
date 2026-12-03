@@ -1,15 +1,16 @@
 "use client";
 
 import Link from "next/link";
-import { useState, useTransition } from "react";
+import { useState, useTransition, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Check, ClipboardList, LogOut, RefreshCw, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { cn } from "@/lib/utils";
-import { checkInAction, checkOutAction } from "@/features/attendance/school-entry-actions";
+import { checkInAction, checkOutAction, correctSchoolEntryAction } from "@/features/attendance/school-entry-actions";
 import type { SchoolEntryRoster as Roster, SchoolEntryState, SchoolEntryStudent } from "@/features/attendance/types";
+import { idleAction } from "@/types/form";
 import type { AbsencePreview } from "@/features/behavior/services/absence-service";
 
 const STATE_META: Record<SchoolEntryState, { label: string; className: string }> = {
@@ -20,12 +21,15 @@ const STATE_META: Record<SchoolEntryState, { label: string; className: string }>
 
 const METHOD_LABELS = { FACE: "สแกนใบหน้า", MANUAL: "เจ้าหน้าที่บันทึก", QR: "QR", CARD: "บัตร" } as const;
 
-export default function SchoolEntryRoster({ roster, month, filter, preview, canReviewRound }: {
+export default function SchoolEntryRoster({ roster, month, filter, preview, canReviewRound, expectExit, canCorrect, isToday }: {
   roster: Roster;
   month: string;
   filter?: string;
   preview: AbsencePreview | null;
   canReviewRound: boolean;
+  expectExit: boolean;
+  canCorrect: boolean;
+  isToday: boolean;
 }): React.ReactNode {
   const router = useRouter();
   const [query, setQuery] = useState("");
@@ -33,7 +37,9 @@ export default function SchoolEntryRoster({ roster, month, filter, preview, canR
   const activePreview = preview && preview.status !== "completed" ? preview : null;
   const candidateIds = new Set(activePreview?.candidateIds);
   const awaiting = roster.students.filter((student) => !student.checkInAt).length;
+  const needsReview = (student: SchoolEntryStudent) => !student.checkInAt || (expectExit && !student.checkOutAt);
   const filters = [
+    ...(canCorrect ? [{ key: "exceptions", label: "ต้องตรวจ", count: roster.students.filter(needsReview).length }] : []),
     { key: "all", label: "ทั้งหมด", count: roster.students.length },
     { key: "review", label: "ยังไม่มีบันทึกเข้า", count: awaiting },
     { key: "arrived", label: "มาแล้ว", count: roster.students.length - awaiting },
@@ -43,6 +49,7 @@ export default function SchoolEntryRoster({ roster, month, filter, preview, canR
   const selectedFilter = filters.some(({ key }) => key === filter) ? filter : "all";
   const keyword = query.trim().toLowerCase();
   const visible = roster.students.filter((student) =>
+    (selectedFilter !== "exceptions" || needsReview(student)) &&
     (selectedFilter !== "review" || !student.checkInAt) &&
     (selectedFilter !== "arrived" || student.checkInAt !== null) &&
     (selectedFilter !== "face" || student.checkInMethod === "FACE") &&
@@ -126,10 +133,10 @@ export default function SchoolEntryRoster({ roster, month, filter, preview, canR
       <div className="overflow-hidden rounded-2xl border border-line bg-card shadow-sm">
         <ul className="flex flex-col">
           {visible.map((s) => (
-            <EntryRow key={s.studentId} student={s} pending={pendingId === s.studentId} mayLosePoints={candidateIds.has(s.studentId)} onCheckIn={() => run(s.studentId, checkInAction)} onCheckOut={() => run(s.studentId, checkOutAction)} />
+            <EntryRow key={s.studentId} student={s} date={roster.date} canCorrect={canCorrect} isToday={isToday} missingExit={expectExit && Boolean(s.checkInAt) && !s.checkOutAt} pending={pendingId === s.studentId} mayLosePoints={candidateIds.has(s.studentId)} onCheckIn={() => run(s.studentId, checkInAction)} onCheckOut={() => run(s.studentId, checkOutAction)} />
           ))}
         </ul>
-        {!visible.length && <p className="p-4 text-sm text-muted">{!keyword && selectedFilter === "review" ? "นักเรียนทุกคนมีบันทึกเข้าแล้ว" : !keyword && selectedFilter === "deduction" ? "ขณะนี้ไม่มีนักเรียนที่เข้าเกณฑ์หักคะแนน" : "ไม่พบรายการที่ตรงกับตัวกรอง"}</p>}
+        {!visible.length && <p className="p-4 text-sm text-muted">{!keyword && selectedFilter === "exceptions" ? "ไม่มีรายการต้องตรวจในห้องนี้" : !keyword && selectedFilter === "review" ? "นักเรียนทุกคนมีบันทึกเข้าแล้ว" : !keyword && selectedFilter === "deduction" ? "ขณะนี้ไม่มีนักเรียนที่เข้าเกณฑ์หักคะแนน" : "ไม่พบรายการที่ตรงกับตัวกรอง"}</p>}
       </div>
     </section>
   );
@@ -137,20 +144,29 @@ export default function SchoolEntryRoster({ roster, month, filter, preview, canR
 
 function EntryRow({
   student,
+  date,
+  canCorrect,
+  isToday,
+  missingExit,
   pending,
   mayLosePoints,
   onCheckIn,
   onCheckOut,
 }: {
   student: SchoolEntryStudent;
+  date: string;
+  canCorrect: boolean;
+  isToday: boolean;
+  missingExit: boolean;
   pending: boolean;
   mayLosePoints: boolean;
   onCheckIn: () => void;
   onCheckOut: () => void;
 }): React.ReactNode {
-  const meta = STATE_META[student.state];
+  const meta = missingExit ? { label: "ยังไม่พบเวลาออก", className: "bg-warning-soft text-warning" } : STATE_META[student.state];
   return (
-    <li className="flex flex-col gap-3 border-b border-line px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+    <li className="border-b border-line px-4 py-3">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
       <div className="flex items-center gap-3">
         <Avatar className="size-[34px]">
           <AvatarFallback className="bg-brand-soft text-[13px] font-semibold text-brand-ink">{student.name.charAt(0)}</AvatarFallback>
@@ -181,17 +197,90 @@ function EntryRow({
           </span>
         )}
 
-        {student.state === "ABSENT" && (
+        {isToday && student.state === "ABSENT" && (
           <Button size="sm" className="min-h-10" disabled={pending} onClick={onCheckIn}>
             <Check className="size-4" /> บันทึกเข้า
           </Button>
         )}
-        {student.state === "IN" && (
+        {isToday && student.state === "IN" && (
           <Button size="sm" variant="outline" className="min-h-10" disabled={pending} onClick={onCheckOut}>
             <LogOut className="size-4" /> บันทึกออก
           </Button>
         )}
       </div>
+      </div>
+      {canCorrect && <CorrectionForm key={student.revision ?? ""} student={student} date={date} />}
+      {Boolean(student.corrections?.length) && (
+        <details className="mt-1">
+          <summary className="flex min-h-11 cursor-pointer items-center text-sm font-medium text-brand-ink">ประวัติแก้เวลา ({student.corrections?.length})</summary>
+          <ul className="divide-y divide-line rounded-xl border border-line bg-surface px-4">
+            {student.corrections?.map(log => (
+              <li key={log.id} className="space-y-1 py-3 text-sm">
+                <p className="font-semibold text-ink-strong">{log.actor} <span className="font-normal text-muted">· {log.at}</span></p>
+                <p className="tabular-nums text-muted">เดิม {log.before} → แก้เป็น {log.after}</p>
+                <p className="wrap-anywhere">เหตุผล {log.reason}</p>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
     </li>
+  );
+}
+
+function CorrectionForm({ student, date }: { student: SchoolEntryStudent; date: string }) {
+  const router = useRouter();
+  const [open, setOpen] = useState(false);
+  const [message, setMessage] = useState("");
+  const [pending, start] = useTransition();
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    setMessage("");
+    start(async () => {
+      try {
+        const result = await correctSchoolEntryAction(idleAction, form);
+        if (result.ok) {
+          toast.success(result.message ?? "บันทึกแล้ว");
+          setOpen(false);
+          router.refresh();
+        } else {
+          setMessage(result.message ?? "แก้ไขเวลาไม่สำเร็จ");
+        }
+      } catch {
+        setMessage("แก้ไขเวลาไม่สำเร็จ กรุณาอัปเดตผลสแกนแล้วลองอีกครั้ง");
+      }
+    });
+  }
+
+  return (
+    <>
+      <Button type="button" variant="ghost" className="mt-1 min-h-11 text-brand-ink" aria-expanded={open}
+        disabled={pending} onClick={() => setOpen(!open)}>
+        {open ? "ปิดฟอร์มแก้เวลา" : "แก้เวลาเข้า–ออก"}
+      </Button>
+      {open && (
+        <form onSubmit={submit} className="mt-2 rounded-xl border border-line bg-surface p-4" aria-label={`แก้เวลาเข้า–ออกของ ${student.name}`}>
+          <input type="hidden" name="studentId" value={student.studentId} />
+          <input type="hidden" name="date" value={date} />
+          <input type="hidden" name="revision" value={student.revision ?? ""} />
+          <fieldset disabled={pending} className="grid gap-3 sm:grid-cols-2">
+            <label className="grid gap-1 text-sm font-semibold">เวลาเข้า
+              <input type="time" name="checkIn" required defaultValue={student.checkInAt ?? ""} className="min-h-11 rounded-lg border border-line bg-card px-3" />
+            </label>
+            <label className="grid gap-1 text-sm font-semibold">เวลาออก
+              <input type="time" name="checkOut" defaultValue={student.checkOutAt ?? ""} className="min-h-11 rounded-lg border border-line bg-card px-3" />
+            </label>
+            <label className="grid gap-1 text-sm font-semibold sm:col-span-2">เหตุผลที่แก้ไข
+              <textarea name="reason" required maxLength={300} rows={2} className="rounded-lg border border-line bg-card p-3" />
+            </label>
+          </fieldset>
+          <p className="mt-2 text-xs text-muted">ใช้เวลาไทย การแก้เวลาเข้าอาจเปลี่ยนสถานะมาสายและคะแนนตามกติกาโรงเรียน</p>
+          {message && <p role="alert" className="mt-2 text-sm text-danger">{message}</p>}
+          <Button type="submit" className="mt-3 min-h-11" disabled={pending}>{pending ? "กำลังบันทึก…" : "บันทึกการแก้เวลา"}</Button>
+        </form>
+      )}
+    </>
   );
 }

@@ -61,7 +61,7 @@ export function findEntryEnrollmentKeys(termId: string, classroomIds: string[]) 
 export async function findEntries(termId: string, date: Date) {
   return prisma.schoolEntry.findMany({
     where: { termId, date, isDeleted: false },
-    select: { studentId: true, checkInAt: true, checkOutAt: true, isLate: true, method: true },
+    select: { id: true, studentId: true, checkInAt: true, checkOutAt: true, isLate: true, method: true, updatedAt: true },
   });
 }
 
@@ -129,4 +129,76 @@ export async function upsertCheckOut(termId: string, studentId: string, date: Da
     });
     if (entry.checkInAt) await reconcileGateAbsence(tx, termId, studentId, date);
   });
+}
+
+export async function correctEntry(input: {
+  termId: string; studentId: string; date: Date; advisorStaffId: string | null; actorId: string;
+  revision: string; checkInAt: Date; checkOutAt: Date | null; isLate: boolean; reason: string;
+}) {
+  const { termId, studentId, date } = input;
+  return prisma.$transaction(async tx => {
+    await lockAbsenceRound(tx, termId, date);
+    const enrollment = await tx.enrollment.findFirst({
+      where: {
+        termId, studentId, isDeleted: false, student: { isDeleted: false },
+        term: { isActive: true, isDeleted: false, startDate: { lte: date }, endDate: { gte: date } },
+        classroom: { isDeleted: false, ...(input.advisorStaffId ? { advisors: { some: { staffId: input.advisorStaffId } } } : {}) },
+      },
+      select: { id: true },
+    });
+    if (!enrollment) return { ok: false, message: "นักเรียนไม่อยู่ในห้องที่คุณดูแล หรือวันที่อยู่นอกภาคเรียนปัจจุบัน" };
+    const where = { studentId_date: { studentId, date } };
+    const before = await tx.schoolEntry.findUnique({ where });
+    if (before?.isDeleted || (before && before.termId !== termId) || (before?.updatedAt.toISOString() ?? "") !== input.revision) {
+      return { ok: false, message: "บันทึกมีการเปลี่ยนแปลง กรุณาอัปเดตผลสแกนแล้วลองอีกครั้ง" };
+    }
+    const sameMinute = (previous: Date | null | undefined, next: Date | null) =>
+      previous && next && Math.floor(previous.getTime() / 60000) === Math.floor(next.getTime() / 60000);
+    const checkInAt = sameMinute(before?.checkInAt, input.checkInAt) ? before!.checkInAt! : input.checkInAt;
+    const checkOutAt = sameMinute(before?.checkOutAt, input.checkOutAt) ? before!.checkOutAt : input.checkOutAt;
+    if (checkOutAt && checkOutAt < checkInAt) return { ok: false, message: "เวลาออกต้องไม่อยู่ก่อนเวลาเข้า" };
+    if (before?.checkInAt?.getTime() === checkInAt.getTime() && (before?.checkOutAt?.getTime() ?? null) === (checkOutAt?.getTime() ?? null)) {
+      return { ok: false, message: "เวลาเข้าและออกยังเหมือนเดิม" };
+    }
+    const data = {
+      checkInAt, checkOutAt, isLate: before?.checkInAt?.getTime() === checkInAt.getTime() ? before.isLate : input.isLate,
+      method: before?.checkInAt?.getTime() === checkInAt.getTime() ? before.method : "MANUAL" as const,
+    };
+    let entryId: string;
+    if (before) {
+      const changed = await tx.schoolEntry.updateMany({ where: { id: before.id, updatedAt: before.updatedAt, isDeleted: false }, data });
+      if (!changed.count) return { ok: false, message: "บันทึกมีการเปลี่ยนแปลง กรุณาอัปเดตผลสแกนแล้วลองอีกครั้ง" };
+      entryId = before.id;
+    } else {
+      entryId = (await tx.schoolEntry.create({ data: { ...data, studentId, termId, date }, select: { id: true } })).id;
+    }
+    if (before?.checkInAt?.getTime() !== checkInAt.getTime()) {
+      await syncLateBehaviorPoints(tx, termId, studentId, date, input.isLate, input.actorId);
+    } else {
+      await reconcileGateAbsence(tx, termId, studentId, date, input.actorId);
+    }
+    await tx.auditLog.create({ data: {
+      actorId: input.actorId, action: "attendance.gate.correct", targetType: "school-entry", targetId: entryId,
+      detail: JSON.stringify({ reason: input.reason, before: { in: before?.checkInAt ?? null, out: before?.checkOutAt ?? null },
+        after: { in: checkInAt, out: checkOutAt } }),
+    } });
+    return { ok: true, message: "บันทึกการแก้เวลาแล้ว" };
+  });
+}
+
+export async function findEntryCorrections(entryIds: string[]) {
+  if (!entryIds.length) return [];
+  const logs = await prisma.auditLog.findMany({
+    where: { targetType: "school-entry", targetId: { in: entryIds }, action: "attendance.gate.correct" },
+    select: { id: true, targetId: true, actorId: true, createdAt: true, detail: true },
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+  });
+  const actorIds = [...new Set(logs.flatMap(log => log.actorId ? [log.actorId] : []))];
+  const actors = actorIds.length ? await prisma.user.findMany({
+    where: { id: { in: actorIds } },
+    select: { id: true, email: true, staff: { select: { firstName: true, lastName: true } } },
+  }) : [];
+  const actorById = new Map(actors.map(actor => [actor.id, actor.staff
+    ? `${actor.staff.firstName} ${actor.staff.lastName}` : actor.email]));
+  return logs.map(log => ({ ...log, actorName: actorById.get(log.actorId ?? "") ?? "บัญชีเดิม" }));
 }

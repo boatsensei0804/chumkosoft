@@ -1,3 +1,5 @@
+import { getScanSetting } from "@/features/kiosk/repositories/kiosk-repository";
+import { formatBangkokTime } from "@/utils/thai-date";
 import Link from "next/link";
 import type { Metadata } from "next";
 import { ArrowRight, Clock3, ScanLine, UserCheck } from "lucide-react";
@@ -185,12 +187,16 @@ async function ClassMode({ selectedOfferingId, date, month, teacherScope }: Over
 }
 
 async function SchoolMode({ classroomId, date, month, teacherScope, filter }: RoomModeProps): Promise<React.ReactNode> {
-  const [rooms, calendar] = await Promise.all([
+  const [rooms, calendar, setting] = await Promise.all([
     getSchoolEntryOverview(date, teacherScope),
     getSchoolEntryCalendar(month, "", teacherScope),
+    getScanSetting(),
   ]);
+  const today = todayInBangkok();
+  const reviewDay = date <= today;
+  const expectExit = date < today || (date === today && formatBangkokTime(new Date()) >= (setting.dismissalTime ?? "16:30"));
   const selected = rooms.find((room) => room.id === classroomId);
-  const roster = selected ? await getSchoolEntryRoster(date, selected.id, teacherScope) : null;
+  const roster = selected ? await getSchoolEntryRoster(date, selected.id, teacherScope, true) : null;
   const preview = roster ? await getAbsencePreview(date, roster.students.map((student) => student.studentId)) : null;
   const totals = rooms.reduce((all, room) => ({
     total: all.total + room.total, present: all.present + room.present, late: all.late + room.late,
@@ -200,19 +206,26 @@ async function SchoolMode({ classroomId, date, month, teacherScope, filter }: Ro
     title: `ห้อง ${room.code}`,
     subtitle: room.gradeLevel,
     total: room.total,
-    note: `บันทึกออกแล้ว ${room.left.toLocaleString("th-TH")} คน`,
+    note: reviewDay
+      ? `ยังไม่พบเวลาเข้า ${room.total - room.present} คน${expectExit ? ` · มีเวลาเข้าแต่ยังไม่มีเวลาออก ${room.present - room.left} คน` : ""}`
+      : undefined,
     items: gateDistribution(room),
-    href: attendanceUrl("school", date, month, { classroom: room.id }),
+    href: attendanceUrl("school", date, month, { classroom: room.id, ...(reviewDay && { filter: "exceptions" }) }),
   }));
 
   return (
     <>
       <AttendanceDateOverview mode="school" month={month} selectedDate={date} days={calendar ?? []} distribution={gateDistribution(totals)} />
-      <AttendanceRoomCards cards={cards} />
+      <AttendanceRoomCards cards={cards} title="ตรวจบันทึกแยกตามห้อง" />
+      {teacherScope === null && (
+        <Link href="/dashboard/kiosk#zkteco" className="inline-flex min-h-11 items-center text-sm font-semibold text-brand-ink underline underline-offset-4">
+          ตรวจรายการจากเครื่องที่จับคู่รหัสนักเรียนไม่ได้
+        </Link>
+      )}
       {classroomId && (
         <AttendanceRosterDialog key={`school:${date}:${classroomId}`} title={selected ? `รายการเข้า–ออก ห้อง ${selected.code}` : "ไม่พบห้องเรียน"}
           description={attendanceDateLabel(date)} overviewHref={attendanceUrl("school", date, month)} returnFocusId={rosterTriggerId(classroomId)}>
-          {roster ? <SchoolEntryRoster roster={roster} month={month} filter={filter} preview={preview} canReviewRound={teacherScope === null} /> : (
+          {roster ? <SchoolEntryRoster roster={roster} month={month} filter={filter} preview={preview} canReviewRound={teacherScope === null} expectExit={expectExit} canCorrect={reviewDay} isToday={date === today} /> : (
             <PromptCard title="เปิดรายชื่อไม่ได้" message="เลือกห้องที่คุณรับผิดชอบในภาคเรียนปัจจุบัน" />
           )}
         </AttendanceRosterDialog>

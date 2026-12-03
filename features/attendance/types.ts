@@ -97,6 +97,8 @@ export interface ClassroomOption {
 export type SchoolEntryState = "ABSENT" | "IN" | "OUT";
 
 export interface SchoolEntryStudent {
+  revision?: string;
+  corrections?: { id: string; actor: string; at: string; before: string; after: string; reason: string }[];
   studentId: string;
   code: string;
   name: string;

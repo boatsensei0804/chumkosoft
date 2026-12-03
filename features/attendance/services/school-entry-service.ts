@@ -4,7 +4,8 @@ import * as repo from "@/features/attendance/repositories/school-entry-repositor
 import { getScanSetting } from "@/features/kiosk/repositories/kiosk-repository";
 import type { AttendanceCalendarDay, ClassroomOption, SchoolEntryRoster, SchoolEntryState, SchoolEntryStudent } from "@/features/attendance/types";
 import type { ActionResult } from "@/types/form";
-import { formatBangkokTime } from "@/utils/thai-date";
+import { z } from "zod";
+import { formatBangkokTime, formatThaiDate } from "@/utils/thai-date";
 
 /** Parses "yyyy-mm-dd" to a stable UTC-midnight Date. */
 function parseCalendarDate(iso: string): Date | null {
@@ -98,10 +99,11 @@ export async function getSchoolEntryOverview(dateISO: string, advisorStaffId?: s
     if (!room) continue;
     room.total += 1;
     const entry = byStudent.get(enrollment.studentId);
+    if (entry?.checkInAt && entry.checkOutAt) room.left += 1;
     if (!entry?.checkInAt) continue;
     room.present += 1;
     if (entry.isLate) room.late += 1;
-    if (entry.checkOutAt) room.left += 1;
+
   }
   return [...byRoom.values()];
 }
@@ -110,7 +112,7 @@ export async function getSchoolEntryOverview(dateISO: string, advisorStaffId?: s
  * Daily gate roster for a date (optionally one classroom).
  * `advisorStaffId` restricts to a teacher's advisory classrooms (null = admin, all).
  */
-export async function getSchoolEntryRoster(dateISO: string, classroomId: string, advisorStaffId?: string | null): Promise<SchoolEntryRoster | null> {
+export async function getSchoolEntryRoster(dateISO: string, classroomId: string, advisorStaffId?: string | null, includeCorrections = false): Promise<SchoolEntryRoster | null> {
   const date = parseCalendarDate(dateISO);
   if (!date) return null;
 
@@ -124,12 +126,41 @@ export async function getSchoolEntryRoster(dateISO: string, classroomId: string,
 
   const byStudent = new Map(entries.map((e) => [e.studentId, e]));
 
+  const corrections = new Map<string, NonNullable<SchoolEntryStudent["corrections"]>>();
+  if (includeCorrections) {
+    const entryIds = students.flatMap(student => {
+      const entry = byStudent.get(student.id);
+      return entry ? [entry.id] : [];
+    });
+    const logs = await repo.findEntryCorrections(entryIds);
+    for (const log of logs) {
+      if (!log.targetId || !log.detail) continue;
+      try {
+        const parsed = correctionDetail.safeParse(JSON.parse(log.detail));
+        if (!parsed.success) continue;
+        const items = corrections.get(log.targetId) ?? [];
+        items.push({
+          id: log.id, actor: log.actorName,
+          at: `${formatThaiDate(log.createdAt)} ${formatBangkokTime(log.createdAt)} น.`,
+          before: formatCorrectionTimes(parsed.data.before),
+          after: formatCorrectionTimes(parsed.data.after),
+          reason: parsed.data.reason,
+        });
+        corrections.set(log.targetId, items);
+      } catch {
+        continue;
+      }
+    }
+  }
+
   const roster: SchoolEntryStudent[] = students.map((s) => {
     const entry = byStudent.get(s.id);
     const checkInAt = entry?.checkInAt ? formatBangkokTime(entry.checkInAt) : null;
     const checkOutAt = entry?.checkOutAt ? formatBangkokTime(entry.checkOutAt) : null;
     const state: SchoolEntryState = checkOutAt ? "OUT" : checkInAt ? "IN" : "ABSENT";
     return {
+      revision: entry?.updatedAt?.toISOString() ?? "",
+      ...(includeCorrections && { corrections: corrections.get(entry?.id ?? "") ?? [] }),
       studentId: s.id,
       code: s.studentCode,
       name: formatName(s),
@@ -172,4 +203,31 @@ export async function checkOutStudent(studentId: string, dateISO: string, adviso
   if ("ok" in ctx) return ctx;
   await repo.upsertCheckOut(ctx.termId, studentId, ctx.date, new Date());
   return { ok: true, message: "บันทึกเวลาออกเรียบร้อย" };
+}
+
+const correctionTimes = z.object({ in: z.iso.datetime().nullable(), out: z.iso.datetime().nullable() });
+const correctionDetail = z.object({ reason: z.string(), before: correctionTimes, after: correctionTimes });
+
+function formatCorrectionTimes(times: z.infer<typeof correctionTimes>): string {
+  return `เข้า ${times.in ? formatBangkokTime(new Date(times.in)) : "—"} · ออก ${times.out ? formatBangkokTime(new Date(times.out)) : "—"}`;
+}
+
+export async function correctSchoolEntry(
+  input: { studentId: string; date: string; checkIn: string; checkOut: string; reason: string; revision: string },
+  advisorStaffId: string | null,
+  actorId: string,
+): Promise<ActionResult> {
+  const ctx = await resolveContext(input.studentId, input.date, advisorStaffId);
+  if ("ok" in ctx) return ctx;
+  const checkInAt = new Date(`${input.date}T${input.checkIn}:00+07:00`);
+  const checkOutAt = input.checkOut ? new Date(`${input.date}T${input.checkOut}:00+07:00`) : null;
+  if (checkInAt.getTime() > Date.now() || (checkOutAt && checkOutAt.getTime() > Date.now())) {
+    return { ok: false, message: "กรุณากรอกเวลาที่เกิดขึ้นแล้ว" };
+  }
+  if (checkOutAt && checkOutAt < checkInAt) return { ok: false, message: "เวลาออกต้องไม่อยู่ก่อนเวลาเข้า" };
+  const setting = await getScanSetting();
+  return repo.correctEntry({
+    ...ctx, studentId: input.studentId, advisorStaffId, actorId, checkInAt, checkOutAt,
+    isLate: input.checkIn >= setting.lateAfterTime, reason: input.reason, revision: input.revision,
+  });
 }
