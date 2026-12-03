@@ -95,12 +95,17 @@ export default async function DashboardOverviewPage({ searchParams }: {
             <span>{formatThaiWeekdayLong(now)} · {term}</span>
           </p>
         </div>
-        <Button asChild className="h-11">
-          <Link href={isAdmin ? `/dashboard/attendance?${new URLSearchParams({ mode: "homeroom", date, ...(currentRoom ? { classroom: currentRoom.classroomId } : {}) })}` : "/dashboard/attendance?mode=class"}>
-            <ClipboardCheck aria-hidden="true" />
-            {isAdmin ? "เปิดเช็คชื่อประจำห้อง" : "เช็คชื่อรายคาบ"}
-          </Link>
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button asChild variant="outline" className="h-11">
+            <Link href={`/dashboard/review?date=${date}`}>งานที่ต้องตรวจ <ArrowRight aria-hidden="true" /></Link>
+          </Button>
+          <Button asChild className="h-11">
+            <Link href={isAdmin ? `/dashboard/attendance?${new URLSearchParams({ mode: "homeroom", date, ...(currentRoom ? { classroom: currentRoom.classroomId } : {}) })}` : "/dashboard/attendance?mode=class"}>
+              <ClipboardCheck aria-hidden="true" />
+              {isAdmin ? "เปิดเช็คชื่อประจำห้อง" : "เช็คชื่อรายคาบ"}
+            </Link>
+          </Button>
+        </div>
       </header>
 
       <div className="grid min-w-0 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(250px,0.44fr)]">

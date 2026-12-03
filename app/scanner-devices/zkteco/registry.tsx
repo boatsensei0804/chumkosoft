@@ -314,7 +314,7 @@ function ScanRecords({ device }: { device: Device }) {
           </div>
         ) : <p className="border-t border-line px-4 py-4 text-sm text-muted">ยังไม่มีรายการเข้า–ออกจากเครื่องนี้</p>}
       </section>
-      <details className="group rounded-xl border border-line">
+      <details id={`queue-details-${device.id}`} className="group scroll-mt-24 rounded-xl border border-line">
         <summary className="flex min-h-11 cursor-pointer list-none flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3 [&::-webkit-details-marker]:hidden">
           <span className="font-semibold text-ink-strong">คิวรับข้อมูล</span>
           <span className="flex flex-1 flex-wrap gap-x-3 gap-y-1 text-xs text-muted">

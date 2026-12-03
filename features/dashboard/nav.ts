@@ -4,6 +4,7 @@ import {
   CalendarDays,
   CalendarX2,
   ClipboardCheck,
+  ListChecks,
   Database,
   GraduationCap,
   LayoutDashboard,
@@ -37,6 +38,7 @@ const navGroups: NavGroup[] = [
     icon: CalendarDays,
     openByDefault: true,
     items: [
+      { key: "daily-review", label: "งานที่ต้องตรวจ", href: "/dashboard/review", icon: ListChecks, available: true, roles: ["ADMIN", "TEACHER"] },
       { key: "attendance", label: "เช็คชื่อ", href: "/dashboard/attendance", icon: ClipboardCheck, available: true },
       { key: "timetable", label: "จัดตารางสอน", href: "/dashboard/timetable", icon: CalendarDays, available: true, roles: ["ADMIN"] },
       { key: "timetable-teacher", label: "ตารางสอนของฉัน", href: "/dashboard/timetable", icon: CalendarDays, available: true, roles: ["TEACHER"] },
