@@ -16,29 +16,55 @@ interface SidebarContentProps {
   compact?: boolean;
 }
 
+const mascotByPage: Record<string, string> = {
+  attendance: "attendance",
+  "daily-review": "attendance",
+  timetable: "attendance",
+  "timetable-teacher": "attendance",
+  "leave-requests": "attendance",
+  behavior: "attendance",
+  students: "students",
+  teachers: "staff",
+  classrooms: "learning",
+  courses: "learning",
+  rooms: "facilities",
+  kiosk: "scanner",
+  guardians: "communication",
+  line: "communication",
+  "my-line": "communication",
+  settings: "settings",
+};
+
 export default function SidebarContent({ user, onNavigate, compact = false }: SidebarContentProps): React.ReactNode {
   const pathname = usePathname();
   const groups = getNavGroups(user.role);
   const current = getCurrentNavItem(groups, pathname);
+  const mascot = mascotByPage[current?.key ?? ""] ?? "welcome";
 
   return (
     <div className="flex h-full flex-col bg-nav-surface text-nav-ink [&_a:focus-visible]:outline-sky-accent [&_summary:focus-visible]:outline-sky-accent">
-      <Link href="/dashboard" onClick={onNavigate} aria-label="Chumkosoft ภาพรวม" className={cn("flex h-17 shrink-0 items-center border-b border-nav-line focus-visible:-outline-offset-4", compact ? "mx-2 justify-center" : "mx-4")}>
-        <BrandMark inverse compact={compact} />
-      </Link>
-
-      <nav aria-label="เมนูหลัก" className={cn("flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto overscroll-contain py-4 [scrollbar-width:thin]", compact ? "px-2" : "px-3")}>
+      <header className={cn("shrink-0 border-b border-nav-line", compact ? "mx-2" : "bg-nav-hover")}>
+        <Link href="/dashboard" onClick={onNavigate} aria-label="Chumkosoft ภาพรวม"
+          className={cn("flex h-17 items-center focus-visible:-outline-offset-4", compact ? "justify-center" : "px-4", onNavigate && "pr-14")}>
+          <BrandMark inverse compact={compact} />
+        </Link>
         {!compact && (
-          <div aria-hidden="true" className="mb-1 grid h-24 shrink-0 place-items-center overflow-hidden rounded-xl border border-nav-line bg-nav-hover [@media(max-height:640px)]:hidden">
+          <div className="relative flex min-h-24 items-center overflow-hidden px-4 py-2 [@media(max-height:640px)]:hidden">
+            <p className="relative z-10 max-w-[54%] text-pretty text-sm font-semibold leading-snug text-nav-ink">
+              {current?.label ?? "ภาพรวม"}
+            </p>
             <Image
-              src="/mascot/dashboard/welcome.webp"
+              src={`/mascot/dashboard/${mascot}.webp`}
               alt=""
               width={112}
               height={112}
-              className="pointer-events-none size-22 object-contain"
+              className="pointer-events-none absolute inset-y-0 right-1 my-auto size-24 object-contain"
             />
           </div>
         )}
+      </header>
+
+      <nav aria-label="เมนูหลัก" className={cn("flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto overscroll-contain py-3 [scrollbar-width:thin]", compact ? "px-2" : "px-3")}>
         {groups.map((group, i) => {
           if (compact) return (
             <div key={group.label ?? "overview"} className={cn("shrink-0", i > 0 && "border-t border-nav-line pt-2")}>
