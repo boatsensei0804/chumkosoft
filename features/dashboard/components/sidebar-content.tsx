@@ -1,7 +1,6 @@
 "use client";
 
 import { BookOpen, ChevronDown } from "lucide-react";
-import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import SidebarNav from "./sidebar-nav";
@@ -16,30 +15,10 @@ interface SidebarContentProps {
   compact?: boolean;
 }
 
-const mascotByPage: Record<string, string> = {
-  attendance: "attendance",
-  "daily-review": "attendance",
-  timetable: "attendance",
-  "timetable-teacher": "attendance",
-  "leave-requests": "attendance",
-  behavior: "attendance",
-  students: "students",
-  teachers: "staff",
-  classrooms: "learning",
-  courses: "learning",
-  rooms: "facilities",
-  kiosk: "scanner",
-  guardians: "communication",
-  line: "communication",
-  "my-line": "communication",
-  settings: "settings",
-};
-
 export default function SidebarContent({ user, onNavigate, compact = false }: SidebarContentProps): React.ReactNode {
   const pathname = usePathname();
   const groups = getNavGroups(user.role);
   const current = getCurrentNavItem(groups, pathname);
-  const mascot = mascotByPage[current?.key ?? ""] ?? "welcome";
 
   return (
     <div className="flex h-full flex-col bg-nav-surface text-nav-ink [&_a:focus-visible]:outline-sky-accent [&_summary:focus-visible]:outline-sky-accent">
@@ -48,20 +27,6 @@ export default function SidebarContent({ user, onNavigate, compact = false }: Si
           className={cn("flex h-17 items-center focus-visible:-outline-offset-4", compact ? "justify-center" : "px-4", onNavigate && "pr-14")}>
           <BrandMark inverse compact={compact} />
         </Link>
-        {!compact && (
-          <div className="relative flex min-h-24 items-center overflow-hidden px-4 py-2 [@media(max-height:640px)]:hidden">
-            <p className="relative z-10 max-w-[54%] text-pretty text-sm font-semibold leading-snug text-nav-ink">
-              {current?.label ?? "ภาพรวม"}
-            </p>
-            <Image
-              src={`/mascot/dashboard/${mascot}.webp`}
-              alt=""
-              width={112}
-              height={112}
-              className="pointer-events-none absolute inset-y-0 right-1 my-auto size-24 object-contain"
-            />
-          </div>
-        )}
       </header>
 
       <nav aria-label="เมนูหลัก" className={cn("flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto overscroll-contain py-3 [scrollbar-width:thin]", compact ? "px-2" : "px-3")}>
