@@ -112,7 +112,7 @@ async function readRows(tx: Prisma.TransactionClient, table: Table, predicate: P
   const fields = [...keys(table), ...(table === "Enrollment" ? ["studentId", "termId"] : []), ...(table === "FaceTemplate" ? ["imageKey"] : [])];
   const selected = fields.map(field => Prisma.sql`${column(field)}::text AS ${column(field)}`);
   return tx.$queryRaw<Row[]>`
-    SELECT ${Prisma.join(selected)}, ${"id" === fields[0] && table !== "AuditLog" ? Prisma.sql`xmin::text` : Prisma.sql`xmin::text`} AS revision
+    SELECT ${Prisma.join(selected)}, xmin::text AS revision
     FROM ${column(table)} WHERE ${predicate}
     ORDER BY ${Prisma.join(keys(table).map(column))}
     FOR UPDATE
@@ -209,8 +209,9 @@ export async function retryLinkedFileCleanup(actorId: string): Promise<LinkedTra
     return { ok: false, message: "บัญชีนี้ไม่มีสิทธิ์จัดการระบบแล้ว" };
   }
   const jobs = await prisma.auditLog.findMany({ where: { action: cleanupAction }, select: cleanupSchema, orderBy: { createdAt: "asc" }, take: 10 });
-  const remaining = (await Promise.all(jobs.map(removeQueuedFiles))).reduce((count, value) => count + value, 0);
-  return { ok: !remaining, message: remaining ? `ไฟล์ ${remaining} รายการยังลบไม่สำเร็จ กรุณาลองใหม่` : "ลบไฟล์ของชุดที่เลือกแล้ว" };
+  await Promise.all(jobs.map(removeQueuedFiles));
+  const remaining = await countLinkedFileCleanup();
+  return { ok: !remaining, message: remaining ? `ยังเหลือไฟล์จาก ${remaining} ชุด กรุณาลองใหม่` : "ลบไฟล์ที่ค้างไว้แล้ว" };
 }
 
 export async function purgeLinkedTrash(actorId: string, kind: TrashKind, id: string, token?: string): Promise<LinkedTrashResult> {

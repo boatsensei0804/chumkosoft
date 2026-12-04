@@ -56,24 +56,24 @@ export async function listArchivedRecords(kind: TrashKind, page: number, parent?
     case "course": return (await prisma.course.findMany({ ...query, select: { ...row, code: true, name: true } }))
       .map(({ code, name, ...record }) => ({ ...record, label: `${originalCode(code, record.id)} · ${name}` }));
     case "room": return (await prisma.room.findMany({ ...query, select: { ...row, code: true, name: true } }))
-      .map(({ code, name, ...record }) => ({ ...record, label: [code, name].filter(Boolean).join(" · ") }));
+      .map(({ code, name, ...record }) => ({ ...record, label: [originalCode(code, record.id), name].filter(Boolean).join(" · ") }));
     case "classroom": return (await prisma.classroom.findMany({
       ...query, select: { ...row, code: true, academicYear: { select: { buddhistYear: true } } },
-    })).map(({ code, academicYear, ...record }) => ({ ...record, label: `${code} · ${academicYear.buddhistYear}` }));
+    })).map(({ code, academicYear, ...record }) => ({ ...record, label: `${originalCode(code, record.id)} · ${academicYear.buddhistYear}` }));
     case "offering": return (await prisma.courseOffering.findMany({
-      ...query, where: { ...deleted, ...(parent && parent.kind !== "student" && offeringReference(parent)) }, select: { ...row, course: { select: { code: true } }, classroom: { select: { code: true } }, term: { select: { name: true } } },
-    })).map(({ course, classroom, term, ...record }) => ({ ...record, label: `${course.code} · ${classroom.code} · ${term.name}` }));
+      ...query, where: { ...deleted, ...(parent && parent.kind !== "student" && offeringReference(parent)) }, select: { ...row, course: { select: { id: true, code: true } }, classroom: { select: { id: true, code: true } }, term: { select: { name: true } } },
+    })).map(({ course, classroom, term, ...record }) => ({ ...record, label: `${originalCode(course.code, course.id)} · ${originalCode(classroom.code, classroom.id)} · ${term.name}` }));
     case "slot": return (await prisma.timetableSlot.findMany({
-      ...query, where: { ...deleted, ...(parent && parent.kind !== "student" && slotReference(parent)) }, select: { ...row, dayOfWeek: true, period: { select: { label: true } }, classroom: { select: { code: true } }, courseOffering: { select: { course: { select: { code: true } } } }, term: { select: { name: true } } },
+      ...query, where: { ...deleted, ...(parent && parent.kind !== "student" && slotReference(parent)) }, select: { ...row, dayOfWeek: true, period: { select: { label: true } }, classroom: { select: { id: true, code: true } }, courseOffering: { select: { course: { select: { id: true, code: true } } } }, term: { select: { name: true } } },
     })).map(({ dayOfWeek, period, classroom, courseOffering, term, ...record }) => ({
-      ...record, label: `${courseOffering.course.code} · ${classroom.code} · ${slotDays[dayOfWeek]} ${period.label} · ${term.name}`,
+      ...record, label: `${originalCode(courseOffering.course.code, courseOffering.course.id)} · ${originalCode(classroom.code, classroom.id)} · ${slotDays[dayOfWeek]} ${period.label} · ${term.name}`,
     }));
     case "student": return (await prisma.student.findMany({ ...query, select: { ...row, studentCode: true, firstName: true, lastName: true } }))
       .map(({ id, deletedAt, ...person }) => ({ id, deletedAt, label: `${originalCode(person.studentCode, id)} · ${name(person)}` }));
     case "staff": return (await prisma.staff.findMany({ ...query, select: { ...row, staffCode: true, firstName: true, lastName: true } }))
       .map(({ id, deletedAt, ...person }) => ({ id, deletedAt, label: `${originalCode(person.staffCode, id)} · ${name(person)}` }));
-    case "guardian": return (await prisma.guardian.findMany({ ...query, where: { ...deleted, ...(parent?.kind === "student" && { studentId: parent.id }) }, select: { ...row, fullName: true, student: { select: { studentCode: true } } } }))
-      .map(({ fullName, student, ...record }) => ({ ...record, label: `${fullName} · ${student.studentCode}` }));
+    case "guardian": return (await prisma.guardian.findMany({ ...query, where: { ...deleted, ...(parent?.kind === "student" && { studentId: parent.id }) }, select: { ...row, fullName: true, student: { select: { id: true, studentCode: true } } } }))
+      .map(({ fullName, student, ...record }) => ({ ...record, label: `${fullName} · ${originalCode(student.studentCode, student.id)}` }));
     case "enrollment": return (await prisma.enrollment.findMany({
       ...query, where: { ...deleted, ...(parent?.kind === "classroom" && { classroomId: parent.id }), ...(parent?.kind === "student" && { studentId: parent.id }) },
       select: { ...row, student: { select: { firstName: true, lastName: true } }, term: { select: { name: true } }, classroom: { select: { id: true, code: true } } },

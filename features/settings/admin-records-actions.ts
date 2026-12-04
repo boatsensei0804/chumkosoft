@@ -5,8 +5,9 @@ import { z } from "zod";
 import { runAction } from "@/lib/action-error";
 import { requireRoles } from "@/lib/dal";
 import type { ActionResult } from "@/types/form";
-import { isTrashKind, parseArchiveParent } from "./admin-records";
-import { archiveStudentTrashLinks, changeAdminAccount, listArchivedRecords, trashPageSize, purgeArchivedRecord, purgeTrash, saveAdminAccount, type BulkTrashResult, type PurgeResult, type StudentRelatedArchiveResult } from "./services/admin-records-service";
+import { isTrashKind } from "./admin-records";
+import { changeAdminAccount, purgeTrash, saveAdminAccount, type BulkTrashResult } from "./services/admin-records-service";
+import { purgeLinkedTrash, retryLinkedFileCleanup, type LinkedTrashResult } from "./services/linked-trash-service";
 
 const idSchema = z.string().trim().min(1).max(100);
 const changes = z.enum(["enable", "disable", "archive", "restore"]);
@@ -17,38 +18,26 @@ function revalidateRecords() {
   revalidatePath("/dashboard", "layout");
 }
 
-export async function purgeRecordAction(kind: string, id: string, relatedToken?: string): Promise<PurgeResult> {
+export async function purgeLinkedRecordAction(kind: string, id: string, token?: string): Promise<LinkedTrashResult> {
   return runAction(async () => {
     const actor = await requireRoles(["ADMIN"]);
     if (!isTrashKind(kind) || !idSchema.safeParse(id).success) return { ok: false, message: "รายการไม่ถูกต้อง" };
-    if (relatedToken !== undefined && (typeof relatedToken !== "string" || !/^[a-f0-9]{64}$/u.test(relatedToken))) {
-      return { ok: false, message: "ชุดรายการไม่ถูกต้อง กรุณาตรวจสอบอีกครั้ง" };
+    if (token !== undefined && !z.string().regex(/^[a-f0-9]{64}$/u).safeParse(token).success) {
+      return { ok: false, message: "ข้อมูลยืนยันไม่ถูกต้อง กรุณาเปิดตรวจอีกครั้ง" };
     }
-    const result = await purgeArchivedRecord(actor.id, kind, id, relatedToken);
+    const result = await purgeLinkedTrash(actor.id, kind, id, token);
     if (result.ok) revalidateRecords();
     return result;
   });
 }
 
-export async function archiveStudentTrashLinksAction(id: string, token?: string): Promise<StudentRelatedArchiveResult> {
+export async function retryTrashFilesAction(): Promise<LinkedTrashResult> {
   return runAction(async () => {
     const actor = await requireRoles(["ADMIN"]);
-    if (!idSchema.safeParse(id).success || (token !== undefined && !z.string().regex(/^[a-f0-9]{64}$/u).safeParse(token).success)) {
-      return { ok: false, message: "รายการไม่ถูกต้อง กรุณาเปิดตรวจอีกครั้ง" };
-    }
-    const result = await archiveStudentTrashLinks(actor.id, id, token);
-    if (result.ok) revalidateRecords();
+    const result = await retryLinkedFileCleanup(actor.id);
+    revalidateRecords();
     return result;
   });
-}
-
-export async function listRelatedTrashAction(kind: string, parent: string, page: number) {
-  await requireRoles(["ADMIN"]);
-  if (!isTrashKind(kind) || !Number.isSafeInteger(page) || page < 1 || page > 100_000) return null;
-  const scope = parseArchiveParent(parent, kind);
-  if (!scope) return null;
-  const rows = await listArchivedRecords(kind, page, scope);
-  return { rows: rows.slice(0, trashPageSize), hasNext: rows.length > trashPageSize };
 }
 
 export async function changeAdminAction(id: string, change: string): Promise<ActionResult> {

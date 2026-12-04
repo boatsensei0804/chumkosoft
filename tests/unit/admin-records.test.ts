@@ -1,15 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { changeAdminAccount, purgeArchivedRecord, purgeTrash } from "@/features/settings/services/admin-records-service";
+import { changeAdminAccount, listArchivedRecords, purgeArchivedRecord, purgeTrash } from "@/features/settings/services/admin-records-service";
 
 const db = vi.hoisted(() => ({
   $executeRaw: vi.fn(), $queryRaw: vi.fn(), user: { findFirst: vi.fn(), count: vi.fn(), updateMany: vi.fn(), deleteMany: vi.fn() },
   student: { deleteMany: vi.fn(), findUnique: vi.fn() },
   enrollment: { count: vi.fn(), findMany: vi.fn(), deleteMany: vi.fn() },
   guardian: { count: vi.fn(), findMany: vi.fn(), deleteMany: vi.fn() },
-  classroom: { deleteMany: vi.fn(), findUnique: vi.fn() },
+  classroom: { deleteMany: vi.fn(), findUnique: vi.fn(), findMany: vi.fn() },
   course: { deleteMany: vi.fn(), findUnique: vi.fn() }, courseOffering: { count: vi.fn(), findMany: vi.fn(), deleteMany: vi.fn() }, timetableSlot: { findMany: vi.fn(), deleteMany: vi.fn() }, auditLog: { create: vi.fn() },
 }));
-vi.mock("@/lib/prisma", () => ({ default: { $transaction: (run: (tx: typeof db) => unknown) => run(db) } }));
+vi.mock("@/lib/prisma", () => ({ default: { classroom: db.classroom, $transaction: (run: (tx: typeof db) => unknown) => run(db) } }));
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -19,6 +19,14 @@ beforeEach(() => {
 });
 
 describe("administrator data management", () => {
+  it("shows the original classroom code in the trash", async () => {
+    db.classroom.findMany.mockResolvedValue([
+      { id: "room-a", deletedAt: null, code: "ห้องทดสอบ::deleted::room-a", academicYear: { buddhistYear: 2569 } },
+      { id: "room-b", deletedAt: null, code: "ม.4/2", academicYear: { buddhistYear: 2569 } },
+    ]);
+    expect((await listArchivedRecords("classroom", 1)).map(row => row.label)).toEqual(["ห้องทดสอบ · 2569", "ม.4/2 · 2569"]);
+  });
+
   it("cannot disable its own admin account", async () => {
     expect((await changeAdminAccount("actor", "actor", "disable")).ok).toBe(false);
     expect(db.user.updateMany).not.toHaveBeenCalled();

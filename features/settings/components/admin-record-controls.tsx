@@ -8,202 +8,115 @@ import ConfirmDialog from "@/components/ui/confirm-dialog";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import AcademicArchiveDialog from "@/features/academic-records/archive-dialog";
-import { isAcademicRecordKind } from "@/features/academic-records/types";
 import { idleAction, type ActionResult } from "@/types/form";
 import { trashHref, trashKinds, type AdminChange, type TrashKind, type TrashScope } from "../admin-records";
-import type { BulkTrashResult, PurgeResult } from "../services/admin-records-service";
-import { archiveStudentTrashLinksAction, changeAdminAction, listRelatedTrashAction, purgeRecordAction, purgeTrashAction, saveAdminAction } from "../admin-records-actions";
-
-type RecordOperation = { change: AdminChange } | { purge: TrashKind };
+import type { BulkTrashResult } from "../services/admin-records-service";
+import type { LinkedTrashResult } from "../services/linked-trash-service";
+import { changeAdminAction, purgeLinkedRecordAction, purgeTrashAction, retryTrashFilesAction, saveAdminAction } from "../admin-records-actions";
 
 const captions: Record<AdminChange, string> = {
   enable: "เปิดใช้งาน", disable: "ปิดใช้งาน", archive: "ย้ายไปถังขยะ", restore: "กู้บัญชี",
 };
 
-export function RecordActionButton({ operation, id, item, onRemoved }: { operation: RecordOperation; id: string; item: string; onRemoved?: () => void }): React.ReactNode {
-  const [confirmation, setConfirmation] = useState<"single" | "related" | null>(null);
-  const [pending, startTransition] = useTransition();
-  const [failure, setFailure] = useState<PurgeResult | null>(null);
-  const [archiveOpen, setArchiveOpen] = useState(false);
-  const references = failure?.references ?? [];
-  const related = failure?.related;
-  const purge = "purge" in operation;
-  const destructive = purge || ("change" in operation && operation.change === "archive");
-  const label = purge ? "ลบถาวร" : captions[operation.change];
-  const includingRelated = confirmation === "related" && related;
-  const confirmLabel = includingRelated ? "ลบถาวรพร้อมรายการที่เกี่ยวข้อง" : label;
-  const message = includingRelated
-    ? "guardians" in includingRelated
-      ? `ลบ “${item}” พร้อม${[
-        includingRelated.enrollments > 0 && `การลงทะเบียนเรียนในถังขยะ ${includingRelated.enrollments} รายการ`,
-        includingRelated.guardians > 0 && `ข้อมูลผู้ปกครองในถังขยะ ${includingRelated.guardians} รายการ`,
-      ].filter(Boolean).join(" และ")} ทั้งชุดจะกู้คืนไม่ได้`
-      : `ลบ “${item}” พร้อม${[
-        includingRelated.offerings > 0 && `รายการเปิดสอน ${includingRelated.offerings} รายการ`,
-        includingRelated.slots > 0 && `คาบสอน ${includingRelated.slots} คาบ`,
-        (includingRelated.enrollments ?? 0) > 0 && `การลงทะเบียนเรียน ${includingRelated.enrollments} รายการ`,
-      ].filter(Boolean).join(" และ")} ในถังขยะ ทั้งชุดจะกู้คืนไม่ได้`
-    : purge
-    ? `ลบ “${item}” ออกจากระบบถาวร รายการที่ลบแล้วจะกู้คืนไม่ได้`
-    : `${label}บัญชี ${item}${operation.change === "restore" ? " บัญชีจะยังปิดใช้งานหลังการกู้คืน" : ""}`;
+export function RecordActionButton({ change, id, item }: { change: AdminChange; id: string; item: string }): React.ReactNode {
+  const [open, setOpen] = useState(false);
+  const [pending, start] = useTransition();
+  const label = captions[change];
+  const destructive = change === "archive";
 
-  function confirm(): void {
-    startTransition(async () => {
-      let result: PurgeResult;
+  function confirm() {
+    start(async () => {
       try {
-        result = "purge" in operation
-          ? await purgeRecordAction(operation.purge, id, includingRelated ? includingRelated.token : undefined)
-          : await changeAdminAction(id, operation.change);
+        const result = await changeAdminAction(id, change);
+        if (result.ok) toast.success(result.message);
+        else toast.error(result.message ?? "ดำเนินการไม่สำเร็จ");
       } catch {
-        result = { ok: false, message: "ไม่ได้รับผลการดำเนินการ กรุณาโหลดหน้าใหม่เพื่อตรวจสอบ" };
+        toast.error("ไม่ได้รับผลการดำเนินการ กรุณาโหลดหน้าใหม่เพื่อตรวจสอบ");
+      } finally {
+        setOpen(false);
       }
-      setFailure(purge && !result.ok ? result : null);
-      if (result.ok) {
-        toast.success(result.message);
-        if (purge) onRemoved?.();
-      }
-      else if (!purge) toast.error(result.message ?? "ดำเนินการไม่สำเร็จ");
-      setConfirmation(purge && result.related ? "related" : null);
     });
   }
 
   return <>
-    <Button variant={destructive ? "destructive" : "outline"} className="min-h-10" disabled={pending} onClick={() => setConfirmation("single")}>{label}</Button>
-    <ConfirmDialog open={confirmation !== null} title={confirmLabel} message={message} pending={pending} destructive={destructive}
-      confirmLabel={confirmLabel} onClose={() => setConfirmation(null)} onConfirm={confirm} />
-    {purge && failure && (
-      <div role="alert" className="w-full rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950">
-        <p className="font-semibold">{failure.message ?? "ดำเนินการไม่สำเร็จ"}</p>
-        {references.length > 0 && <ul className="mt-1 space-y-1">
-          {references.map(({ label, count, archived, trashKind }) => (
-            <li key={label}>
-              {label} {count.toLocaleString("th-TH")} รายการ
-              {archived !== undefined && <> · ยังอยู่นอกถังขยะ {(count - archived).toLocaleString("th-TH")} รายการ</>}
-              {trashKind && (archived ?? 0) > 0 && (
-                <RelatedTrashList kind={trashKind} parent={`${operation.purge}:${id}`} />
-              )}
-            </li>
-          ))}
-        </ul>}
-        {related && <Button size="sm" variant="destructive" className="mt-3 h-auto min-h-10 whitespace-normal"
-          disabled={pending} onClick={() => setConfirmation("related")}>
-          ตรวจสอบและยืนยันลบพร้อมรายการที่เกี่ยวข้อง
-        </Button>}
-        {operation.purge === "student" && references.some(ref => ref.archived !== undefined && ref.count > ref.archived) && (
-          <StudentRelatedArchiveButton id={id} onArchived={() => setFailure(null)} />
-        )}
-        {!related && isAcademicRecordKind(operation.purge) && references.some(({ trashKind }) => trashKind) && (
-          <Button size="sm" variant="outline" className="mt-3 h-auto min-h-10 whitespace-normal" onClick={() => setArchiveOpen(true)}>
-            ย้ายรายการที่เกี่ยวข้องไปถังขยะ
-          </Button>
-        )}
-      </div>
-    )}
-    {archiveOpen && purge && isAcademicRecordKind(operation.purge) && (
-      <AcademicArchiveDialog kind={operation.purge} id={id} label={item} relatedOnly
-        onClose={() => setArchiveOpen(false)} onArchived={() => setFailure(null)} />
-    )}
+    <Button variant={destructive ? "destructive" : "outline"} className="min-h-10" disabled={pending} onClick={() => setOpen(true)}>{label}</Button>
+    <ConfirmDialog open={open} title={label} message={`${label}บัญชี ${item}${change === "restore" ? " บัญชีจะยังปิดใช้งานหลังการกู้คืน" : ""}`}
+      pending={pending} destructive={destructive} confirmLabel={label} onClose={() => setOpen(false)} onConfirm={confirm} />
   </>;
 }
 
-function StudentRelatedArchiveButton({ id, onArchived }: { id: string; onArchived: () => void }) {
+export function LinkedTrashButton({ kind, id, item }: { kind: TrashKind; id: string; item: string }): React.ReactNode {
   const [open, setOpen] = useState(false);
-  const [result, setResult] = useState<Awaited<ReturnType<typeof archiveStudentTrashLinksAction>> | null>(null);
+  const [result, setResult] = useState<LinkedTrashResult | null>(null);
   const [pending, start] = useTransition();
   const preview = result?.preview;
+  const count = preview?.rows.reduce((total, row) => total + row.count, 0) ?? 0;
 
   function submit(token?: string) {
     start(async () => {
       try {
-        const next = await archiveStudentTrashLinksAction(id, token);
+        const next = await purgeLinkedRecordAction(kind, id, token);
         setResult(next);
         if (next.ok) {
           toast.success(next.message);
           setOpen(false);
-          onArchived();
         }
       } catch {
-        setResult({ ok: false, message: "ดำเนินการไม่สำเร็จ กรุณาโหลดหน้าใหม่แล้วตรวจอีกครั้ง" });
+        setResult({ ok: false, message: "ไม่ได้รับผลการดำเนินการ กรุณาโหลดหน้าใหม่เพื่อตรวจสอบ" });
       }
     });
   }
 
-  return (
-    <Dialog open={open} onOpenChange={next => { if (!pending) setOpen(next); }}>
-      <DialogTrigger asChild>
-        <Button type="button" size="sm" variant="outline" className="mt-3 min-h-10"
-          onClick={() => { setResult(null); submit(); }}>ย้ายข้อมูลที่เกี่ยวข้องลงถังขยะ</Button>
-      </DialogTrigger>
-      <DialogContent showCloseButton={false}>
-        <DialogHeader>
-          <DialogTitle>ย้ายข้อมูลที่เกี่ยวข้องลงถังขยะ</DialogTitle>
-          <DialogDescription>ย้ายรายการผู้ปกครองและการลงทะเบียนที่ไม่มีประวัติอ้างอิงของนักเรียนคนนี้</DialogDescription>
-        </DialogHeader>
-        {preview && <p className="rounded-lg bg-surface p-3 text-sm">ผู้ปกครอง {preview.guardians} รายการ · การลงทะเบียน {preview.enrollments} รายการ</p>}
-        <p role="status" className="text-sm text-muted">{pending ? "กำลังดำเนินการ…" : result?.message}</p>
-        <DialogFooter>
-          <Button type="button" variant="outline" disabled={pending} onClick={() => setOpen(false)}>ปิด</Button>
-          {preview && <Button type="button" disabled={pending} onClick={() => submit(preview.token)}>ยืนยันย้ายลงถังขยะ</Button>}
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  );
+  return <Dialog open={open} onOpenChange={next => {
+    if (pending) return;
+    setOpen(next);
+    if (next) {
+      setResult(null);
+      submit();
+    }
+  }}>
+    <DialogTrigger asChild>
+      <Button type="button" variant="outline" className="min-h-11 text-destructive" aria-label={`ตรวจรายการที่จะลบ · ${item}`}>ตรวจและลบถาวร</Button>
+    </DialogTrigger>
+    <DialogContent showCloseButton={false} className="max-h-[85dvh] overflow-y-auto overscroll-contain">
+      <DialogHeader>
+        <DialogTitle>ตรวจรายการที่จะลบ</DialogTitle>
+        <DialogDescription className="wrap-anywhere">{trashKinds[kind]} · {item}</DialogDescription>
+      </DialogHeader>
+      {preview && <>
+        <p className="rounded-lg border border-warning bg-warning-soft p-3 text-sm text-ink">การลบครั้งนี้รวมรายการที่เกี่ยวข้องแม้ยังอยู่นอกถังขยะ เมื่อลบแล้วจะกู้คืนไม่ได้</p>
+        <dl className="divide-y divide-line rounded-lg border border-line px-3 text-sm">
+          {preview.rows.map(({ label, count }) => <div key={label} className="flex justify-between gap-3 py-2">
+            <dt className="wrap-anywhere">{label}</dt><dd className="shrink-0 tabular-nums">{count.toLocaleString("th-TH")} รายการ</dd>
+          </div>)}
+        </dl>
+        {preview.files > 0 && <p className="text-sm text-muted">ไฟล์รูปที่จะลบ {preview.files.toLocaleString("th-TH")} ไฟล์</p>}
+        {preview.detached > 0 && <p className="text-sm text-muted">ตัดการเชื่อมโยง {preview.detached.toLocaleString("th-TH")} จุด โดยเก็บรายการปลายทางไว้</p>}
+      </>}
+      {(pending || result?.message) && <p role="status" className="text-sm text-muted">
+        {pending ? preview ? "กำลังลบข้อมูล…" : "กำลังตรวจรายการที่เกี่ยวข้อง…" : result?.message}
+      </p>}
+      <DialogFooter>
+        <Button type="button" variant="outline" disabled={pending} onClick={() => setOpen(false)}>{preview ? "ยกเลิก" : "ปิด"}</Button>
+        {preview && <Button type="button" variant="destructive" disabled={pending} onClick={() => submit(preview.token)}>
+          ยืนยันลบถาวร {count.toLocaleString("th-TH")} รายการ
+        </Button>}
+      </DialogFooter>
+    </DialogContent>
+  </Dialog>;
 }
 
-function RelatedTrashList({ kind, parent }: { kind: TrashKind; parent: string }) {
-  const [open, setOpen] = useState(false);
-  const [page, setPage] = useState(1);
-  const [result, setResult] = useState<Awaited<ReturnType<typeof listRelatedTrashAction>>>(null);
-  const [error, setError] = useState("");
+export function TrashFileCleanupButton() {
   const [pending, start] = useTransition();
-
-  function load(target: number) {
-    setError("");
-    start(async () => {
-      try {
-        const next = await listRelatedTrashAction(kind, parent, target);
-        if (!next) throw new Error("Related trash unavailable");
-        setResult(next);
-        setPage(target);
-      } catch {
-        setError("เปิดรายการที่เกี่ยวข้องไม่ได้ กรุณาลองอีกครั้ง");
-      }
-    });
-  }
-
-  return (
-    <div className="mt-1">
-      <Button type="button" variant="outline" size="sm" className="min-h-10" aria-expanded={open}
-        onClick={() => { setOpen(!open); if (!open) load(1); }}>
-        {open ? "ซ่อนรายการในถังขยะ" : "เปิดรายการและลบตรงนี้"}
-      </Button>
-      {open && (
-        <div className="mt-2 rounded-lg border border-line bg-card p-3 text-ink">
-          {pending && <p role="status" className="text-muted">กำลังโหลดรายการ…</p>}
-          {error && <div role="alert"><p>{error}</p><Button type="button" variant="ghost" onClick={() => load(page)}>ลองใหม่</Button></div>}
-          {!pending && !error && result && (
-            <>
-              {result.rows.length ? (
-                <ul className="divide-y divide-line">
-                  {result.rows.map(row => (
-                    <li key={row.id} className="flex flex-wrap items-start gap-2 py-2">
-                      <span className="min-w-0 flex-1 wrap-anywhere">{row.label}</span>
-                      <RecordActionButton operation={{ purge: kind }} id={row.id} item={row.label} onRemoved={() => load(page)} />
-                    </li>
-                  ))}
-                </ul>
-              ) : <p className="text-muted">ไม่มีรายการที่เกี่ยวข้องในหน้านี้</p>}
-              {(page > 1 || result.hasNext) && <div className="mt-2 flex gap-2">
-                {page > 1 && <Button type="button" variant="outline" onClick={() => load(page - 1)}>ก่อนหน้า</Button>}
-                {result.hasNext && <Button type="button" variant="outline" onClick={() => load(page + 1)}>ถัดไป</Button>}
-              </div>}
-            </>
-          )}
-        </div>
-      )}
-    </div>
-  );
+  return <Button type="button" variant="outline" disabled={pending} onClick={() => start(async () => {
+    try {
+      const result = await retryTrashFilesAction();
+      if (result.ok) toast.success(result.message);
+      else toast.error(result.message);
+    } catch {
+      toast.error("ตรวจผลการลบไฟล์ไม่ได้ กรุณาลองอีกครั้ง");
+    }
+  })}>{pending ? "กำลังลบไฟล์…" : "ลองลบไฟล์อีกครั้ง"}</Button>;
 }
 
 export function BulkTrashButton({ scope }: { scope: TrashScope }): React.ReactNode {
@@ -236,7 +149,7 @@ export function BulkTrashButton({ scope }: { scope: TrashScope }): React.ReactNo
     <DialogContent showCloseButton={false} className="max-h-[85dvh] overflow-y-auto">
       <DialogHeader>
         <DialogTitle>{title}</DialogTitle>
-        <DialogDescription>รายการที่ลบแล้วจะกู้คืนไม่ได้ ระบบจะเก็บรายการที่ยังเชื่อมกับข้อมูลที่ต้องรักษาไว้</DialogDescription>
+        <DialogDescription>รายการที่ลบแล้วจะกู้คืนไม่ได้ รายการที่มีข้อมูลอ้างอิงให้เปิดตรวจและยืนยันจากแถวนั้น</DialogDescription>
       </DialogHeader>
       {preview && <ul className="grid gap-2 rounded-xl bg-surface p-3 text-sm">
         {preview.groups.map(({ kind, count }) => (

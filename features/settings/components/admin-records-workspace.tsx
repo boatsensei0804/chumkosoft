@@ -2,8 +2,9 @@ import Link from "next/link";
 import { ArrowRight, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { isTrashKind, parseArchiveParent, trashHref, trashKinds, type ArchivedRecord, type TrashKind } from "@/features/settings/admin-records";
-import { AdminAccountDialog, BulkTrashButton, RecordActionButton } from "@/features/settings/components/admin-record-controls";
+import { AdminAccountDialog, BulkTrashButton, LinkedTrashButton, RecordActionButton, TrashFileCleanupButton } from "@/features/settings/components/admin-record-controls";
 import { listAdminAccounts, listArchivedRecords, trashPageSize } from "@/features/settings/services/admin-records-service";
+import { countLinkedFileCleanup } from "@/features/settings/services/linked-trash-service";
 import { parsePage } from "@/types/pagination";
 
 const previewSize = 5;
@@ -19,12 +20,13 @@ export default async function AdminRecordsWorkspace({ actorId, params }: {
   const kind = isTrashKind(params.kind) ? params.kind : null;
   const page = Math.min(100000, parsePage(params.page));
   const parent = kind ? parseArchiveParent(params.parent, kind) : undefined;
-  const [accounts, archived, groups] = await Promise.all([
+  const [accounts, archived, groups, pendingFiles] = await Promise.all([
     listAdminAccounts(),
     kind ? listArchivedRecords(kind, page, parent) : [],
     kind ? [] : Promise.all(kinds.map(async (category) => ({
       kind: category, rows: await listArchivedRecords(category, 1, undefined, previewSize),
     }))),
+    countLinkedFileCleanup(),
   ]);
   const populated = groups.filter(({ rows }) => rows.length > 0);
   const trashUrl = (nextPage?: number) => trashHref(kind ?? "all", parent ? `${parent.kind}:${parent.id}` : undefined, nextPage);
@@ -41,7 +43,7 @@ export default async function AdminRecordsWorkspace({ actorId, params }: {
             <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-brand-soft text-brand-ink"><Trash2 className="size-5" aria-hidden="true" /></span>
             <div>
               <h2 className="text-lg font-bold text-ink-strong">{kind ? trashKinds[kind] : "รายการในถังขยะ"}</h2>
-              <p className="mt-1 text-sm text-muted">ระบบเก็บรายการที่ยังเชื่อมกับประวัติหรือข้อมูลที่ใช้งานอยู่</p>
+              <p className="mt-1 text-sm text-muted">เปิดตรวจแต่ละรายการเพื่อดูข้อมูลที่เกี่ยวข้องก่อนลบ</p>
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -50,6 +52,10 @@ export default async function AdminRecordsWorkspace({ actorId, params }: {
             {kind && !parent && archived.length > 0 && <BulkTrashButton key={kind} scope={kind} />}
           </div>
         </header>
+        {pendingFiles > 0 && <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line bg-warning-soft px-4 py-3 text-sm sm:px-5">
+          <p>มีไฟล์ที่ยังลบไม่สำเร็จจาก {pendingFiles.toLocaleString("th-TH")} ชุด</p>
+          <TrashFileCleanupButton />
+        </div>}
         {kind ? (
           <div className="px-4 py-3 sm:px-5">
             {parent && <div className="mb-3 flex flex-wrap items-baseline gap-3 text-sm">
@@ -108,8 +114,8 @@ export default async function AdminRecordsWorkspace({ actorId, params }: {
               </div>
               {account.id !== actorId && <div className="flex flex-wrap gap-2">
                 <AdminAccountDialog account={account} />
-                <RecordActionButton operation={{ change: account.isActive ? "disable" : "enable" }} id={account.id} item={account.email} />
-                <RecordActionButton operation={{ change: "archive" }} id={account.id} item={account.email} />
+                <RecordActionButton change={account.isActive ? "disable" : "enable"} id={account.id} item={account.email} />
+                <RecordActionButton change="archive" id={account.id} item={account.email} />
               </div>}
             </li>
           ))}
@@ -123,14 +129,14 @@ function TrashRows({ kind, rows }: { kind: TrashKind; rows: ArchivedRecord[] }) 
   return (
     <ul className="divide-y divide-line">
       {rows.map((item) => (
-        <li key={item.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
-          <div className="min-w-0 flex-1 basis-48">
+        <li key={item.id} className="grid items-start gap-3 py-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
+          <div className="min-w-0">
             <p className="wrap-anywhere font-medium text-ink">{item.label}</p>
             {item.deletedAt && <time dateTime={item.deletedAt.toISOString()} className="text-xs text-muted">ย้ายลงถังขยะ {formatDate.format(item.deletedAt)}</time>}
           </div>
           <div className="flex flex-wrap gap-2">
-            {kind === "admin" && <RecordActionButton operation={{ change: "restore" }} id={item.id} item={item.label} />}
-            <RecordActionButton operation={{ purge: kind }} id={item.id} item={item.label} />
+            {kind === "admin" && <RecordActionButton change="restore" id={item.id} item={item.label} />}
+            <LinkedTrashButton kind={kind} id={item.id} item={item.label} />
           </div>
         </li>
       ))}
