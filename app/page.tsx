@@ -1,10 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ArrowRight, CalendarCheck2, ChevronDown, HeartHandshake, MessageCircle, ShieldCheck } from "lucide-react";
-import BrandScene from "@/components/ui/brand-scene";
+import Image from "next/image";
+import { ArrowRight, ChevronDown, LogIn, LogOut, MessageCircle, ScanLine, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import BrandMark from "@/features/dashboard/components/brand-mark";
 import HomeGuide from "@/features/guide/components/home-guide";
+import HomeFeaturePreview from "./home-feature-preview";
 import styles from "./home-hero.module.css";
 
 export const metadata: Metadata = {
@@ -12,10 +13,10 @@ export const metadata: Metadata = {
   description: "เชื่อมการดูแลนักเรียนระหว่างโรงเรียน ครู และผู้ปกครอง ด้วยระบบเช็คชื่อ แจ้งเตือนผ่าน LINE และแจ้งลาในที่เดียว",
 };
 
-const features = [
-  { icon: CalendarCheck2, title: "ติดตามการมาเรียน", description: "ครูเช็คชื่อรายคาบ ดูเวลาเข้าโรงเรียน และติดตามสถานะของนักเรียนแยกตามห้อง" },
-  { icon: MessageCircle, title: "รับข่าวสารผ่าน LINE", description: "ผู้ปกครองที่ผูกบัญชีกับนักเรียนรับประกาศและการแจ้งเตือนจาก LINE OA ของโรงเรียน" },
-  { icon: HeartHandshake, title: "แจ้งลาและขอมาสาย", description: "ผู้ปกครองส่งคำขอผ่าน LINE และติดตามผลหลังครูที่ปรึกษาพิจารณา" },
+const exampleScans = [
+  { name: "มะลิ ตัวอย่าง", classroom: "ม.1/1", action: "เข้าโรงเรียน", time: "07:42", icon: LogIn },
+  { name: "ต้นกล้า ตัวอย่าง", classroom: "ม.1/2", action: "เข้าโรงเรียน", time: "07:48", icon: LogIn },
+  { name: "มะลิ ตัวอย่าง", classroom: "ม.1/1", action: "ออกโรงเรียน", time: "16:35", icon: LogOut },
 ];
 
 const steps = [
@@ -34,58 +35,95 @@ const questions = [
 const frame = "mx-auto w-full max-w-7xl px-5 sm:px-8 lg:px-12";
 const navLink = "min-h-11 items-center rounded-lg px-2.5 text-sm font-medium text-ink hover:bg-surface-2 hover:text-brand-ink";
 
+function SchoolPreview() {
+  return (
+    <figure className={`${styles.stage} relative isolate mx-auto w-full max-w-xl text-left`}>
+      <section aria-labelledby="example-attendance-title" className={`${styles.dashboard} relative min-w-0 overflow-hidden rounded-2xl border border-line bg-card`}>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 bg-nav-surface px-3 py-3 text-nav-ink sm:px-4">
+          <ScanLine aria-hidden="true" className="size-4 shrink-0 text-sky-accent" />
+          <h2 id="example-attendance-title" className="min-w-0 flex-1 text-xs font-semibold sm:text-sm">บันทึกเข้า–ออกโรงเรียน</h2>
+          <span className="text-[11px] text-nav-muted">ข้อมูลสมมติ</span>
+        </div>
+        <ul className="divide-y divide-line px-3 sm:px-4">
+          {exampleScans.map(({ name, classroom, action, time, icon: Icon }) => (
+            <li key={time} className="flex items-center gap-2 py-2.5 sm:gap-3 sm:py-3">
+              <span className="hidden size-8 shrink-0 place-items-center rounded-lg bg-brand-softer text-brand-ink sm:grid"><Icon aria-hidden="true" className="size-4" /></span>
+              <div className="min-w-0 flex-1">
+                <p className="wrap-anywhere text-xs font-semibold text-ink-strong sm:text-sm">{name}</p>
+                <p className="mt-0.5 text-[11px] text-muted sm:text-xs">{classroom} · {action}</p>
+              </div>
+              <time className="shrink-0 font-semibold tabular-nums text-brand-ink text-xs sm:text-sm" dateTime={time}>{time} น.</time>
+            </li>
+          ))}
+        </ul>
+        <div className="relative h-15 bg-brand-soft sm:h-25">
+          <Image src="/mascot/campus-v2.webp" alt="" fill unoptimized sizes="(min-width: 1024px) 520px, 86vw" className="object-cover object-[right_48%]" />
+        </div>
+      </section>
+
+      <section aria-labelledby="example-line-title" className={`${styles.phone} absolute z-10 rounded-[1.35rem] border-4 border-nav-surface bg-card p-2.5 sm:rounded-[1.6rem] sm:p-3.5`}>
+        <div aria-hidden="true" className="mx-auto mb-3 h-1 w-8 rounded-full bg-line-strong sm:mb-4" />
+        <div className="flex items-center gap-1.5 sm:gap-2">
+          <span className="grid size-7 shrink-0 place-items-center rounded-lg bg-success-soft text-success sm:size-9"><MessageCircle aria-hidden="true" className="size-4" /></span>
+          <h2 id="example-line-title" className="text-xs font-bold text-ink-strong sm:text-sm">แจ้งเตือน LINE</h2>
+        </div>
+        <div className="mt-3 rounded-lg bg-success-soft p-2 text-xs sm:p-3 sm:text-sm">
+          <p className="font-semibold text-success">เข้าโรงเรียนแล้ว</p>
+          <p className="mt-0.5 text-ink-strong">มะลิ ตัวอย่าง</p>
+          <time className="mt-1 block text-[11px] tabular-nums text-muted" dateTime="07:42">07:42 น.</time>
+        </div>
+        <div className="mt-2 rounded-lg bg-surface p-2 text-[11px] text-muted sm:px-3 sm:py-2.5 sm:text-xs">ติดตามข่าวและคำขอลาผ่าน LINE</div>
+      </section>
+
+      <Image src="/mascot/dashboard/welcome.webp" alt="" width={256} height={256} loading="eager"
+        sizes="(min-width: 1024px) 144px, 112px" className={`${styles.mascot} pointer-events-none absolute z-20 h-auto object-contain`} />
+    </figure>
+  );
+}
+
 export default function Home(): React.ReactNode {
   return (
     <div className="min-h-dvh bg-card text-ink">
       <a href="#main-content" className="sr-only z-50 rounded-lg bg-card p-3 focus:not-sr-only focus:fixed focus:start-4 focus:top-4">ข้ามไปเนื้อหาหลัก</a>
       <header className="border-b border-line bg-card">
-        <div className={`${frame} flex flex-wrap items-center justify-between gap-2 py-3`}>
-          <Link href="/" aria-label="Chumkosoft หน้าแรก" className="rounded-lg"><BrandMark /></Link>
-          <nav aria-label="เมนูหลัก" className="flex items-center gap-1 sm:gap-3">
-            <a href="#manual" className={`${navLink} hidden sm:inline-flex`}>คู่มือใช้งาน</a>
-            <a href="#families" className={`${navLink} hidden md:inline-flex`}>สำหรับผู้ปกครอง</a>
-            <Button asChild size="lg" className="min-h-11"><Link href="/login">เข้าสู่ระบบ <ArrowRight aria-hidden="true" /></Link></Button>
+        <div className={`${frame} grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-2 py-3 md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]`}>
+          <Link href="/" aria-label="Chumkosoft หน้าแรก" className="w-fit rounded-lg"><BrandMark /></Link>
+          <nav aria-label="เมนูหลัก" className="col-span-2 row-start-2 flex flex-wrap gap-x-1 border-t border-line pt-1 md:col-span-1 md:row-start-1 md:col-start-2 md:justify-center md:gap-x-2 md:border-0 md:pt-0">
+            <a href="#features" className={`inline-flex ${navLink}`}>ฟังก์ชันโรงเรียน</a>
+            <a href="#families" className={`inline-flex ${navLink}`}>ผู้ปกครอง</a>
+            <a href="#manual" className={`inline-flex ${navLink}`}>คู่มือใช้งาน</a>
           </nav>
+          <Button asChild className="col-start-2 row-start-1 min-h-11 justify-self-end md:col-start-3">
+            <Link href="/login">เข้าสู่ระบบ <ArrowRight aria-hidden="true" className="hidden sm:block" /></Link>
+          </Button>
         </div>
       </header>
 
       <main id="main-content">
-        <section aria-labelledby="home-title" className={`${frame} py-6 sm:py-10`}>
-          <div className={`${styles.hero} grid gap-x-4 overflow-hidden rounded-[1.75rem] p-2.5 shadow-school-panel sm:p-4 lg:min-h-[500px] lg:grid-cols-[minmax(0,0.95fr)_minmax(0,1.05fr)]`}>
-            <div className="flex min-w-0 flex-col justify-center px-4 pt-8 pb-7 sm:px-8 sm:py-10 lg:px-10 xl:px-12">
-              <h1 id="home-title" className="text-balance text-[clamp(2rem,4.2vw,3.75rem)] font-bold leading-[1.16] tracking-tight text-nav-ink">
-                ดูแลการมาเรียน <span className="block text-sky-accent">จากโรงเรียนถึงบ้าน</span>
+        <section aria-labelledby="home-title" className={`${styles.hero} border-b border-line`}>
+          <div className={`${frame} grid min-w-0 items-center gap-y-10 py-10 sm:py-14 lg:grid-cols-[minmax(0,0.91fr)_minmax(0,1.09fr)] lg:gap-x-10 lg:py-20`}>
+            <div className="min-w-0">
+              <h1 id="home-title" className="text-balance text-[clamp(2.05rem,4vw,3.75rem)] font-bold leading-[1.16] tracking-tight text-ink-strong">
+                เช็กชื่อและดูแลนักเรียน <span className="block text-brand-ink">จากโรงเรียนถึงบ้าน</span>
               </h1>
-              <p className="mt-5 max-w-[39ch] text-pretty text-base leading-relaxed text-nav-muted sm:text-lg">
-                ครูเช็คชื่อและติดตามการเข้าเรียน ผู้ปกครองรับข่าว แจ้งลา หรือขอมาสายผ่าน LINE ของโรงเรียน
+              <p className="mt-4 max-w-[40ch] text-pretty text-base leading-relaxed text-muted sm:mt-6 sm:text-lg">
+                บันทึกเวลาเข้า–ออก เช็กชื่อรายคาบ และให้ผู้ปกครองรับข่าว แจ้งลา หรือขอมาสายผ่าน LINE ของโรงเรียน
               </p>
-              <div className="mt-7 flex flex-wrap items-center gap-x-5 gap-y-2">
-                <Button asChild size="lg" className="group min-h-12 rounded-xl bg-nav-ink text-ink-strong hover:bg-sky-accent-soft focus-visible:ring-sky-accent active:bg-sky-accent">
+              <div className="mt-6 flex flex-wrap items-center gap-2 sm:mt-8 sm:gap-3">
+                <Button asChild size="lg" className="group min-h-12 rounded-xl">
                   <Link href="/login">เข้าสู่ระบบโรงเรียน <ArrowRight aria-hidden="true" className="motion-safe:transition-transform motion-safe:duration-150 motion-safe:group-hover:translate-x-1" /></Link>
                 </Button>
-                <a href="#manual" className="inline-flex min-h-11 items-center rounded-md px-1 font-semibold text-nav-ink underline decoration-nav-line underline-offset-4 hover:decoration-sky-accent focus-visible:outline-sky-accent">เปิดคู่มือใช้งาน</a>
+                <Button asChild variant="outline" size="lg" className="min-h-12 rounded-xl"><a href="#features">ดูตัวอย่างการใช้งาน</a></Button>
               </div>
             </div>
-            <div className={`${styles.artwork} relative aspect-[16/10] min-w-0 overflow-hidden rounded-[1.25rem] bg-nav-surface sm:aspect-[2/1] lg:aspect-auto`}>
-              <BrandScene priority layerClasses={{ campus: styles.campus, mascot: styles.mascot }} />
-            </div>
+            <SchoolPreview />
           </div>
         </section>
 
-        <section id="features" aria-labelledby="features-title" className="border-y border-line bg-surface">
-          <div className={`${frame} py-9 sm:py-12`}>
-            <h2 id="features-title" className="mb-6 text-2xl font-bold text-ink-strong sm:text-3xl">เช็คชื่อ รับข่าว และแจ้งลา</h2>
-            <ul className="grid divide-y divide-line border-y border-line md:grid-cols-3 md:divide-x md:divide-y-0">
-              {features.map(({ icon: Icon, title, description }) => (
-                <li key={title} className="flex min-w-0 gap-4 py-5 md:flex-col md:px-6 md:first:ps-0 md:last:pe-0">
-                  <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-brand-soft text-brand"><Icon aria-hidden="true" className="size-5" /></span>
-                  <div>
-                    <h3 className="text-lg font-semibold text-ink-strong">{title}</h3>
-                    <p className="mt-2 max-w-[35ch] text-sm leading-7 text-muted">{description}</p>
-                  </div>
-                </li>
-              ))}
-            </ul>
+        <section id="features" aria-labelledby="features-title" className="scroll-mt-6 bg-surface">
+          <div className={`${frame} py-10 sm:py-14`}>
+            <h2 id="features-title" className="mb-5 max-w-[34ch] text-2xl font-bold leading-tight text-ink-strong sm:mb-7 sm:text-3xl">งานประจำวันของโรงเรียนในระบบเดียว</h2>
+            <HomeFeaturePreview />
           </div>
         </section>
 
