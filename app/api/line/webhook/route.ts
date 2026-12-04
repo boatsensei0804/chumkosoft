@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { verifyLineSignature } from "@/lib/line";
-import { handleTeacherLinePostback } from "@/features/line/services/teacher-line-workspace";
+import { handleTeacherLineMessage, handleTeacherLinePostback, isTeacherLineMessage } from "@/features/line/services/teacher-line-workspace";
 import { handleLinkMessage } from "@/features/line/services/line-service";
 import { handleQrLoginLineMessage } from "@/features/auth/services/qr-login-line";
 import { handleLeaveLineMessage } from "@/features/leave/services/line-leave-service";
@@ -71,6 +71,10 @@ export async function POST(request: Request): Promise<Response> {
     events.map(async (event) => {
       if (isTextMessage(event)) {
         try {
+          if (isTeacherLineMessage(event.message.text)) {
+            if (event.source.type === "user") await handleTeacherLineMessage(event.source.userId, event.message.text, event.replyToken, event.message.id);
+            return;
+          }
           if (event.source.type === "user" && await handleQrLoginLineMessage(event.source.userId, event.message.text, event.replyToken)) {
             // QR login is separate from guardian link codes and leave requests.
           } else if (["แจ้งลา", "ลา", "แจ้งมาสาย", "ขอมาสาย"].includes(event.message.text.trim())) {
@@ -82,12 +86,12 @@ export async function POST(request: Request): Promise<Response> {
           }
         } catch (error) {
           console.error("[line webhook] message processing failed", error);
-          if (/^(?:แจ้งลา|ลา|แจ้งมาสาย|ขอมาสาย)(?:\s|$)/u.test(event.message.text.trim())) processingFailed = true;
+          if (isTeacherLineMessage(event.message.text) || /^(?:แจ้งลา|ลา|แจ้งมาสาย|ขอมาสาย)(?:\s|$)/u.test(event.message.text.trim())) processingFailed = true;
         }
       } else if (isPostback(event)) {
         try {
           if (event.postback.data.startsWith("teacher|")) {
-            if (event.source.type === "user") await handleTeacherLinePostback(event.source.userId, event.postback.data, event.replyToken);
+            if (event.source.type === "user") await handleTeacherLinePostback(event.source.userId, event.postback.data, event.replyToken, event.postback.params?.date);
             return;
           }
           await handleLeavePostback(event.source.userId, event.postback.data, event.postback.params?.date, event.replyToken, event.webhookEventId, event.postback.params?.time);

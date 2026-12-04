@@ -6,6 +6,7 @@ export interface LeaveItem {
   kind: LeaveKind; expectedArrivalTime: string | null; startDate: string; endDate: string;
   reason: string; status: LeaveStatus; reviewNote: string | null; advisorNotifiedCount: number;
   advisorTargetCount: number; createdAt: string;
+  submittedBySchool?: boolean;
   sender: { displayName: string | null; guardianNames: string[]; reference: string };
 }
 export interface LeaveDailyReport { date: string; term: string | null; totalStudents: number; teacherScoped: boolean; allDates: boolean; items: LeaveItem[] }

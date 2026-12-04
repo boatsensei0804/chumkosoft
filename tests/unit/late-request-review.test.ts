@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { CurrentUser } from "@/lib/dal";
-const mocks = vi.hoisted(() => ({ findUnique: vi.fn(), transaction: vi.fn(), push: vi.fn(), logAudit: vi.fn(), updateDelivery: vi.fn(), tx: { lineOutboundMessage: { create: vi.fn() }, $executeRaw: vi.fn(), leaveRequest: { updateMany: vi.fn() }, behaviorPointEntry: { updateMany: vi.fn() }, schoolEntry: { findMany: vi.fn() }, dailyAttendance: { findMany: vi.fn(), upsert: vi.fn(), updateMany: vi.fn() }, auditLog: { create: vi.fn() } } }));
+const mocks = vi.hoisted(() => ({ findUnique: vi.fn(), transaction: vi.fn(), push: vi.fn(), logAudit: vi.fn(), updateDelivery: vi.fn(), tx: { student: { findFirst: vi.fn() }, lineOutboundMessage: { create: vi.fn() }, $executeRaw: vi.fn(), leaveRequest: { updateMany: vi.fn() }, behaviorPointEntry: { updateMany: vi.fn() }, schoolEntry: { findMany: vi.fn() }, dailyAttendance: { findMany: vi.fn(), upsert: vi.fn(), updateMany: vi.fn() }, auditLog: { create: vi.fn() } } }));
 vi.mock("@/lib/prisma", () => ({ default: { leaveRequest: { findUnique: mocks.findUnique }, lineOutboundMessage: { updateMany: mocks.updateDelivery }, $transaction: mocks.transaction } }));
 vi.mock("@/lib/line", () => ({ sendLineMessageToUsers: mocks.push }));
 vi.mock("@/lib/audit", () => ({ logAudit: mocks.logAudit }));
@@ -34,6 +34,21 @@ describe("late request approval", () => {
     expect(mocks.updateDelivery).toHaveBeenCalledWith(expect.objectContaining({
       where: { id: "delivery", status: "FAILED" }, data: expect.objectContaining({ errorCode: "NETWORK_ERROR" }),
     }));
+  });
+
+  it("notifies distinct currently linked accounts for a school-submitted request", async () => {
+    mocks.findUnique.mockResolvedValue({ ...request(), parentLineUserId: null });
+    mocks.tx.student.findFirst.mockResolvedValue({ guardians: [{ lineUserId: "parent" }], lineAccounts: [{ lineUserId: "parent" }, { lineUserId: "second-parent" }] });
+    expect(await reviewLeaveRequest("request", "APPROVED", "", teacher)).toMatchObject({ ok: true });
+    expect(mocks.tx.lineOutboundMessage.create.mock.calls.map(([args]) => args.data.recipientId)).toEqual(["parent", "second-parent"]);
+    expect(JSON.stringify(mocks.push.mock.calls)).toContain("โรงเรียนยื่นคำขอแทน");
+  });
+
+  it("records a school-submitted decision even without a linked guardian", async () => {
+    mocks.findUnique.mockResolvedValue({ ...request(), parentLineUserId: null });
+    mocks.tx.student.findFirst.mockResolvedValue({ guardians: [], lineAccounts: [] });
+    expect(await reviewLeaveRequest("request", "APPROVED", "", teacher)).toMatchObject({ ok: true, message: expect.stringContaining("ยังไม่มีผู้ปกครองที่ผูก LINE") });
+    expect(mocks.push).not.toHaveBeenCalled();
   });
 
   it("does not grant an exemption or refund for rejection", async () => {

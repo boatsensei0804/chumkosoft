@@ -5,6 +5,7 @@ import { once } from "node:events";
 import prisma from "@/lib/prisma";
 import { getRedis } from "@/lib/redis";
 import { sendLineTextToUsers } from "@/lib/line";
+import { getDailyRollCallOverview } from "@/features/attendance/services/daily-roll-call-service";
 import { getSchoolEntryRoster, listEntryClassrooms } from "@/features/attendance/services/school-entry-service";
 import { isLinePushEnabled } from "@/features/line/services/line-delivery-settings";
 import { formatBangkokTime } from "@/utils/thai-date";
@@ -79,14 +80,42 @@ export async function sendAdvisorDigests(): Promise<{ sent: number; failed: numb
 }
 
 async function buildDigest(date: string, advisorId: string): Promise<string | null> {
-  const [rooms, roster] = await Promise.all([listEntryClassrooms(advisorId), getSchoolEntryRoster(date, "", advisorId)]);
+  const day = new Date(`${date}T00:00:00Z`);
+  const [rooms, roster, rollCall, requests] = await Promise.all([
+    listEntryClassrooms(advisorId),
+    getSchoolEntryRoster(date, "", advisorId),
+    getDailyRollCallOverview(date, advisorId),
+    prisma.leaveRequest.findMany({
+      where: {
+        isDeleted: false, status: { in: ["PENDING", "APPROVED"] },
+        startDate: { lte: day }, endDate: { gte: day },
+        term: { isActive: true, isDeleted: false, academicYear: { isActive: true, isDeleted: false } },
+        student: { isDeleted: false },
+        classroom: { isDeleted: false, advisors: { some: { staffId: advisorId } } },
+      },
+      select: { classroomId: true, kind: true, status: true },
+    }),
+  ]);
   if (!roster || rooms.length === 0) return null;
   const lines = rooms.map((room) => {
     const students = roster.students.filter((student) => student.classroomCode === room.code);
-    const arrived = students.filter((student) => student.state !== "ABSENT");
-    const late = arrived.filter((student) => student.isLate);
+    const actualLate = students.filter((student) => student.state !== "ABSENT" && student.isLate).length;
     const awaiting = students.filter((student) => student.state === "ABSENT");
-    return `ห้อง ${room.code}: มาแล้ว ${arrived.length}/${students.length} · สาย ${late.length} · ยังไม่เข้า ${awaiting.length}${awaiting.length ? `\nยังไม่เข้า: ${awaiting.map((student) => student.name).join(", ")}` : ""}`;
+    const roomRequests = requests.filter((request) => request.classroomId === room.id);
+    const absence = rollCall?.find(({ classroomId }) => classroomId === room.id)?.absent ?? 0;
+
+    function countRequest(kind: "SICK" | "PERSONAL" | "LATE") {
+      const items = roomRequests.filter((request) => request.kind === kind);
+      return `อนุมัติ ${items.filter((request) => request.status === "APPROVED").length} · รอพิจารณา ${items.filter((request) => request.status === "PENDING").length}`;
+    }
+
+    return [
+      `ห้อง ${room.code} · บันทึกเข้าแล้ว ${students.length - awaiting.length}/${students.length} คน`,
+      `การลา: ลาป่วย (${countRequest("SICK")}) · ลากิจ (${countRequest("PERSONAL")})`,
+      `การขอมาสาย: ${countRequest("LATE")} · สแกนมาสายจริง ${actualLate} คน`,
+      `การขาดเรียน: บันทึกขาดเรียนแล้ว ${absence} คน`,
+      `ยังไม่มีเวลาเข้า ${awaiting.length} คน${awaiting.length ? `: ${awaiting.map((student) => student.name).join(", ")}` : ""}`,
+    ].join("\n");
   });
-  return `สรุปการเข้าโรงเรียน ${date}\n${lines.join("\n\n")}\n\nดูรายละเอียด: https://chumkosoft.com/dashboard/attendance?mode=school&date=${date}`;
+  return `สรุปการเข้าโรงเรียน ${date}\n${lines.join("\n\n")}\n\nดูรายชื่อในแชตนี้ พิมพ์ “เมนูครู” แล้วเลือกประเภทและวันที่`;
 }

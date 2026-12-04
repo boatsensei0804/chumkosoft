@@ -18,43 +18,40 @@ PARENT_IMAGE = ROOT / "public/line/rich-menu-leave.png"
 TEACHER_IMAGE = ROOT / "public/line/rich-menu-teacher.png"
 ENV = ROOT / ".env"
 EXPECTED_BASIC_ID = "@089fdgbv"
-MENU_NAME = "Chumkosoft leave request v1"
-MENU = {
-    "size": {"width": 2500, "height": 843},
-    "selected": True,
-    "name": MENU_NAME,
-    "chatBarText": "เมนูแจ้งลา",
-    "areas": [{
-        "bounds": {"x": 0, "y": 0, "width": 2500, "height": 843},
-        "action": {"type": "postback", "data": "leave|start"},
-    }],
-}
-TEACHER_CONFIG = json.loads((ROOT / "scripts/line-teacher-menu.json").read_text(encoding="utf-8"))
-TEACHER_WIDTH = 2500
-TEACHER_ROW_HEIGHT = 843
-TEACHER_MENU = {
-    "size": {"width": TEACHER_WIDTH, "height": TEACHER_ROW_HEIGHT * len(TEACHER_CONFIG["rows"])},
-    "selected": True,
-    "name": TEACHER_CONFIG["name"],
-    "chatBarText": "เมนูครู",
-    "areas": [
-        {
-            "bounds": {
-                "x": column * TEACHER_WIDTH // len(row),
-                "y": index * TEACHER_ROW_HEIGHT,
-                "width": (column + 1) * TEACHER_WIDTH // len(row) - column * TEACHER_WIDTH // len(row),
-                "height": TEACHER_ROW_HEIGHT,
-            },
-            "action": (
-                {"type": "postback", "label": button["label"], "data": button["postback"]}
-                if "postback" in button
-                else {"type": "uri", "label": button["label"], "uri": f"https://chumkosoft.com{button['path']}"}
-            ),
-        }
-        for index, row in enumerate(TEACHER_CONFIG["rows"])
-        for column, button in enumerate(row)
-    ],
-}
+MENU_WIDTH = 2500
+ROW_HEIGHT = 843
+
+
+def read_menu(config_path):
+    config = json.loads((ROOT / "scripts" / config_path).read_text(encoding="utf-8"))
+    rows = config["rows"]
+    return {
+        "size": {"width": MENU_WIDTH, "height": ROW_HEIGHT * len(rows)},
+        "selected": True,
+        "name": config["name"],
+        "chatBarText": config["chatBarText"],
+        "areas": [
+            {
+                "bounds": {
+                    "x": column * MENU_WIDTH // len(row),
+                    "y": index * ROW_HEIGHT,
+                    "width": (column + 1) * MENU_WIDTH // len(row) - column * MENU_WIDTH // len(row),
+                    "height": ROW_HEIGHT,
+                },
+                "action": (
+                    {"type": "postback", "label": button["label"], "data": button["postback"]}
+                    if "postback" in button
+                    else {"type": "uri", "label": button["label"], "uri": f"https://chumkosoft.com{button['path']}"}
+                ),
+            }
+            for index, row in enumerate(rows)
+            for column, button in enumerate(row)
+        ],
+    }
+
+
+MENU = read_menu("line-parent-menu.json")
+TEACHER_MENU = read_menu("line-teacher-menu.json")
 
 
 def read_token():

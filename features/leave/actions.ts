@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { unstable_rethrow } from "next/navigation";
+import { createTeacherLateRequest } from "@/features/leave/services/teacher-late-request";
 import { requireRoles } from "@/lib/dal";
 import { reviewLeaveRequest, retryLeaveAdvisorNotification, deleteLeaveRequest } from "@/features/leave/services/leave-review-service";
 
@@ -45,5 +46,22 @@ export async function deleteLeaveRequestAction(id: string): Promise<{ ok: boolea
     unstable_rethrow(error);
     console.error("[deleteLeaveRequestAction]", error);
     return { ok: false, message: "ลบคำขอไม่สำเร็จ กรุณาลองใหม่" };
+  }
+}
+
+export async function createTeacherLateRequestAction(form: FormData) {
+  const user = await requireRoles(["ADMIN", "TEACHER"]);
+  const text = (key: string) => {
+    const value = form.get(key);
+    return typeof value === "string" ? value : "";
+  };
+  try {
+    const result = await createTeacherLateRequest({ studentId: text("studentId"), date: text("date"), time: text("time"), reason: text("reason") }, user);
+    if (result.ok) revalidatePath("/dashboard/leave-requests");
+    return result;
+  } catch (error) {
+    unstable_rethrow(error);
+    console.error("[createTeacherLateRequestAction]", error);
+    return { ok: false as const, message: "ยื่นคำขอไม่สำเร็จ กรุณาลองใหม่" };
   }
 }

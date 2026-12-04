@@ -35,7 +35,7 @@ describe("LINE leave menu", () => {
 
   it("hides deleted test requests from the parent's LINE history", async () => {
     await showLineLeaveHistory("Uparent", "reply");
-    expect(mocks.leaveFindMany.mock.calls[0][0].where).toMatchObject({ isDeleted: false, parentLineUserId: "Uparent" });
+    expect(mocks.leaveFindMany.mock.calls[0][0].where).toMatchObject({ isDeleted: false, OR: [{ parentLineUserId: "Uparent" }, { parentLineUserId: null, kind: "LATE" }] });
   });
 
   it("starts with only students linked to this LINE user", async () => {
@@ -44,7 +44,7 @@ describe("LINE leave menu", () => {
     const message = mocks.replyLineMessage.mock.calls[0][1];
     expect(actionItems(message)[0].action.data).toBe("leave|student|student1");
     expect(cardText(message)).toContain("มะลิ");
-    expect(cardText(message)).toContain("/mascot/students.png");
+    expect(cardText(message)).toContain("/line/mascot-students.png");
   });
 
   it("walks through type, date, range, reason, confirmation and creates a pending request", async () => {
@@ -107,7 +107,7 @@ describe("LINE leave menu", () => {
   it("limits history to the sender and currently linked nondeleted students", async () => {
     await handleLeavePostback("Uparent", "leave|history", undefined, "r", "event");
     const query = mocks.leaveFindMany.mock.calls[0][0];
-    expect(query.where.parentLineUserId).toBe("Uparent");
+    expect(query.where.OR).toContainEqual({ parentLineUserId: "Uparent" });
     expect(query.where.student.isDeleted).toBe(false);
     expect(query.where.student.OR[0].guardians.some.lineUserId).toBe("Uparent");
     expect(query.take).toBe(5);
@@ -148,7 +148,7 @@ describe("LINE leave menu", () => {
     expect(message.type).toBe("flex");
     expect(message.contents.type).toBe("carousel");
     expect(message.contents.contents).toHaveLength(1);
-    expect(cardText(message)).toContain("/mascot/success.png");
+    expect(cardText(message)).toContain("/line/mascot-attendance.png");
     expect(cardText(message)).toContain("ChildTwo Family");
     expect(cardText(message)).toContain("อนุมัติแล้ว");
     expect(mocks.handleLeaveLineMessage).not.toHaveBeenCalled();

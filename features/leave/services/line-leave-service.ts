@@ -4,8 +4,9 @@ import { requestKindLabel, requestTitle, validArrivalTime, type AttendanceReques
 import { randomUUID } from "node:crypto";
 import { leaveCard } from "@/features/leave/leave-card";
 import prisma from "@/lib/prisma";
-import { replyLineMessage, replyText, sendLineTextToUsers } from "@/lib/line";
+import { replyLineMessage, replyText, sendLineMessageToUsers } from "@/lib/line";
 import { logAudit } from "@/lib/audit";
+import { savePendingLeaveRequest } from "./create-pending-leave-request";
 
 const HELP = "แจ้งลา: พิมพ์ ลา <รหัสนักเรียน> <ป่วย|กิจ> <วันเริ่ม> [ถึง <วันสุดท้าย>] <เหตุผล>\nตัวอย่าง: ลา 68-0421 ป่วย 14/11/2569 ถึง 15/11/2569 มีไข้";
 
@@ -85,32 +86,20 @@ export async function handleLeaveLineMessage(lineUserId: string, text: string, r
   if (kind === "LATE") {
     const expectedAt = new Date(`${startDate.toISOString().slice(0, 10)}T${expectedArrivalTime}:00+07:00`);
     if (expectedAt.getTime() <= Date.now()) { await replyText(replyToken, "ต้องแจ้งขอมาสายล่วงหน้า กรุณาเลือกวันที่และเวลาที่คาดว่าจะถึงใหม่"); return true; }
-    const arrived = await prisma.schoolEntry.findFirst({ where: { studentId: student.id, date: startDate, checkInAt: { not: null }, isDeleted: false }, select: { id: true } });
-    if (arrived) { await replyText(replyToken, "มีบันทึกเข้าโรงเรียนแล้วในวันที่ขอ กรุณาติดต่อครูที่ปรึกษาเพื่อพิจารณา"); return true; }
   }
-  const overlap = await prisma.leaveRequest.findFirst({ where: {
-    studentId: student.id, OR: [{ status: "PENDING", isDeleted: false }, { status: "APPROVED" }], startDate: { lte: endDate }, endDate: { gte: startDate },
-  }, select: { id: true } });
-  if (overlap) { await replyText(replyToken, "มีคำขอลาของนักเรียนคนนี้ในช่วงวันที่เลือกอยู่แล้ว กรุณาติดต่อครูที่ปรึกษา"); return true; }
 
   const advisorLineTargets = [...new Set(enrollment.classroom.advisors.flatMap((advisor) =>
     !advisor.staff.isDeleted && advisor.staff.lineUserId ? [advisor.staff.lineUserId] : []))];
-  let request;
-  try {
-    request = await prisma.leaveRequest.create({ data: {
-      studentId: student.id, termId: term.id, classroomId: enrollment.classroomId,
-      parentLineUserId: lineUserId, lineMessageId, kind, expectedArrivalTime, startDate, endDate, reason,
-      status: "PENDING",
-      advisorLineTargets, advisorNotifyRetryKey: randomUUID(),
-    } });
-  } catch (error) {
-    if (await prisma.leaveRequest.findUnique({ where: { lineMessageId }, select: { id: true } })) {
-      await replyText(replyToken, "ระบบได้รับคำขอลานี้แล้ว กรุณารอครูที่ปรึกษาตรวจสอบ");
-      const saved = await prisma.leaveRequest.findUnique({ where: { lineMessageId }, select: { id: true } });
-      if (saved) await notifyAdvisorsOfLeaveRequest(saved.id);
-      return true;
-    }
-    throw error;
+  const request = await savePendingLeaveRequest({
+    studentId: student.id, termId: term.id, classroomId: enrollment.classroomId,
+    parentLineUserId: lineUserId, lineMessageId, kind, expectedArrivalTime, startDate, endDate, reason,
+    status: "PENDING", advisorLineTargets, advisorNotifyRetryKey: randomUUID(),
+  });
+  if (!request.ok) { await replyText(replyToken, request.message); return true; }
+  if (request.existing) {
+    await replyText(replyToken, "ระบบได้รับคำขอนี้แล้ว");
+    await notifyAdvisorsOfLeaveRequest(request.id);
+    return true;
   }
   await logAudit({ action: "leave.request.create", targetType: "leaveRequest", targetId: request.id, detail: `${student.studentCode ?? studentCode} · ${kind}` });
   await replyLineMessage(replyToken, leaveCard(kind === "LATE" ? "รับคำขอมาสายแล้ว" : "รับคำขอลาแล้ว", `${student.firstName} ${student.lastName}\n${requestKindLabel(kind)} ${thaiDate(startDate)}${startDate.getTime() === endDate.getTime() ? "" : ` ถึง ${thaiDate(endDate)}`}${expectedArrivalTime ? `\nคาดว่าจะถึง ${expectedArrivalTime} น.` : ""}\nเหตุผล: ${reason}\n\nสถานะ: รอครูที่ปรึกษาอนุมัติ${kind === "LATE" ? "\nเมื่ออนุมัติจะยกเว้นหัก 10 คะแนนเฉพาะวันที่ขอ และยังต้องสแกนเวลาเข้าโรงเรียนจริง" : ""}`, [
@@ -124,11 +113,12 @@ export async function handleLeaveLineMessage(lineUserId: string, text: string, r
 export async function notifyAdvisorsOfLeaveRequest(id: string): Promise<{ accepted: boolean; code: string }> {
   const request = await prisma.leaveRequest.findUnique({ where: { id }, select: {
     id: true, classroomId: true, kind: true, expectedArrivalTime: true, startDate: true, endDate: true, reason: true,
-    advisorLineTargets: true, advisorNotifyRetryKey: true, advisorNotifiedCount: true, isDeleted: true,
+    advisorLineTargets: true, advisorNotifyRetryKey: true, advisorNotifiedCount: true, isDeleted: true, status: true, parentLineUserId: true,
     student: { select: { firstName: true, lastName: true, studentCode: true } },
     classroom: { select: { code: true } },
   } });
   if (!request || request.isDeleted) return { accepted: false, code: "NOT_FOUND" };
+  if (request.status !== "PENDING") return { accepted: false, code: "ALREADY_REVIEWED" };
   if (request.advisorNotifiedCount > 0) return { accepted: true, code: "ALREADY_ACCEPTED" };
   let targets = request.advisorLineTargets;
   let retryKey = request.advisorNotifyRetryKey;
@@ -140,8 +130,20 @@ export async function notifyAdvisorsOfLeaveRequest(id: string): Promise<{ accept
     retryKey = randomUUID();
     await prisma.leaveRequest.update({ where: { id }, data: { advisorLineTargets: targets, advisorNotifyRetryKey: retryKey } });
   }
-  const text = `${requestTitle(request.kind)}ใหม่ · รออนุมัติ\n${request.student.studentCode} ${request.student.firstName} ${request.student.lastName} · ห้อง ${request.classroom.code}\n${requestKindLabel(request.kind)} ${thaiDate(request.startDate)}${request.startDate.getTime() === request.endDate.getTime() ? "" : ` ถึง ${thaiDate(request.endDate)}`}${request.expectedArrivalTime ? `\nคาดว่าจะถึง ${request.expectedArrivalTime} น.\nอนุมัติแล้วจะยกเว้นหัก 10 คะแนนในวันที่ขอ` : ""}\nเหตุผล: ${request.reason}\nตรวจคำขอ: https://chumkosoft.com/dashboard/leave-requests?date=${request.startDate.toISOString().slice(0, 10)}`;
-  const result = await sendLineTextToUsers(targets, text, retryKey);
+  const title = `${requestTitle(request.kind)} · รออนุมัติ`;
+  const text = [
+    `${request.student.studentCode} ${request.student.firstName} ${request.student.lastName} · ห้อง ${request.classroom.code}`,
+    `${requestKindLabel(request.kind)} ${thaiDate(request.startDate)}${request.startDate.getTime() === request.endDate.getTime() ? "" : ` ถึง ${thaiDate(request.endDate)}`}`,
+    request.expectedArrivalTime && `คาดว่าจะถึง ${request.expectedArrivalTime} น.`,
+    request.parentLineUserId === null && "ครูหรือเจ้าหน้าที่ยื่นแทน",
+    `เหตุผล: ${request.reason}`,
+  ].filter(Boolean).join("\n");
+  const card = leaveCard(title, text, [
+    { type: "postback", label: request.kind === "LATE" ? "อนุมัติขอมาสาย" : "อนุมัติการลา", data: `teacher|choose-approval|${id}` },
+    { type: "postback", label: "ดูรายละเอียด", data: `teacher|review|${id}` },
+    { type: "postback", label: "เมนูครู", data: "teacher|menu" },
+  ], "brand", "pending");
+  const result = await sendLineMessageToUsers(targets, card, retryKey);
   if (result.accepted) await prisma.leaveRequest.update({ where: { id }, data: { advisorNotifiedCount: targets.length } });
   return result;
 }

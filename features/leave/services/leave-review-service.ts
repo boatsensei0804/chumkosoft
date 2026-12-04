@@ -34,7 +34,7 @@ export async function reviewLeaveRequest(id: string, decision: "APPROVED" | "REJ
   if (request.kind === "LATE" && (dates.length !== 1 || !validArrivalTime(request.expectedArrivalTime ?? ""))) return { ok: false, message: "ข้อมูลวันที่หรือเวลาขอมาสายไม่ถูกต้อง" };
   const statusText = decision === "APPROVED" ? "อนุมัติแล้ว" : "ไม่อนุมัติ";
   const dateLabel = (date: Date) => new Intl.DateTimeFormat("th-TH", { timeZone: "UTC", dateStyle: "medium" }).format(date);
-  const reply = `${requestTitle(request.kind)} ${request.student.firstName} ${request.student.lastName}: ${statusText}\n${dateLabel(request.startDate)}${request.startDate.getTime() === request.endDate.getTime() ? "" : ` ถึง ${dateLabel(request.endDate)}`}${request.kind === "LATE" ? `\nคาดว่าจะถึง ${request.expectedArrivalTime} น.${decision === "APPROVED" ? "\nยกเว้นการหักคะแนนมาสายเฉพาะวันที่ขอ เวลามาถึงจริงยังบันทึกตามการสแกน" : ""}` : ""}${note.trim() ? `\nหมายเหตุ: ${note.trim()}` : ""}`;
+  const reply = `${request.parentLineUserId === null ? "โรงเรียนยื่นคำขอแทน\n" : ""}${requestTitle(request.kind)} ${request.student.firstName} ${request.student.lastName}: ${statusText}\n${dateLabel(request.startDate)}${request.startDate.getTime() === request.endDate.getTime() ? "" : ` ถึง ${dateLabel(request.endDate)}`}${request.kind === "LATE" ? `\nคาดว่าจะถึง ${request.expectedArrivalTime} น.${decision === "APPROVED" ? "\nยกเว้นการหักคะแนนมาสายเฉพาะวันที่ขอ เวลามาถึงจริงยังบันทึกตามการสแกน" : ""}` : ""}${note.trim() ? `\nหมายเหตุ: ${note.trim()}` : ""}`;
   const card = leaveCard(statusText, reply, [{
     type: "postback", label: "ดูคำขอล่าสุด", data: "leave|history", displayText: "ดูคำขอล่าสุด",
   }], decision === "APPROVED" ? "success" : "danger", decision === "APPROVED" ? "approved" : "rejected");
@@ -65,21 +65,28 @@ export async function reviewLeaveRequest(id: string, decision: "APPROVED" | "REJ
       }
     }
     if (decision === "APPROVED" && request.kind === "LATE") await refundApprovedLatePoints(tx, request.termId, request.studentId, request.startDate, user.id);
-    const notification = await tx.lineOutboundMessage.create({ data: {
+    const studentLinks = request.parentLineUserId ? null : await tx.student.findFirst({
+      where: { id: request.studentId, isDeleted: false },
+      select: {
+        guardians: { where: { isDeleted: false, lineUserId: { not: null } }, select: { lineUserId: true } },
+        lineAccounts: { where: { lineUserId: { not: null } }, select: { lineUserId: true } },
+      },
+    });
+    const recipients = request.parentLineUserId ? [request.parentLineUserId] : [...new Set(
+      [...studentLinks?.guardians ?? [], ...studentLinks?.lineAccounts ?? []].flatMap(({ lineUserId }) => lineUserId ? [lineUserId] : []),
+    )];
+    const notifications = await Promise.all(recipients.map((recipientId) => tx.lineOutboundMessage.create({ data: {
       kind: LEAVE_RESULT_KIND, title: `${requestTitle(request.kind)} · ${statusText}`,
-      body: JSON.stringify(card), recipientId: request.parentLineUserId, recipientLabel: "ผู้ปกครอง",
+      body: JSON.stringify(card), recipientId, recipientLabel: "ผู้ปกครอง",
       retryKey: randomUUID(), status: "FAILED", errorCode: NOT_ATTEMPTED, attempts: 0,
-    } });
-    return { ok: true as const, notification, message: decision === "APPROVED" ? request.kind === "LATE" ? "อนุมัติขอมาสายและยกเว้นการหัก 10 คะแนนในวันที่ขอแล้ว" : "อนุมัติและบันทึกสถานะลาแล้ว" : "ไม่อนุมัติคำขอแล้ว" };
+    } })));
+    return { ok: true as const, notifications, message: decision === "APPROVED" ? request.kind === "LATE" ? "อนุมัติขอมาสายและยกเว้นการหัก 10 คะแนนในวันที่ขอแล้ว" : "อนุมัติและบันทึกสถานะลาแล้ว" : "ไม่อนุมัติคำขอแล้ว" };
   });
   if (!result.ok) return result;
   await logAudit({ actorId: user.id, action: decision === "APPROVED" ? "leave.request.approve" : "leave.request.reject", targetType: "leaveRequest", targetId: id });
-  try {
-    const delivery = await sendTrackedLineDelivery(result.notification);
-    if (delivery.ok) return { ok: true, message: result.message };
-  } catch {
-    console.error("[LINE leave result] Unable to complete tracked delivery");
-  }
+  if (!result.notifications.length) return { ok: true, message: `${result.message} · นักเรียนยังไม่มีผู้ปกครองที่ผูก LINE` };
+  const deliveries = await Promise.allSettled(result.notifications.map(sendTrackedLineDelivery));
+  if (deliveries.every((delivery) => delivery.status === "fulfilled" && delivery.value.ok)) return { ok: true, message: result.message };
   return { ok: true, message: `${result.message} แต่ยังยืนยันการแจ้งผู้ปกครองไม่ได้ ดูหรือส่งต่อได้ที่ประวัติการส่ง LINE` };
 }
 

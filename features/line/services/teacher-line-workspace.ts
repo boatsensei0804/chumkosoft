@@ -1,12 +1,15 @@
 import "server-only";
 
+import { getSchoolEntryRoster } from "@/features/attendance/services/school-entry-service";
 import { getDailyRollCallOverview } from "@/features/attendance/services/daily-roll-call-service";
 import { BEHAVIOR_REVIEW_THRESHOLD, behaviorScore } from "@/features/behavior/behavior-score";
 import { getBehaviorScores } from "@/features/behavior/services/behavior-scores";
 import { leaveCard, leaveBubble } from "@/features/leave/leave-card";
+import { bangkokToday, validReportDate } from "@/features/leave/daily-report";
+import { createTeacherLateRequest } from "@/features/leave/services/teacher-late-request";
 import { requestTitle } from "@/features/leave/request-kind";
 import { reviewLeaveRequest } from "@/features/leave/services/leave-review-service";
-import type { LineFlexMessage } from "@/features/line/flex-types";
+import type { CardAction, LineFlexMessage } from "@/features/line/flex-types";
 import { replyLineMessage } from "@/lib/line";
 import prisma from "@/lib/prisma";
 
@@ -22,13 +25,38 @@ function button(label: string, data: string) {
   return { type: "postback" as const, label, data: `teacher|${data}` };
 }
 
-function pendingScope(staffId: string) {
+function teacherScope(staffId: string) {
   return {
-    status: "PENDING" as const,
     isDeleted: false,
     term: { isActive: true, isDeleted: false, academicYear: { isActive: true, isDeleted: false } },
     classroom: { isDeleted: false, advisors: { some: { staffId } } },
+    student: { isDeleted: false },
   };
+}
+
+const submitForStudent = button("ยื่นขอมาสายแทน", "submit-help");
+const menuButton = button("เมนูครู", "menu");
+const recordLabels = { leave: "รายชื่อแจ้งลา", late: "รายชื่อขอมาสาย", absent: "รายชื่อขาดเรียน", gate: "เวลาเข้า–ออกโรงเรียน" } as const;
+type RecordKind = keyof typeof recordLabels;
+
+function isRecordKind(value?: string): value is RecordKind {
+  return value === "leave" || value === "late" || value === "absent" || value === "gate";
+}
+
+function recordsMenu() {
+  return leaveCard("เมนูครู", "ข้อมูลเฉพาะห้องที่คุณเป็นครูที่ปรึกษา", [
+    button("สรุปวันนี้", "summary"),
+    button(recordLabels.gate, "records|gate"),
+    button(recordLabels.leave, "records|leave"),
+    button(recordLabels.late, "records|late"),
+    button(recordLabels.absent, "records|absent"),
+    button("คำขอรอตรวจ", "pending"),
+    submitForStudent,
+  ], "brand", "teacher");
+}
+
+function submissionHelp() {
+  return leaveCard("ยื่นขอมาสายแทนนักเรียน", `พิมพ์ในแชตนี้ โดยใช้รหัสนักเรียนและวันที่ ค.ศ.\nขอมาสายแทน <รหัสนักเรียน> <YYYY-MM-DD> <HH:mm> <เหตุผล>\n\nตัวอย่าง\nขอมาสายแทน 002 ${bangkokToday()} 09:30 รถรับส่งล่าช้า`, [menuButton], "brand", "teacher");
 }
 
 const requestDetails = {
@@ -53,7 +81,7 @@ function formatRequest(request: {
 
 async function pendingCards(staffId: string, after?: string): Promise<LineFlexMessage> {
   const requests = await prisma.leaveRequest.findMany({
-    where: { ...pendingScope(staffId), ...(after ? { id: { gt: after } } : {}) },
+    where: { ...teacherScope(staffId), status: "PENDING", ...(after ? { id: { gt: after } } : {}) },
     orderBy: { id: "asc" },
     select: requestDetails,
     take: PAGE_SIZE + 1,
@@ -61,28 +89,26 @@ async function pendingCards(staffId: string, after?: string): Promise<LineFlexMe
   const visible = requests.slice(0, PAGE_SIZE);
   if (!visible.length) {
     return leaveCard("คำขอรอตรวจ", after ? "ถึงท้ายรายการแล้ว" : "ไม่มีคำขอลาหรือขอมาสายที่รอตรวจในห้องที่คุณดูแล",
-      after ? [button("กลับหน้าแรก", "pending")] : [], "brand", "empty");
+      after ? [button("กลับหน้าแรก", "pending"), submitForStudent] : [submitForStudent], "brand", "empty");
   }
 
   const cards = visible.map((request) => leaveBubble(requestTitle(request.kind), formatRequest(request),
     [button("ตรวจคำขอนี้", `review|${request.id}`)], "brand", "pending"));
-  if (requests.length > PAGE_SIZE || after) {
-    const actions = requests.length > PAGE_SIZE ? [button("รายการถัดไป", `pending|${visible[visible.length - 1].id}`)] : [];
-    if (after) actions.push(button("กลับหน้าแรก", "pending"));
-    cards.push(leaveBubble("คำขอรอตรวจ", "รายการของห้องที่คุณเป็นครูที่ปรึกษา", actions));
-  }
+  const actions: CardAction[] = requests.length > PAGE_SIZE ? [button("รายการถัดไป", `pending|${visible[visible.length - 1].id}`)] : [];
+  if (after) actions.push(button("กลับหน้าแรก", "pending"));
+  cards.push(leaveBubble("คำขอรอตรวจ", "รายการของห้องที่คุณเป็นครูที่ปรึกษา", [...actions, submitForStudent]));
   return { type: "flex", altText: "คำขอลาและขอมาสายที่รอตรวจ", contents: { type: "carousel", contents: cards } };
 }
 
 async function todayCards(staffId: string, page: number): Promise<LineFlexMessage> {
-  const date = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Bangkok" }).format(new Date());
+  const date = bangkokToday();
   const label = dateLabel.format(new Date(`${date}T00:00:00Z`));
   const rooms = await getDailyRollCallOverview(date, staffId) ?? [];
   const start = page * PAGE_SIZE;
   const visible = rooms.slice(start, start + PAGE_SIZE);
   if (!visible.length) {
     return leaveCard("สรุปวันนี้", rooms.length ? "ถึงท้ายรายการแล้ว" : "ยังไม่มีห้องที่ปรึกษาในภาคเรียนปัจจุบัน",
-      page > 0 ? [button("กลับหน้าแรก", "summary")] : [], "brand", "empty");
+      page > 0 ? [button("กลับหน้าแรก", "summary"), menuButton] : [menuButton], "brand", "empty");
   }
 
   const cards = visible.map((room) => leaveBubble(`ห้อง ${room.classroomCode}`, [
@@ -92,28 +118,106 @@ async function todayCards(staffId: string, page: number): Promise<LineFlexMessag
     `ลาป่วย ${room.sickLeave} · ลากิจ ${room.personalLeave}`,
     `ยังไม่เช็ก ${room.unchecked} คน`,
   ].join("\n"), [], "brand", "date"));
-  if (start + PAGE_SIZE < rooms.length || page > 0) {
-    const actions = start + PAGE_SIZE < rooms.length ? [button("ห้องถัดไป", `summary|${page + 1}`)] : [];
-    if (page > 0) actions.push(button("กลับหน้าแรก", "summary"));
-    cards.push(leaveBubble("สรุปวันนี้", `ห้องที่ปรึกษา ${rooms.length} ห้อง`, actions));
-  }
+  const actions = start + PAGE_SIZE < rooms.length ? [button("ห้องถัดไป", `summary|${page + 1}`)] : [];
+  if (page > 0) actions.push(button("กลับหน้าแรก", "summary"));
+  cards.push(leaveBubble("สรุปวันนี้", `ห้องที่ปรึกษา ${rooms.length} ห้อง`, [...actions, menuButton]));
   return { type: "flex", altText: "สรุปเช็กชื่อวันนี้ของห้องที่ปรึกษา", contents: { type: "carousel", contents: cards } };
 }
 
-export async function handleTeacherLinePostback(lineUserId: string, data: string, replyToken: string): Promise<boolean> {
-  const [, action, target, reason, extra] = data.split("|");
-  const reply = (card: LineFlexMessage) => replyLineMessage(replyToken, card);
+async function attendanceRecords(staffId: string, kind: RecordKind, date: string, page: number): Promise<LineFlexMessage> {
+  const day = new Date(`${date}T00:00:00Z`);
+  const title = recordLabels[kind];
+  const scope = teacherScope(staffId);
+  const pagination = { orderBy: { id: "asc" as const }, skip: page * PAGE_SIZE, take: PAGE_SIZE + 1 };
+
+  let cards;
+  if (kind === "gate") {
+    const roster = await getSchoolEntryRoster(date, "", staffId);
+    cards = (roster?.students ?? []).slice(pagination.skip, pagination.skip + pagination.take).map((student) => leaveBubble(
+      student.name,
+      [`ห้อง ${student.classroomCode}`, `เวลาเข้า ${student.checkInAt ? `${student.checkInAt} น.` : "ยังไม่มีบันทึก"}`,
+        `เวลาออก ${student.checkOutAt ? `${student.checkOutAt} น.` : "ยังไม่มีบันทึก"}`].join("\n"),
+      [], "brand", "date",
+    ));
+  } else if (kind === "absent") {
+    const rows = await prisma.dailyAttendance.findMany({
+      where: { ...scope, date: day, status: "ABSENT" },
+      ...pagination,
+      select: { classroom: { select: { code: true } }, student: { select: { firstName: true, lastName: true } } },
+    });
+    cards = rows.map(({ student, classroom }) => leaveBubble("บันทึกขาดเรียน", `${student.firstName} ${student.lastName} · ห้อง ${classroom.code}`, [], "danger", "date"));
+  } else {
+    const rows = await prisma.leaveRequest.findMany({
+      where: { ...scope, kind: { in: kind === "late" ? ["LATE"] : ["SICK", "PERSONAL"] }, startDate: { lte: day }, endDate: { gte: day } },
+      ...pagination,
+      select: { ...requestDetails, status: true },
+    });
+    cards = rows.map((row) => leaveBubble(requestTitle(row.kind),
+      `${formatRequest(row)}\nสถานะ: ${{ PENDING: "รอพิจารณา", APPROVED: "อนุมัติแล้ว", REJECTED: "ไม่อนุมัติ" }[row.status]}`,
+      row.status === "PENDING" ? [button("ตรวจคำขอนี้", `review|${row.id}`)] : [], "brand", "date"));
+  }
+  const actions: CardAction[] = [];
+  if (page > 0) actions.push(button("หน้าก่อนหน้า", `records|${kind}|${date}|${page - 1}`));
+  if (cards.length > PAGE_SIZE) actions.push(button("หน้าถัดไป", `records|${kind}|${date}|${page + 1}`));
+  actions.push({ type: "datetimepicker", label: "เลือกวันที่", data: `teacher|records-date|${kind}`, mode: "date", initial: date }, menuButton);
+  const label = dateLabel.format(day);
+  if (!cards.length) return leaveCard(title, `${label}\nไม่มีรายการในห้องที่คุณดูแลสำหรับหน้านี้`, actions, "brand", "empty");
+  const intro = leaveBubble(title, kind === "absent" ? `${label}\nเฉพาะนักเรียนที่มีบันทึกสถานะขาดเรียน` : label, actions, "brand", "date");
+  return { type: "flex", altText: `${title} · ${label}`, contents: { type: "carousel", contents: [intro, ...cards.slice(0, PAGE_SIZE)] } };
+}
+
+async function linkedTeacher(lineUserId: string) {
   const teachers = await prisma.user.findMany({
     where: { role: "TEACHER", isActive: true, isDeleted: false, staff: { is: { lineUserId, isDeleted: false } } },
     select: { id: true, role: true, staffId: true },
     take: 2,
   });
   const teacher = teachers.length === 1 ? teachers[0] : null;
-  if (!teacher?.staffId) {
-    return reply(leaveCard("เมนูครู", "กรุณาผูกบัญชี LINE กับบัญชีครู 1 บัญชี หรือติดต่อผู้ดูแลระบบ", [], "brand", "empty"));
-  }
-  const staffId = teacher.staffId;
+  return teacher?.staffId ? { ...teacher, staffId: teacher.staffId } : null;
+}
 
+function linkRequired() {
+  return leaveCard("เมนูครู", "กรุณาผูกบัญชี LINE กับบัญชีครู 1 บัญชี หรือติดต่อผู้ดูแลระบบ", [], "brand", "empty");
+}
+
+export function isTeacherLineMessage(text: string): boolean {
+  const value = text.trim();
+  return value === "เมนูครู" || /^ขอมาสายแทน(?:\s|$)/u.test(value);
+}
+
+export async function handleTeacherLineMessage(lineUserId: string, text: string, replyToken: string, messageId: string): Promise<boolean> {
+  if (!isTeacherLineMessage(text)) return false;
+  const teacher = await linkedTeacher(lineUserId);
+  if (!teacher) return replyLineMessage(replyToken, linkRequired());
+  const value = text.trim();
+  if (value === "เมนูครู") return replyLineMessage(replyToken, recordsMenu());
+  const input = /^ขอมาสายแทน\s+(\S+)\s+(\S+)\s+(\S+)\s+([\s\S]+)$/u.exec(value);
+  if (!input) return replyLineMessage(replyToken, submissionHelp());
+  const [, studentCode, date, time, reason] = input;
+  const result = await createTeacherLateRequest({ studentCode, date, time, reason }, teacher, messageId);
+  return replyLineMessage(replyToken, leaveCard("ยื่นขอมาสายแทนนักเรียน", result.message,
+    [button("คำขอรอตรวจ", "pending"), menuButton], result.ok ? "success" : "danger"));
+}
+
+export async function handleTeacherLinePostback(lineUserId: string, data: string, replyToken: string, selectedDate?: string): Promise<boolean> {
+  const [namespace, action, target, reason, extra, ...rest] = data.split("|");
+  if (namespace !== "teacher" || rest.length) return false;
+  const reply = (card: LineFlexMessage) => replyLineMessage(replyToken, card);
+  const teacher = await linkedTeacher(lineUserId);
+  if (!teacher) return reply(linkRequired());
+  const { staffId } = teacher;
+
+  if (action === "menu" && target === undefined) return reply(recordsMenu());
+  if (action === "submit-help" && target === undefined) return reply(submissionHelp());
+  if (isRecordKind(target)) {
+    if (action === "records-date" && reason === undefined && selectedDate && validReportDate(selectedDate)) {
+      return reply(await attendanceRecords(staffId, target, selectedDate, 0));
+    }
+    const date = reason ?? bangkokToday();
+    if (action === "records" && validReportDate(date) && (extra === undefined || /^\d{1,4}$/.test(extra))) {
+      return reply(await attendanceRecords(staffId, target, date, Number(extra ?? 0)));
+    }
+  }
   if (action === "summary" && !reason && !extra && (target === undefined || /^\d{1,4}$/.test(target))) {
     return reply(await todayCards(staffId, Number(target ?? 0)));
   }
@@ -127,7 +231,7 @@ export async function handleTeacherLinePostback(lineUserId: string, data: string
     return reply(leaveCard("เปิดรายการอีกครั้ง", "ปุ่มนี้ใช้งานไม่ได้ กรุณาเปิดรายการล่าสุดจากเมนูครู", [button("คำขอรอตรวจ", "pending")]));
   }
 
-  const request = await prisma.leaveRequest.findFirst({ where: { ...pendingScope(staffId), id: target }, select: requestDetails });
+  const request = await prisma.leaveRequest.findFirst({ where: { ...teacherScope(staffId), status: "PENDING", id: target }, select: requestDetails });
   if (!request) {
     return reply(leaveCard("เปิดคำขอไม่ได้", "คำขอนี้ไม่อยู่ในรายการรอตรวจของคุณแล้ว", [button("คำขอรอตรวจ", "pending")], "brand", "empty"));
   }

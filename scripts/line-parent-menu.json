@@ -1,0 +1,10 @@
+{
+  "name": "Chumkosoft parent v2",
+  "chatBarText": "เมนูผู้ปกครอง",
+  "rows": [
+    [
+      { "label": "แจ้งลา / มาสาย", "description": "เลือกนักเรียนและส่งคำขอ", "postback": "leave|start" },
+      { "label": "ดูสถานะคำขอ", "description": "ติดตามผลการพิจารณา", "postback": "leave|history" }
+    ]
+  ]
+}

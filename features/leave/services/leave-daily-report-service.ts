@@ -19,11 +19,11 @@ export async function getLeaveDailyReport(user: CurrentUser, date: string, allDa
   const rows = await prisma.leaveRequest.findMany({
     where: { termId: term.id, isDeleted: false, studentId: { in: ids }, ...(allDates ? {} : { startDate: { lte: day }, endDate: { gte: day } }), classroom: { isDeleted: false, ...(user.role === "ADMIN" ? {} : { advisors: { some: { staffId: user.staffId ?? "__no_staff__" } } }) } },
     orderBy: [{ createdAt: "desc" }, { id: "asc" }],
-    select: { id: true, studentId: true, parentLineUserId: true, kind: true, expectedArrivalTime: true, startDate: true, endDate: true, reason: true, status: true, reviewNote: true, advisorNotifiedCount: true, advisorLineTargets: true, createdAt: true,
+    select: { id: true, studentId: true, parentLineUserId: true, submittedBy: { select: { staff: { select: { firstName: true, lastName: true } } } }, kind: true, expectedArrivalTime: true, startDate: true, endDate: true, reason: true, status: true, reviewNote: true, advisorNotifiedCount: true, advisorLineTargets: true, createdAt: true,
       student: { select: { studentCode: true, firstName: true, lastName: true, guardians: { where: { isDeleted: false }, select: { fullName: true, relation: true, lineUserId: true } } } }, classroom: { select: { code: true } } },
   });
   const [names, scores] = await Promise.all([
-    getLineDisplayNames(rows.map(row => row.parentLineUserId), { lookupBudgetMs: 6000 }),
+    getLineDisplayNames(rows.flatMap(row => row.parentLineUserId ? [row.parentLineUserId] : []), { lookupBudgetMs: 6000 }),
     getBehaviorScores(term.id, rows.map(row => row.studentId)),
   ]);
   return { date, term: term.name, totalStudents: ids.length, teacherScoped: user.role !== "ADMIN", allDates, items: rows.map(row => ({
@@ -31,8 +31,9 @@ export async function getLeaveDailyReport(user: CurrentUser, date: string, allDa
     behaviorScore: scores.get(row.studentId) ?? behaviorScore(),
     kind: row.kind, expectedArrivalTime: row.expectedArrivalTime, startDate: row.startDate.toISOString().slice(0, 10), endDate: row.endDate.toISOString().slice(0, 10), reason: row.reason, status: row.status, reviewNote: row.reviewNote,
     advisorNotifiedCount: row.advisorNotifiedCount, advisorTargetCount: row.advisorLineTargets.length, createdAt: row.createdAt.toISOString(),
-    sender: { displayName: names.get(row.parentLineUserId) ?? null,
+    submittedBySchool: row.parentLineUserId === null,
+    sender: row.parentLineUserId ? { displayName: names.get(row.parentLineUserId) ?? null,
       guardianNames: row.student.guardians.filter(guardian => guardian.lineUserId === row.parentLineUserId).map(guardian => `${guardian.fullName}${guardian.relation ? ` (${guardian.relation})` : ""}`),
-      reference: createHash("sha256").update(row.parentLineUserId).digest("hex").slice(0, 12).toUpperCase() },
+      reference: createHash("sha256").update(row.parentLineUserId).digest("hex").slice(0, 12).toUpperCase() } : { displayName: row.submittedBy?.staff ? `${row.submittedBy.staff.firstName} ${row.submittedBy.staff.lastName}` : "เจ้าหน้าที่โรงเรียน", guardianNames: [], reference: "" },
   })) };
 }

@@ -128,6 +128,7 @@ model User {
 
   // Parent accounts link to students they are guardians of.
   guardianLinks Guardian[]
+  submittedLeaveRequests LeaveRequest[] @relation("LeaveRequestSubmitter")
   scannerDevices ScannerDevice[]
   reportedEmergencyIncidents EmergencyIncident[] @relation("EmergencyReportedBy")
   acknowledgedEmergencyIncidents EmergencyIncident[] @relation("EmergencyAcknowledgedBy")
@@ -753,7 +754,9 @@ model LeaveRequest {
   term                 Term               @relation(fields: [termId], references: [id])
   classroomId          String
   classroom            Classroom          @relation(fields: [classroomId], references: [id])
-  parentLineUserId     String
+  parentLineUserId     String?
+  submittedByUserId    String?
+  submittedBy          User? @relation("LeaveRequestSubmitter", fields: [submittedByUserId], references: [id], onDelete: SetNull)
   lineMessageId        String             @unique
   kind                 LeaveKind
   expectedArrivalTime  String? // HH:mm Asia/Bangkok; required for LATE requests

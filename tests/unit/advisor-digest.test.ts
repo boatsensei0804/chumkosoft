@@ -4,10 +4,11 @@ import { sendAdvisorDigests } from "@/features/line/services/advisor-digest";
 
 const mocks = vi.hoisted(() => ({
   setting: vi.fn(), advisors: vi.fn(), rooms: vi.fn(), roster: vi.fn(),
-  send: vi.fn(), findReceipt: vi.fn(), upsertReceipt: vi.fn(), redis: vi.fn(),
+  rollCall: vi.fn(), requests: vi.fn(), send: vi.fn(), findReceipt: vi.fn(), upsertReceipt: vi.fn(), redis: vi.fn(),
 }));
 vi.mock("@/lib/prisma", () => ({
   default: {
+    leaveRequest: { findMany: mocks.requests },
     advisorDigestSetting: { findUnique: mocks.setting },
     staff: { findMany: mocks.advisors },
     lineOutboundMessage: { findUnique: mocks.findReceipt, upsert: mocks.upsertReceipt },
@@ -16,6 +17,7 @@ vi.mock("@/lib/prisma", () => ({
 vi.mock("@/lib/redis", () => ({ getRedis: mocks.redis }));
 vi.mock("@/lib/line", () => ({ sendLineTextToUsers: mocks.send, isLineConfigured: () => true }));
 vi.mock("@/features/line/services/line-delivery-settings", () => ({ isLinePushEnabled: async () => true }));
+vi.mock("@/features/attendance/services/daily-roll-call-service", () => ({ getDailyRollCallOverview: mocks.rollCall }));
 vi.mock("@/features/attendance/services/school-entry-service", () => ({
   listEntryClassrooms: mocks.rooms, getSchoolEntryRoster: mocks.roster,
 }));
@@ -27,8 +29,10 @@ beforeEach(() => {
   vi.useFakeTimers();
   mocks.setting.mockResolvedValue({ sendTime: "09:30" });
   mocks.advisors.mockResolvedValue([{ id: "advisor", lineUserId: "Uadvisor" }]);
-  mocks.rooms.mockResolvedValue([{ code: "M1/1" }]);
+  mocks.rooms.mockResolvedValue([{ id: "room", code: "M1/1" }]);
   mocks.roster.mockResolvedValue({ students: [] });
+  mocks.requests.mockResolvedValue([]);
+  mocks.rollCall.mockResolvedValue([]);
   redis.status = "ready";
   redis.set.mockResolvedValue("OK");
   mocks.redis.mockReturnValue(redis);
@@ -50,6 +54,18 @@ describe("advisor digest", () => {
     vi.setSystemTime(new Date("2026-11-27T02:30:00Z"));
     expect(await sendAdvisorDigests()).toEqual({ sent: 1, failed: 0 });
     expect(mocks.roster).toHaveBeenCalledWith("2026-11-27", "", "advisor");
+  });
+
+  it("does not label a missing gate scan as a recorded absence", async () => {
+    vi.setSystemTime(new Date("2026-11-27T02:30:00Z"));
+    mocks.roster.mockResolvedValue({ students: [{ state: "ABSENT", classroomCode: "M1/1", name: "นักเรียนทดสอบ" }] });
+    mocks.requests.mockResolvedValue([{ classroomId: "room", kind: "LATE", status: "PENDING" }]);
+    expect(await sendAdvisorDigests()).toEqual({ sent: 1, failed: 0 });
+    const digest = mocks.send.mock.calls[0][1];
+    expect(digest).toContain("การลา:");
+    expect(digest).toContain("การขอมาสาย: อนุมัติ 0 · รอพิจารณา 1");
+    expect(digest).toContain("การขาดเรียน: บันทึกขาดเรียนแล้ว 0 คน");
+    expect(digest).toContain("ยังไม่มีเวลาเข้า 1 คน");
   });
 
   it("uses the Bangkok school day at UTC date boundaries", async () => {

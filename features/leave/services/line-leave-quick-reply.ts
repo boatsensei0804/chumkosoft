@@ -87,14 +87,14 @@ async function chooseKind(replyToken: string, student: { id: string; firstName: 
 
 export async function showLineLeaveHistory(lineUserId: string, replyToken: string): Promise<boolean> {
   const rows = await prisma.leaveRequest.findMany({
-    where: { isDeleted: false, parentLineUserId: lineUserId, student: { isDeleted: false, OR: [
+    where: { isDeleted: false, OR: [{ parentLineUserId: lineUserId }, { parentLineUserId: null, kind: "LATE" }], student: { isDeleted: false, OR: [
       { guardians: { some: { lineUserId, isDeleted: false } } }, { lineAccounts: { some: { lineUserId } } },
     ] } },
     select: { kind: true, expectedArrivalTime: true, startDate: true, endDate: true, status: true, reviewNote: true, student: { select: { firstName: true, lastName: true } } },
     orderBy: { createdAt: "desc" }, take: 5,
   });
   const labels = { PENDING: "รอครูอนุมัติ", APPROVED: "อนุมัติแล้ว", REJECTED: "ไม่อนุมัติ" };
-  if (!rows.length) return choices(replyToken, "คำขอลาของคุณ\nยังไม่มีคำขอลาที่คุณส่งสำหรับนักเรียนที่ผูกกับ LINE นี้", [button("แจ้งลาใหม่", "leave|start")], "empty");
+  if (!rows.length) return choices(replyToken, "คำขอลาของคุณ\nยังไม่มีคำขอของนักเรียนที่ผูกกับ LINE นี้", [button("แจ้งลาใหม่", "leave|start")], "empty");
   return replyLineMessage(replyToken, { type: "flex", altText: "สถานะคำขอล่าสุดของคุณ · รออนุมัติ/ผลพิจารณาจากครู", contents: { type: "carousel", contents: rows.map((row) => leaveBubble(labels[row.status], `${row.student.firstName} ${row.student.lastName}\n${requestKindLabel(row.kind)} ${thai(iso(row.startDate))}${iso(row.startDate) === iso(row.endDate) ? "" : ` ถึง ${thai(iso(row.endDate))}`}${row.expectedArrivalTime ? `\nคาดว่าจะถึง ${row.expectedArrivalTime} น.` : ""}${row.kind === "LATE" && row.status === "APPROVED" ? "\nยกเว้นหัก 10 คะแนนเฉพาะวันที่ขอ" : ""}${row.reviewNote ? `\nหมายเหตุ: ${row.reviewNote}` : ""}`, [button("แจ้งลาใหม่", "leave|start").action], row.status === "APPROVED" ? "success" : row.status === "REJECTED" ? "danger" : "brand", row.status === "APPROVED" ? "approved" : row.status === "REJECTED" ? "rejected" : "pending")) } });
 }
 
