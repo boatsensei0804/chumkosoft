@@ -6,6 +6,7 @@ import prisma from "@/lib/prisma";
 import { hashPassword } from "@/lib/password";
 import { kioskCreateSchema } from "@/features/kiosk/schemas/kiosk-schema";
 import type { ActionResult } from "@/types/form";
+import { ADMS_QUEUE_PAGE_SIZE, admsQueueStatuses, type ScannerQueueFilter } from "../zkteco-queue-view";
 import { parseAdmsIpList } from "./zkteco-networks";
 
 export const admsKioskAccount = { role: "KIOSK", isActive: true, isDeleted: false } as const;
@@ -45,12 +46,6 @@ export async function listAdmsDevices() {
         select: { eventId: true, studentId: true, capturedAt: true, createdAt: true, result: true },
         take: 20, orderBy: [{ createdAt: "desc" }, { eventId: "desc" }],
       },
-      admsQueueItems: {
-        where: { status: { in: ["PENDING", "PROCESSING", "FAILED", "DONE"] } },
-        select: { id: true, status: true, attempts: true, lastError: true, receivedAt: true, processedAt: true, payload: true },
-        take: 50,
-        orderBy: { receivedAt: "desc" },
-      },
     },
     orderBy: { createdAt: "desc" },
   });
@@ -58,7 +53,7 @@ export async function listAdmsDevices() {
 
   const queueCounts = await prisma.scannerAdmsQueueItem.groupBy({
     by: ["deviceId", "status"],
-    where: { deviceId: { in: devices.map(({ id }) => id) }, status: { in: ["PENDING", "PROCESSING", "FAILED", "DONE"] } },
+    where: { deviceId: { in: devices.map(({ id }) => id) }, status: { in: [...admsQueueStatuses] } },
     _count: { _all: true },
   });
   const countByDevice = new Map<string, Record<string, number>>();
@@ -76,6 +71,16 @@ export async function listAdmsDevices() {
       DONE: countByDevice.get(device.id)?.DONE ?? 0,
     },
   }));
+}
+
+export function listAdmsQueuePage(deviceId: string, filter: ScannerQueueFilter, page: number) {
+  return prisma.scannerAdmsQueueItem.findMany({
+    where: { deviceId, status: filter === "ALL" ? { in: [...admsQueueStatuses] } : filter },
+    select: { id: true, status: true, attempts: true, lastError: true, receivedAt: true, processedAt: true, payload: true },
+    orderBy: [{ receivedAt: "desc" }, { id: "desc" }],
+    skip: (page - 1) * ADMS_QUEUE_PAGE_SIZE,
+    take: ADMS_QUEUE_PAGE_SIZE,
+  });
 }
 
 export async function saveAdmsDevice(input: AdmsDeviceInput, actorId: string, id?: string): Promise<ActionResult> {

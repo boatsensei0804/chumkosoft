@@ -8,9 +8,10 @@ import WorkspaceNav from "@/features/dashboard/components/workspace-nav";
 import PageHeader from "@/features/dashboard/components/page-header";
 import SectionCard from "@/features/dashboard/components/section-card";
 import ScanSettingForm from "@/features/kiosk/components/scan-setting-form";
-import { admsKioskAccount, legacyAdmsDevice, listAdmsDevices } from "@/features/faces/services/zkteco-devices";
+import { admsKioskAccount, legacyAdmsDevice, listAdmsDevices, listAdmsQueuePage } from "@/features/faces/services/zkteco-devices";
 import { getAdmsNetworks, readDeviceAdmsIps } from "@/features/faces/services/zkteco-networks";
 import { admsUploadResultSchema, uploadHistorySchema } from "@/features/faces/zkteco-upload-result";
+import { ADMS_QUEUE_PAGE_SIZE, scannerQueueView } from "@/features/faces/zkteco-queue-view";
 import ZktecoRegistry from "@/app/scanner-devices/zkteco/registry";
 import prisma from "@/lib/prisma";
 import { requireRoles } from "@/lib/dal";
@@ -19,7 +20,7 @@ import { getScanSetting } from "@/features/kiosk/services/kiosk-service";
 export const metadata: Metadata = { title: "จุดสแกนใบหน้า · chumkosoft" };
 export const dynamic = "force-dynamic";
 
-export default async function KioskPage({ searchParams }: { searchParams: Promise<{ view?: string; device?: string; scanner?: string }> }): Promise<React.ReactNode> {
+export default async function KioskPage({ searchParams }: { searchParams: Promise<{ view?: string; device?: string; scanner?: string; queue?: string; queuePage?: string }> }): Promise<React.ReactNode> {
   const user = await requireRoles(["ADMIN"]);
   const params = await searchParams;
   const view = params.view === "devices" || params.view === "verification" ? params.view : "points";
@@ -34,12 +35,12 @@ export default async function KioskPage({ searchParams }: { searchParams: Promis
         { id: "devices", label: "อุปกรณ์และจอ", href: "/dashboard/kiosk?view=devices", icon: Monitor },
       ]} />
       {view === "devices" ? <ScannerDeviceManagement user={user} /> : view === "verification"
-        ? <ScannerVerificationCoverage key={params.device ?? ""} deviceId={params.device} /> : <ScannerPoints selectedDeviceId={params.scanner} /> }
+        ? <ScannerVerificationCoverage key={params.device ?? ""} deviceId={params.device} /> : <ScannerPoints selectedDeviceId={params.scanner} queueView={scannerQueueView(params.queue, params.queuePage)} /> }
     </>
   );
 }
 
-async function ScannerPoints({ selectedDeviceId }: { selectedDeviceId?: string }): Promise<React.ReactNode> {
+async function ScannerPoints({ selectedDeviceId, queueView }: { selectedDeviceId?: string; queueView: ReturnType<typeof scannerQueueView> }): Promise<React.ReactNode> {
   const [devices, kiosks, clock, setting, network] = await Promise.all([
     listAdmsDevices(),
     prisma.user.findMany({ where: admsKioskAccount, select: { id: true, email: true }, orderBy: { email: "asc" } }),
@@ -49,10 +50,19 @@ async function ScannerPoints({ selectedDeviceId }: { selectedDeviceId?: string }
   ]);
   const legacy = legacyAdmsDevice();
   const studentIds = [...new Set(devices.flatMap(({ syncEvents }) => syncEvents.map(({ studentId }) => studentId)))];
-  const students = studentIds.length ? await prisma.student.findMany({
-    where: { id: { in: studentIds }, isDeleted: false },
-    select: { id: true, studentCode: true, firstName: true, lastName: true },
-  }) : [];
+  const selected = devices.find(device => device.id === selectedDeviceId) ?? devices[0];
+  const counts = selected?.admsQueueCounts;
+  const queueTotal = !counts ? 0 : queueView.filter === "ALL"
+    ? Object.values(counts).reduce((sum, count) => sum + count, 0) : counts[queueView.filter];
+  const queuePages = Math.max(1, Math.ceil(queueTotal / ADMS_QUEUE_PAGE_SIZE));
+  const queuePage = Math.min(queueView.page, queuePages);
+  const [students, queueItems] = await Promise.all([
+    studentIds.length ? prisma.student.findMany({
+      where: { id: { in: studentIds }, isDeleted: false },
+      select: { id: true, studentCode: true, firstName: true, lastName: true },
+    }) : [],
+    selected ? listAdmsQueuePage(selected.id, queueView.filter, queuePage) : [],
+  ]);
   const studentById = new Map(students.map((student) => [student.id, student]));
   const rows = devices.map(({ kioskUser, syncEvents, ...device }) => ({
     id: device.id,
@@ -72,7 +82,6 @@ async function ScannerPoints({ selectedDeviceId }: { selectedDeviceId?: string }
     processingQueueCount: device.admsQueueCounts.PROCESSING,
     failedQueueCount: device.admsQueueCounts.FAILED,
     doneQueueCount: device.admsQueueCounts.DONE,
-    queueItems: device.admsQueueItems,
     records: syncEvents.map((event) => {
       const student = studentById.get(event.studentId);
       return {
@@ -116,7 +125,7 @@ async function ScannerPoints({ selectedDeviceId }: { selectedDeviceId?: string }
             </dl>
             <Link href="#kiosk-scan-times" className="inline-flex min-h-11 items-center rounded-md text-sm font-semibold text-brand-ink hover:underline xl:hidden">ตั้งค่าเวลาสแกน</Link>
           </section>
-          <ZktecoRegistry devices={rows} kiosks={kiosks} inheritedIps={network.allowedIps} now={now} selectedDeviceId={selectedDeviceId} />
+          <ZktecoRegistry devices={rows} kiosks={kiosks} inheritedIps={network.allowedIps} now={now} selectedDeviceId={selected?.id} queue={{ ...queueView, page: queuePage, pages: queuePages, items: queueItems }} />
         </div>
 
         <aside aria-label="สรุปและตั้งค่าจุดสแกน" className="min-w-0 space-y-5">

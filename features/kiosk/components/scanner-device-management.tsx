@@ -1,3 +1,4 @@
+import { scannerQueueHref } from "@/features/faces/zkteco-queue-view";
 import SlideFilePicker from "./slide-file-picker";
 import { reportWindows } from "@/features/kiosk/report-schedule";
 import Link from "next/link";
@@ -90,7 +91,7 @@ export default async function ScannerDeviceManagement({ user }: { user: Pick<Cur
                       <span className="rounded-full bg-brand-soft px-2.5 py-1 text-xs font-semibold text-brand-ink">กำลังทำ {queueProcessing >= 100 ? "100+" : queueProcessing}</span>
                       <span className="rounded-full bg-danger-soft px-2.5 py-1 text-xs font-semibold text-danger">ผิดพลาด {queueFailed >= 100 ? "100+" : queueFailed}</span>
                     </div> : <p className="text-xs text-muted">{!lastSeen ? "ยังไม่มีรายงานคิว" : `รอส่งตามรายงานล่าสุด ${device.pendingCount} รายการ`}</p>}
-                    {adms && user.role === "ADMIN" && <Link href={`/dashboard/kiosk?scanner=${encodeURIComponent(device.id)}#scanner-${device.id}`} className="inline-flex min-h-11 items-center text-sm font-semibold text-brand-ink underline">เปิดรายการคิวและข้อมูลสแกน</Link>}
+                    {adms && user.role === "ADMIN" && <Link href={scannerQueueHref(device.id, "ALL")} className="inline-flex min-h-11 items-center text-sm font-semibold text-brand-ink underline">เปิดรายการคิวและข้อมูลสแกน</Link>}
                   </div>
                   <div>
                     <p className="mb-1 text-xs text-muted">โหมดจอ Kiosk</p>

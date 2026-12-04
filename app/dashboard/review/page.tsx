@@ -1,3 +1,4 @@
+import { scannerQueueHref } from "@/features/faces/zkteco-queue-view";
 import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
@@ -51,8 +52,8 @@ const lineKinds: Record<string, string> = {
   ANNOUNCEMENT: "ประกาศ",
 };
 
-function scannerHref(id: string, queue = false) {
-  return `/dashboard/kiosk?scanner=${encodeURIComponent(id)}#${queue ? "queue-details" : "scanner"}-${id}`;
+function scannerHref(id: string) {
+  return `/dashboard/kiosk?scanner=${encodeURIComponent(id)}#scanner-${id}`;
 }
 
 export default async function DailyReviewPage({ searchParams }: {
@@ -196,17 +197,24 @@ export default async function DailyReviewPage({ searchParams }: {
                     if (!queue.length) return null;
                     const oldest = queue.flatMap(row => row._min.receivedAt ? [row._min.receivedAt.getTime()] : []).reduce((a, b) => Math.min(a, b), Infinity);
                     return (
-                      <li key={device.id}>
-                        <Link href={scannerHref(device.id, true)} className="flex min-h-11 items-center justify-between gap-3 px-4 py-3 hover:bg-surface">
-                          <span className="min-w-0">
-                            <span className="block wrap-anywhere text-sm font-semibold text-ink-strong">{device.name}</span>
-                            <span className="mt-1 block text-xs text-muted">
-                              {queue.map(row => `${row.status === "FAILED" ? "ผิดพลาด" : row.status === "PENDING" ? "รอ" : "กำลังทำ"} ${number.format(row._count._all)}`).join(" · ")}
-                              {Number.isFinite(oldest) && ` · เก่าสุด ${formatThaiDate(new Date(oldest))} ${formatBangkokTime(new Date(oldest))} น.`}
-                            </span>
-                          </span>
-                          <ArrowRight className="size-4 shrink-0 text-brand" aria-hidden="true" />
-                        </Link>
+                      <li key={device.id} className="px-4 py-3">
+                        <p className="wrap-anywhere text-sm font-semibold text-ink-strong">{device.name}</p>
+                        {Number.isFinite(oldest) && <p className="mt-1 text-xs text-muted">รับชุดเก่าสุด {formatThaiDate(new Date(oldest))} {formatBangkokTime(new Date(oldest))} น.</p>}
+                        <div className="mt-2 flex flex-wrap gap-2">
+                          {([
+                            ["FAILED", "ผิดพลาด"],
+                            ["PENDING", "รอประมวลผล"],
+                            ["PROCESSING", "กำลังประมวลผล"],
+                          ] as const).map(([status, label]) => {
+                            const row = queue.find(item => item.status === status);
+                            if (!row) return null;
+                            return <Button key={status} asChild variant="outline" size="sm">
+                              <Link href={scannerQueueHref(device.id, status)} prefetch={false} aria-label={`${device.name} · ${label} ${number.format(row._count._all)} ชุด`}>
+                                {label} {number.format(row._count._all)} ชุด <ArrowRight aria-hidden="true" />
+                              </Link>
+                            </Button>;
+                          })}
+                        </div>
                       </li>
                     );
                   })}

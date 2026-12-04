@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import type { AdmsUploadResult, UploadHistory } from "@/features/faces/zkteco-upload-result";
+import { scannerQueueHref, type ScannerQueueFilter } from "@/features/faces/zkteco-queue-view";
 import { idleAction } from "@/types/form";
 import { manageAdmsDevice, retryFailedAdmsQueueAction } from "./actions";
 import LiveVerificationDialog from "./live-verification-dialog";
@@ -44,7 +45,6 @@ type Device = {
   processingQueueCount: number;
   failedQueueCount: number;
   doneQueueCount: number;
-  queueItems: { id: string; status: string; attempts: number; lastError: string | null; receivedAt: Date; processedAt: Date | null; payload: string }[];
   records: ScanRecord[];
 };
 
@@ -76,12 +76,17 @@ const queueStatus: Record<string, { label: string; className: string }> = {
   DONE: { label: "ประมวลผลแล้ว", className: "bg-success-soft text-success" },
 };
 
-type ScannerQueueFilter = "ALL" | "PENDING" | "PROCESSING" | "FAILED" | "DONE";
+type QueueView = {
+  filter: ScannerQueueFilter;
+  open: boolean;
+  page: number;
+  pages: number;
+  items: { id: string; status: string; attempts: number; lastError: string | null; receivedAt: Date; processedAt: Date | null; payload: string }[];
+};
 
-function QueueStatusFilters({ device, filter, setFilter }: {
+function QueueStatusFilters({ device, filter }: {
   device: Device;
   filter: ScannerQueueFilter;
-  setFilter: (filter: ScannerQueueFilter) => void;
 }) {
   const options: { id: ScannerQueueFilter; label: string; count: number; className: string }[] = [
     { id: "ALL", label: "ทั้งหมด", count: device.pendingQueueCount + device.processingQueueCount + device.failedQueueCount + device.doneQueueCount, className: "bg-surface text-ink-strong" },
@@ -93,20 +98,19 @@ function QueueStatusFilters({ device, filter, setFilter }: {
   return <>
     <p className="mt-3 text-xs text-muted">แตะสถานะเพื่อกรองรายการด้านล่าง</p>
     <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3 2xl:grid-cols-5">
-      {options.map(({ id, label, count, className }) => <button key={id} type="button" aria-pressed={filter === id} onClick={() => setFilter(id)} className={`rounded-lg px-3 py-2 text-left ${className} ${filter === id ? "ring-2 ring-brand ring-offset-1" : ""}`}>
+      {options.map(({ id, label, count, className }) => <Link key={id} href={scannerQueueHref(device.id, id)} prefetch={false} scroll={false} aria-current={filter === id ? "true" : undefined} className={`rounded-lg px-3 py-2 text-left ${className} ${filter === id ? "ring-2 ring-brand ring-offset-1" : ""}`}>
         <span className="block text-xs font-semibold">{label}</span>
         <span className="mt-0.5 block text-lg font-bold tabular-nums">{count.toLocaleString("th-TH")} ชุด</span>
-      </button>)}
+      </Link>)}
     </div>
   </>;
 }
 
-function QueueItemsList({ items, filter }: { items: Device["queueItems"]; filter: ScannerQueueFilter }) {
-  const visibleItems = filter === "ALL" ? items : items.filter((item) => item.status === filter);
-  if (!visibleItems.length) return <p className="mt-3 rounded-lg bg-surface px-3 py-3 text-sm text-muted">{items.length ? "ไม่มีรายการล่าสุดในสถานะนี้" : "ยังไม่มีชุดข้อมูลในคิว เครื่องส่งข้อมูลมาแล้วจะแสดงเป็นรายการที่นี่"}</p>;
+function QueueItemsList({ items }: { items: QueueView["items"] }) {
+  if (!items.length) return <p className="mt-3 rounded-lg bg-surface px-3 py-3 text-sm text-muted">ไม่มีรายการในสถานะที่เลือก</p>;
 
   return <ol className="mt-3 space-y-2">
-    {visibleItems.map((item) => {
+    {items.map((item) => {
       const state = queueStatus[item.status] ?? { label: item.status, className: "bg-surface text-muted" };
       const rows = item.payload.split(/\r?\n/u).filter((line) => line.trim());
       return <li key={item.id} className="overflow-hidden rounded-lg border border-line">
@@ -135,12 +139,13 @@ function status(device: Device, now: number) {
   return { label: "ออนไลน์", className: "bg-success-soft text-success" };
 }
 
-export default function ZktecoRegistry({ devices, kiosks, inheritedIps, now, selectedDeviceId }: {
+export default function ZktecoRegistry({ devices, kiosks, inheritedIps, now, selectedDeviceId, queue }: {
   devices: Device[];
   kiosks: DisplayAccount[];
   inheritedIps: string[];
   now: number;
   selectedDeviceId?: string;
+  queue: QueueView;
 }) {
   const [statusMessage, setStatusMessage] = useState<typeof idleAction | null>(null);
   const [editor, setEditor] = useState<Device | "new" | null>(null);
@@ -235,7 +240,7 @@ export default function ZktecoRegistry({ devices, kiosks, inheritedIps, now, sel
               </div>
             )}
 
-            <ScanRecords device={selected} />
+            <ScanRecords device={selected} queue={queue} />
 
             <details className="group rounded-xl border border-line">
               <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 px-4 py-3 font-semibold text-ink-strong [&::-webkit-details-marker]:hidden">
@@ -271,8 +276,7 @@ export default function ZktecoRegistry({ devices, kiosks, inheritedIps, now, sel
   );
 }
 
-function ScanRecords({ device }: { device: Device }) {
-  const [filter, setFilter] = useState<ScannerQueueFilter>("ALL");
+function ScanRecords({ device, queue }: { device: Device; queue: QueueView }) {
   const [retrying, startRetry] = useTransition();
   const [retryMessage, setRetryMessage] = useState("");
   const router = useRouter();
@@ -314,7 +318,7 @@ function ScanRecords({ device }: { device: Device }) {
           </div>
         ) : <p className="border-t border-line px-4 py-4 text-sm text-muted">ยังไม่มีรายการเข้า–ออกจากเครื่องนี้</p>}
       </section>
-      <details id={`queue-details-${device.id}`} className="group scroll-mt-24 rounded-xl border border-line">
+      <details id={`queue-details-${device.id}`} open={queue.open || undefined} className="group scroll-mt-24 rounded-xl border border-line">
         <summary className="flex min-h-11 cursor-pointer list-none flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3 [&::-webkit-details-marker]:hidden">
           <span className="font-semibold text-ink-strong">คิวรับข้อมูล</span>
           <span className="flex flex-1 flex-wrap gap-x-3 gap-y-1 text-xs text-muted">
@@ -325,7 +329,6 @@ function ScanRecords({ device }: { device: Device }) {
           <ChevronDown className="ml-auto size-4 shrink-0 text-brand group-open:rotate-180" aria-hidden="true" />
         </summary>
         <div className="border-t border-line p-4">
-          <p className="text-xs text-muted">แสดง 50 ชุดล่าสุด</p>
           {device.failedQueueCount > 0 && <div className="my-3 flex flex-wrap items-center gap-3 rounded-lg bg-danger-soft px-3 py-2 text-danger">
             <span className="text-xs font-semibold">มีข้อมูลในคิวที่ประมวลผลไม่สำเร็จ</span>
             <button type="button" disabled={retrying} onClick={() => startRetry(async () => {
@@ -335,8 +338,13 @@ function ScanRecords({ device }: { device: Device }) {
             })} className="min-h-9 rounded-lg border border-danger/30 bg-card px-3 text-xs font-semibold disabled:opacity-50">{retrying ? "กำลังนำกลับเข้าคิว…" : "ลองประมวลผลซ้ำ"}</button>
           </div>}
           {retryMessage && <p role="status" className="my-2 text-sm text-ink-strong">{retryMessage}</p>}
-          <QueueStatusFilters device={device} filter={filter} setFilter={setFilter} />
-          <div className="max-h-72 overflow-auto"><QueueItemsList items={device.queueItems} filter={filter} /></div>
+          <QueueStatusFilters device={device} filter={queue.filter} />
+          <div className="max-h-72 overflow-auto"><QueueItemsList items={queue.items} /></div>
+          {queue.pages > 1 && <nav aria-label="หน้ารายการคิว" className="mt-3 flex flex-wrap items-center gap-2 text-sm">
+            <span className="mr-auto text-muted">หน้า {queue.page} จาก {queue.pages}</span>
+            {queue.page > 1 && <Button asChild variant="outline" size="sm"><Link prefetch={false} href={scannerQueueHref(device.id, queue.filter, queue.page - 1)}>หน้าก่อนหน้า</Link></Button>}
+            {queue.page < queue.pages && <Button asChild variant="outline" size="sm"><Link prefetch={false} href={scannerQueueHref(device.id, queue.filter, queue.page + 1)}>หน้าถัดไป</Link></Button>}
+          </nav>}
         </div>
       </details>
       <details className="group rounded-xl border border-line">
