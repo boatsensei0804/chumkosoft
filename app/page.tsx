@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import Image from "next/image";
-import { ArrowRight, ChevronDown, LogIn, LogOut, MessageCircle, ScanLine, ShieldCheck } from "lucide-react";
+import { ArrowDown, ArrowRight, CheckCircle2, ChevronDown, Clock3, MessageCircle, ScanLine, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import BrandMark from "@/features/dashboard/components/brand-mark";
 import HomeGuide from "@/features/guide/components/home-guide";
@@ -13,10 +13,10 @@ export const metadata: Metadata = {
   description: "เชื่อมการดูแลนักเรียนระหว่างโรงเรียน ครู และผู้ปกครอง ด้วยระบบเช็คชื่อ แจ้งเตือนผ่าน LINE และแจ้งลาในที่เดียว",
 };
 
-const exampleScans = [
-  { name: "มะลิ ตัวอย่าง", classroom: "ม.1/1", action: "เข้าโรงเรียน", time: "07:42", icon: LogIn },
-  { name: "ต้นกล้า ตัวอย่าง", classroom: "ม.1/2", action: "เข้าโรงเรียน", time: "07:48", icon: LogIn },
-  { name: "มะลิ ตัวอย่าง", classroom: "ม.1/1", action: "ออกโรงเรียน", time: "16:35", icon: LogOut },
+const attendanceSteps = [
+  { icon: ScanLine, title: "นักเรียนสแกนที่จุดเข้า–ออก", text: "ใช้ใบหน้าหรือลายนิ้วมือที่เครื่องสแกนของโรงเรียน" },
+  { icon: Clock3, title: "โรงเรียนบันทึกเวลา", text: "จอ Kiosk แสดงชื่อและเวลา เจ้าหน้าที่เปิดดูบันทึกย้อนหลังได้" },
+  { icon: MessageCircle, title: "ผู้ปกครองได้รับ LINE", text: "บัญชีที่เชื่อมกับโรงเรียนรับแจ้งเตือนการเข้า–ออกของบุตรหลานได้" },
 ];
 
 const steps = [
@@ -37,46 +37,37 @@ const navLink = "min-h-11 items-center rounded-lg px-2.5 text-sm font-medium tex
 
 function SchoolPreview() {
   return (
-    <figure className={`${styles.stage} relative isolate mx-auto w-full max-w-xl text-left`}>
-      <section aria-labelledby="example-attendance-title" className={`${styles.dashboard} relative min-w-0 overflow-hidden rounded-2xl border border-line bg-card`}>
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 bg-nav-surface px-3 py-3 text-nav-ink sm:px-4">
+    <figure className={`${styles.stage} mx-auto grid w-full max-w-xl text-left`}>
+      <figcaption className="col-span-full px-1 text-sm font-medium text-muted">ตัวอย่างหน้าจอ · ข้อมูลสมมติ</figcaption>
+
+      <section aria-labelledby="example-attendance-title" className={`${styles.dashboard} min-w-0 overflow-hidden rounded-2xl border border-line bg-card`}>
+        <div className="flex items-center gap-2 bg-nav-surface px-4 py-3.5 text-nav-ink sm:px-5">
           <ScanLine aria-hidden="true" className="size-4 shrink-0 text-sky-accent" />
-          <h2 id="example-attendance-title" className="min-w-0 flex-1 text-xs font-semibold sm:text-sm">บันทึกเข้า–ออกโรงเรียน</h2>
-          <span className="text-[11px] text-nav-muted">ข้อมูลสมมติ</span>
+          <h2 id="example-attendance-title" className="text-sm font-semibold">จอสแกนเข้า–ออกโรงเรียน</h2>
         </div>
-        <ul className="divide-y divide-line px-3 sm:px-4">
-          {exampleScans.map(({ name, classroom, action, time, icon: Icon }) => (
-            <li key={time} className="flex items-center gap-2 py-2.5 sm:gap-3 sm:py-3">
-              <span className="hidden size-8 shrink-0 place-items-center rounded-lg bg-brand-softer text-brand-ink sm:grid"><Icon aria-hidden="true" className="size-4" /></span>
-              <div className="min-w-0 flex-1">
-                <p className="wrap-anywhere text-xs font-semibold text-ink-strong sm:text-sm">{name}</p>
-                <p className="mt-0.5 text-[11px] text-muted sm:text-xs">{classroom} · {action}</p>
-              </div>
-              <time className="shrink-0 font-semibold tabular-nums text-brand-ink text-xs sm:text-sm" dateTime={time}>{time} น.</time>
-            </li>
-          ))}
-        </ul>
-        <div className="relative h-15 bg-brand-soft sm:h-25">
-          <Image src="/mascot/campus-v2.webp" alt="" fill unoptimized sizes="(min-width: 1024px) 520px, 86vw" className="object-cover object-[right_48%]" />
+        <div className="grid grid-cols-[minmax(0,1.25fr)_minmax(0,0.75fr)] items-center gap-1 bg-success-soft px-4 py-5 sm:px-6 sm:py-7">
+          <div className="min-w-0">
+            <p className="flex items-center gap-1.5 text-xs font-semibold text-success sm:text-sm">
+              <CheckCircle2 aria-hidden="true" className="size-4 shrink-0" /> บันทึกเข้าโรงเรียนแล้ว
+            </p>
+            <p className="mt-2 text-xl font-bold leading-tight text-ink-strong sm:text-3xl">มะลิ ตัวอย่าง</p>
+            <time dateTime="07:42" className="mt-1 block text-sm font-semibold tabular-nums text-ink sm:text-base">07:42 น.</time>
+          </div>
+          <Image src="/mascot/dashboard/scanner.webp" alt="" width={360} height={360} loading="eager"
+            sizes="(min-width: 640px) 152px, 115px" className="mx-auto h-auto w-full max-w-38 object-contain" />
         </div>
       </section>
 
-      <section aria-labelledby="example-line-title" className={`${styles.phone} absolute z-10 rounded-[1.35rem] border-4 border-nav-surface bg-card p-2.5 sm:rounded-[1.6rem] sm:p-3.5`}>
-        <div aria-hidden="true" className="mx-auto mb-3 h-1 w-8 rounded-full bg-line-strong sm:mb-4" />
-        <div className="flex items-center gap-1.5 sm:gap-2">
-          <span className="grid size-7 shrink-0 place-items-center rounded-lg bg-success-soft text-success sm:size-9"><MessageCircle aria-hidden="true" className="size-4" /></span>
-          <h2 id="example-line-title" className="text-xs font-bold text-ink-strong sm:text-sm">แจ้งเตือน LINE</h2>
+      <section aria-labelledby="example-line-title" className={`${styles.phone} min-w-0 rounded-2xl border border-line bg-card p-3 sm:p-4`}>
+        <div className="flex items-center gap-2">
+          <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-success-soft text-success"><MessageCircle aria-hidden="true" className="size-4" /></span>
+          <h2 id="example-line-title" className="text-sm font-bold text-ink-strong">LINE ผู้ปกครอง</h2>
         </div>
-        <div className="mt-3 rounded-lg bg-success-soft p-2 text-xs sm:p-3 sm:text-sm">
+        <div className="mt-2.5 rounded-lg bg-success-soft p-2.5 text-xs sm:text-sm">
           <p className="font-semibold text-success">เข้าโรงเรียนแล้ว</p>
-          <p className="mt-0.5 text-ink-strong">มะลิ ตัวอย่าง</p>
-          <time className="mt-1 block text-[11px] tabular-nums text-muted" dateTime="07:42">07:42 น.</time>
+          <p className="mt-0.5 text-ink-strong">มะลิ ตัวอย่าง · <time dateTime="07:42">07:42 น.</time></p>
         </div>
-        <div className="mt-2 rounded-lg bg-surface p-2 text-[11px] text-muted sm:px-3 sm:py-2.5 sm:text-xs">ติดตามข่าวและคำขอลาผ่าน LINE</div>
       </section>
-
-      <Image src="/mascot/dashboard/welcome.webp" alt="" width={256} height={256} loading="eager"
-        sizes="(min-width: 1024px) 144px, 112px" className={`${styles.mascot} pointer-events-none absolute z-20 h-auto object-contain`} />
     </figure>
   );
 }
@@ -89,8 +80,8 @@ export default function Home(): React.ReactNode {
         <div className={`${frame} grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-2 py-3 md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]`}>
           <Link href="/" aria-label="Chumkosoft หน้าแรก" className="w-fit rounded-lg"><BrandMark /></Link>
           <nav aria-label="เมนูหลัก" className="col-span-2 row-start-2 flex flex-wrap gap-x-1 border-t border-line pt-1 md:col-span-1 md:row-start-1 md:col-start-2 md:justify-center md:gap-x-2 md:border-0 md:pt-0">
-            <a href="#features" className={`inline-flex ${navLink}`}>ฟังก์ชันโรงเรียน</a>
-            <a href="#families" className={`inline-flex ${navLink}`}>ผู้ปกครอง</a>
+            <a href="#attendance-flow" className={`inline-flex ${navLink}`}>ระบบเช็กชื่อ</a>
+            <a href="#families" className={`inline-flex ${navLink}`}>สำหรับผู้ปกครอง</a>
             <a href="#manual" className={`inline-flex ${navLink}`}>คู่มือใช้งาน</a>
           </nav>
           <Button asChild className="col-start-2 row-start-1 min-h-11 justify-self-end md:col-start-3">
@@ -113,11 +104,28 @@ export default function Home(): React.ReactNode {
                 <Button asChild size="lg" className="group min-h-12 rounded-xl">
                   <Link href="/login">เข้าสู่ระบบโรงเรียน <ArrowRight aria-hidden="true" className="motion-safe:transition-transform motion-safe:duration-150 motion-safe:group-hover:translate-x-1" /></Link>
                 </Button>
-                <Button asChild variant="outline" size="lg" className="min-h-12 rounded-xl"><a href="#features">ดูตัวอย่างการใช้งาน</a></Button>
+                <Button asChild variant="outline" size="lg" className="min-h-12 rounded-xl"><a href="#attendance-flow">ดูขั้นตอนการเช็กชื่อ <ArrowDown aria-hidden="true" /></a></Button>
               </div>
             </div>
             <SchoolPreview />
           </div>
+        </section>
+
+        <section id="attendance-flow" aria-labelledby="attendance-flow-title" className={`${frame} scroll-mt-6 py-10 sm:py-14`}>
+          <h2 id="attendance-flow-title" className="text-2xl font-bold leading-tight text-ink-strong sm:text-3xl">จากจุดสแกนถึง LINE ผู้ปกครอง</h2>
+          <ol className="mt-5 divide-y divide-line border-y border-line md:mt-7 md:grid md:grid-cols-3 md:divide-x md:divide-y-0">
+            {attendanceSteps.map(({ icon: Icon, title, text }) => (
+              <li key={title} className="flex items-start gap-3 py-4 md:px-5 md:py-6 md:first:ps-0 md:last:pe-0">
+                <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-brand-softer text-brand-ink">
+                  <Icon aria-hidden="true" className="size-5" />
+                </span>
+                <div>
+                  <h3 className="font-bold text-ink-strong">{title}</h3>
+                  <p className="mt-1 text-sm leading-relaxed text-muted">{text}</p>
+                </div>
+              </li>
+            ))}
+          </ol>
         </section>
 
         <section id="features" aria-labelledby="features-title" className="scroll-mt-6 bg-surface">

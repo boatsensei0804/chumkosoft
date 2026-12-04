@@ -1,90 +1,56 @@
 .hero {
   background:
-    radial-gradient(ellipse at 91% 32%, color-mix(in srgb, var(--sky-accent) 36%, transparent), transparent 53%),
-    linear-gradient(151deg, var(--bg) 22%, var(--brand-softer) 62%, var(--brand-soft));
+    radial-gradient(ellipse at 82% 22%, color-mix(in srgb, var(--sky-accent) 34%, transparent), transparent 52%),
+    linear-gradient(155deg, var(--bg) 16%, var(--brand-softer) 72%, var(--brand-soft));
 }
 
 .stage {
-  min-height: 26.5rem;
-  background-image: radial-gradient(var(--line-strong) 0.8px, transparent 0.8px);
-  background-size: 18px 18px;
-  background-position: center;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  gap: 0.75rem;
 }
 
 .dashboard {
-  width: min(90%, 33rem);
-  box-shadow: 0 24px 44px -25px var(--nav-surface);
+  grid-column: 1 / -1;
+  box-shadow: 0 18px 36px -25px var(--nav-surface);
 }
 
 .phone {
-  inset-block-start: 14rem;
-  inset-inline-end: 0;
-  width: clamp(9.25rem, 37%, 13rem);
-  box-shadow: 0 24px 32px -14px color-mix(in srgb, var(--nav-surface) 55%, transparent);
-  transform: rotate(4deg);
-}
-
-.mascot {
-  inset-block-end: 0;
-  inset-inline-start: 15%;
-  width: clamp(6rem, 24%, 9rem);
-  filter: drop-shadow(0 12px 10px rgb(20 44 67 / 18%));
+  grid-column: 2;
+  justify-self: end;
+  width: min(100%, 15rem);
+  box-shadow: 0 18px 32px -20px var(--nav-surface);
 }
 
 @media (min-width: 40rem) {
-  .stage {
-    min-height: 29rem;
-  }
-
-  .phone {
-    inset-block-start: 15.5rem;
-  }
-}
-
-@media (min-width: 64rem) {
-  .stage {
-    min-height: 28rem;
-  }
-
   .dashboard {
-    margin-inline-start: 1.25rem;
+    margin-inline-end: 2rem;
   }
 
   .phone {
-    inset-block-start: 50%;
-    inset-inline-end: 0.5rem;
-  }
-
-  .mascot {
-    inset-inline-start: 25%;
-    inset-block-end: 0.75rem;
+    z-index: 1;
+    margin-block-start: -1.65rem;
   }
 }
 
 @media (prefers-reduced-motion: no-preference) {
   .dashboard,
-  .phone,
-  .mascot {
-    animation: reveal 520ms cubic-bezier(0.23, 1, 0.32, 1) both;
+  .phone {
+    animation: reveal 480ms cubic-bezier(0.23, 1, 0.32, 1) both;
   }
 
   .phone {
     animation-delay: 90ms;
-  }
-
-  .mascot {
-    animation-delay: 150ms;
   }
 }
 
 @keyframes reveal {
   from {
     opacity: 0;
-    translate: 0 14px;
+    transform: translateY(12px);
   }
 
   to {
     opacity: 1;
-    translate: 0 0;
+    transform: translateY(0);
   }
 }
