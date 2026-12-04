@@ -136,7 +136,9 @@ async function purgeRows(tx: Prisma.TransactionClient, kind: TrashKind, id: stri
       ...where, user: { is: null }, advisories: { none: {} }, offerings: { none: {} }, timetableSlots: { none: {} },
       recordedAttendance: { none: {} }, recordedDailyAttendance: { none: {} },
     } });
-    case "guardian": return tx.guardian.deleteMany({ where: { ...where, userId: null, lineUserId: null, lineLinkCode: null } });
+    // These fields are links carried by the archived guardian row itself.
+    // Removing the row leaves the linked user and outbound message history intact.
+    case "guardian": return tx.guardian.deleteMany({ where });
     case "enrollment": return { count: await tx.$executeRaw`
       DELETE FROM "Enrollment" AS enrollment
       WHERE enrollment.id IN (${Prisma.join(typeof id === "string" ? [id] : id.in)})
@@ -160,7 +162,7 @@ async function purgeRows(tx: Prisma.TransactionClient, kind: TrashKind, id: stri
 
 const referenceLabels: Record<string, string> = {
   terms: "ภาคเรียน", classrooms: "ห้องเรียน", derivedTerms: "ภาคเรียนที่คัดลอกจากรายการนี้",
-  lineLink: "รหัสหรือบัญชี LINE ผู้ปกครอง", active: "กำลังใช้งาน",
+  active: "กำลังใช้งาน",
   offerings: "รายวิชาที่เปิดสอน", timetableSlots: "คาบในตารางสอน",
   enrollments: "ประวัติการลงทะเบียนเรียน", dailyAttendances: "บันทึกเช็กชื่อประจำห้อง",
   leaveRequests: "คำขอลาและขอมาสาย", classAttendances: "บันทึกเช็กชื่อรายวิชา", user: "บัญชีผู้ใช้",
@@ -198,10 +200,7 @@ async function referenceCounts(tx: Prisma.TransactionClient, kind: TrashKind, id
       } } } });
       return { ...record?._count, user: Number(Boolean(record?.user)) };
     }
-    case "guardian": {
-      const record = await tx.guardian.findUnique({ where, select: { userId: true, lineUserId: true, lineLinkCode: true } });
-      return { user: Number(Boolean(record?.userId)), lineLink: Number(Boolean(record?.lineUserId || record?.lineLinkCode)) };
-    }
+    case "guardian": return {};
     case "enrollment": {
       const linkedCounts = Object.entries(enrollmentHistoryTables).map(([key, table]) => Prisma.sql`
         SELECT ${key}::text AS key, COUNT(*)::int AS count
@@ -283,17 +282,15 @@ type StudentPurgePlan = {
 };
 type RelatedPlan = AcademicPurgePlan | StudentPurgePlan;
 
-const archivedUnlinkedGuardian = { ...deleted, userId: null, lineUserId: null, lineLinkCode: null } as const;
-
 async function planStudentPurge(tx: Prisma.TransactionClient, studentId: string, counts: Record<string, number>): Promise<{ plan?: StudentPurgePlan; reason?: string }> {
   if (Object.entries(counts).some(([key, count]) => count > 0 && key !== "enrollments" && key !== "guardians")) return {};
 
   const selectIds = { select: { id: true }, orderBy: { id: "asc" } } as const;
   const guardians = counts.guardians ? (await tx.guardian.findMany({
-    ...selectIds, where: { studentId, ...archivedUnlinkedGuardian },
+    ...selectIds, where: { studentId, ...deleted },
   })).map(({ id }) => id) : [];
   if (guardians.length !== (counts.guardians ?? 0)) {
-    return { reason: "ยังมีข้อมูลผู้ปกครองที่ใช้งานอยู่หรือเชื่อมบัญชีอยู่" };
+    return { reason: "ยังมีข้อมูลผู้ปกครองอยู่นอกถังขยะ" };
   }
   const enrollments = counts.enrollments ? (await tx.enrollment.findMany({
     ...selectIds, where: { studentId, ...deleted },
@@ -338,6 +335,54 @@ async function planRelatedPurge(tx: Prisma.TransactionClient, parent: ArchivePar
   } };
 }
 
+export type StudentRelatedArchiveResult = ActionResult & {
+  preview?: { token: string; guardians: number; enrollments: number };
+};
+
+export async function archiveStudentTrashLinks(actorId: string, studentId: string, token?: string): Promise<StudentRelatedArchiveResult> {
+  return prisma.$transaction(async tx => {
+    if (!await lockAdminAccounts(tx, actorId)) return { ok: false, message: "บัญชีนี้ไม่มีสิทธิ์จัดการระบบแล้ว" };
+    const student = await tx.$queryRaw<{ id: string }[]>`
+      SELECT id FROM "Student" WHERE id = ${studentId} AND "isDeleted" FOR UPDATE
+    `;
+    if (!student.length) return { ok: false, message: "ไม่พบนักเรียนในถังขยะ" };
+    const [guardians, enrollments] = await Promise.all([
+      tx.guardian.findMany({ where: { studentId, isDeleted: false }, select: { id: true }, orderBy: { id: "asc" } }),
+      tx.$queryRaw<{ id: string }[]>`
+        SELECT enrollment.id FROM "Enrollment" AS enrollment
+        WHERE enrollment."studentId" = ${studentId} AND NOT enrollment."isDeleted"
+          AND ${enrollmentWithoutHistory()}
+        ORDER BY enrollment.id
+      `,
+    ]);
+    if (!guardians.length && !enrollments.length) {
+      return { ok: false, message: "ไม่มีผู้ปกครองหรือการลงทะเบียนที่ย้ายได้ การลงทะเบียนที่มีประวัติจะถูกเก็บไว้" };
+    }
+    const expected = createHash("sha256").update(JSON.stringify(["archive-student-links", studentId, guardians, enrollments])).digest("hex");
+    if (token !== expected) return {
+      ok: false,
+      message: token ? "รายการเปลี่ยนไป กรุณาตรวจยอดก่อนยืนยันอีกครั้ง" : undefined,
+      preview: { token: expected, guardians: guardians.length, enrollments: enrollments.length },
+    };
+    const deletedAt = new Date();
+    const movedGuardians = guardians.length ? (await tx.guardian.updateMany({
+      where: { studentId, isDeleted: false, id: { in: guardians.map(row => row.id) } },
+      data: { isDeleted: true, deletedAt },
+    })).count : 0;
+    const movedEnrollments = enrollments.length ? await tx.$executeRaw`
+      UPDATE "Enrollment" AS enrollment SET "isDeleted" = true, "deletedAt" = ${deletedAt}, "updatedAt" = ${deletedAt}
+      WHERE enrollment."studentId" = ${studentId} AND NOT enrollment."isDeleted"
+        AND enrollment.id IN (${Prisma.join(enrollments.map(row => row.id))}) AND ${enrollmentWithoutHistory()}
+    ` : 0;
+    const moved = movedGuardians + movedEnrollments;
+    if (moved) await tx.auditLog.create({ data: {
+      actorId, action: "trash.student.archive-links", targetType: "student", targetId: studentId,
+      detail: `ผู้ปกครอง ${movedGuardians} · การลงทะเบียน ${movedEnrollments}`,
+    } });
+    return { ok: moved > 0, message: moved ? `ย้ายลงถังขยะแล้ว ${moved} รายการ` : "รายการเปลี่ยนไป กรุณาตรวจอีกครั้ง" };
+  });
+}
+
 class RelatedRecordsChanged extends Error {}
 
 export async function purgeArchivedRecord(actorId: string, kind: TrashKind, id: string, relatedToken?: string): Promise<PurgeResult> {
@@ -374,7 +419,7 @@ export async function purgeArchivedRecord(actorId: string, kind: TrashKind, id: 
           }
           if (plan.guardians.length) {
             const removed = await tx.guardian.deleteMany({ where: {
-              studentId: id, ...archivedUnlinkedGuardian, id: { in: plan.guardians },
+              studentId: id, ...deleted, id: { in: plan.guardians },
             } });
             if (removed.count !== plan.guardians.length) throw new RelatedRecordsChanged();
           }

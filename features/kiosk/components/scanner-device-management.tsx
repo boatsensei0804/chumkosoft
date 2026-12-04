@@ -2,6 +2,7 @@ import { scannerQueueHref } from "@/features/faces/zkteco-queue-view";
 import SlideFilePicker from "./slide-file-picker";
 import { reportWindows } from "@/features/kiosk/report-schedule";
 import Link from "next/link";
+import Image from "next/image";
 import { Button } from "@/components/ui/button";
 import SemanticStatusBadge from "@/components/ui/semantic-status-badge";
 import { admsUploadResultSchema } from "@/features/faces/zkteco-upload-result";
@@ -139,7 +140,7 @@ export default async function ScannerDeviceManagement({ user }: { user: Pick<Cur
                     <legend className="mb-2 font-semibold">ภาพพักจอตามลำดับที่เล่น</legend>
                     {device.slides.length ? <ol className="grid grid-cols-2 gap-3">
                       {device.slides.map((slide, index) => <li key={slide.id} className="overflow-hidden rounded-lg border border-line">
-                        <img src={`/api/scanner/slides/${slide.id}?preview=manage`} alt={`ภาพพักจอลำดับที่ ${index + 1}`} loading="lazy" className="aspect-video w-full bg-surface object-contain" />
+                        <Image src={`/api/scanner/slides/${slide.id}?preview=manage`} alt={`ภาพพักจอลำดับที่ ${index + 1}`} width={640} height={360} unoptimized className="aspect-video w-full bg-surface object-contain" />
                         <label className="flex min-h-11 items-center gap-2 px-2 text-sm"><input type="checkbox" name="removeSlide" value={slide.id} /> ลบภาพที่ {index + 1}</label>
                       </li>)}
                     </ol> : <p className="text-sm text-muted">เครื่องนี้ยังไม่มีภาพพักจอ</p>}
@@ -154,7 +155,7 @@ export default async function ScannerDeviceManagement({ user }: { user: Pick<Cur
                     <Button variant="outline">ยืนยันลบเครื่อง</Button></form></details>}
                 <DisplayControlPreview id={device.id} name={device.name} current={device.displayOverride}
                   scheduled={device.displayScheduleEnabled} on={device.displayOnTime} off={device.displayOffTime}
-                  scanTime={scanTime} hasSlides={device.slides.length > 0} showName={device.showStudentName} showTime={device.showScanTime} />
+                  scanTime={scanTime} slideIds={device.slides.map(({ id }) => id)} showName={device.showStudentName} showTime={device.showScanTime} />
                   </div>
                 </details>
               </li>

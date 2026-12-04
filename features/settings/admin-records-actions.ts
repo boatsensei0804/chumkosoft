@@ -6,7 +6,7 @@ import { runAction } from "@/lib/action-error";
 import { requireRoles } from "@/lib/dal";
 import type { ActionResult } from "@/types/form";
 import { isTrashKind, parseArchiveParent } from "./admin-records";
-import { changeAdminAccount, listArchivedRecords, trashPageSize, purgeArchivedRecord, purgeTrash, saveAdminAccount, type BulkTrashResult, type PurgeResult } from "./services/admin-records-service";
+import { archiveStudentTrashLinks, changeAdminAccount, listArchivedRecords, trashPageSize, purgeArchivedRecord, purgeTrash, saveAdminAccount, type BulkTrashResult, type PurgeResult, type StudentRelatedArchiveResult } from "./services/admin-records-service";
 
 const idSchema = z.string().trim().min(1).max(100);
 const changes = z.enum(["enable", "disable", "archive", "restore"]);
@@ -25,6 +25,18 @@ export async function purgeRecordAction(kind: string, id: string, relatedToken?:
       return { ok: false, message: "ชุดรายการไม่ถูกต้อง กรุณาตรวจสอบอีกครั้ง" };
     }
     const result = await purgeArchivedRecord(actor.id, kind, id, relatedToken);
+    if (result.ok) revalidateRecords();
+    return result;
+  });
+}
+
+export async function archiveStudentTrashLinksAction(id: string, token?: string): Promise<StudentRelatedArchiveResult> {
+  return runAction(async () => {
+    const actor = await requireRoles(["ADMIN"]);
+    if (!idSchema.safeParse(id).success || (token !== undefined && !z.string().regex(/^[a-f0-9]{64}$/u).safeParse(token).success)) {
+      return { ok: false, message: "รายการไม่ถูกต้อง กรุณาเปิดตรวจอีกครั้ง" };
+    }
+    const result = await archiveStudentTrashLinks(actor.id, id, token);
     if (result.ok) revalidateRecords();
     return result;
   });

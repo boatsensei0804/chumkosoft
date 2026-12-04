@@ -1,8 +1,7 @@
 import "server-only";
 
-import { randomUUID } from "node:crypto";
 import * as repo from "@/features/faces/repositories/face-repository";
-import { putObject, presignedGetUrl, removeObject } from "@/lib/minio";
+import { presignedGetUrl, removeObject } from "@/lib/minio";
 import { logAudit } from "@/lib/audit";
 import { formatThaiDate } from "@/utils/thai-date";
 import type { FaceStudentRow, FaceStudentDetail, ClassroomFaceProgress, ClassroomFaceMember } from "@/features/faces/types";
@@ -94,24 +93,6 @@ export async function setFaceConsent(studentId: string, consent: boolean, actorI
     detail: formatName(student),
   });
   return { ok: true, message: consent ? "บันทึกความยินยอมแล้ว" : "ยกเลิกความยินยอมแล้ว" };
-}
-
-/** Stores the photo in MinIO and records its embedding as a FaceTemplate. */
-export async function enrollFace(studentId: string, embedding: number[], image: Buffer, actorId?: string): Promise<ActionResult> {
-  const student = await repo.getStudentRef(studentId);
-  if (!student) {
-    return { ok: false, message: "ไม่พบนักเรียน" };
-  }
-  if (!student.faceConsent) {
-    return { ok: false, message: "ต้องบันทึกความยินยอมของผู้ปกครองก่อนจึงจะเพิ่มรูปใบหน้าได้ (PDPA)" };
-  }
-
-  const imageKey = `faces/${studentId}/${randomUUID()}.jpg`;
-  await putObject(imageKey, image, "image/jpeg");
-  await repo.createTemplate({ studentId, embedding, imageKey });
-  await logAudit({ actorId, action: "face.enroll", targetType: "student", targetId: studentId, detail: formatName(student) });
-
-  return { ok: true, message: "เพิ่มรูปใบหน้าเรียบร้อย" };
 }
 
 /** Soft-deletes a template and purges its photo from MinIO (data minimization). */

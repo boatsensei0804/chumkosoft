@@ -35,7 +35,7 @@ export default function TopBar({ user, navOpen, navTrigger, onOpenNav, navCollap
   const current = getCurrentNavItem(groups, pathname);
   const section = groups.find((group) => group.items.some((item) => item.key === current?.key))?.label;
   return (
-    <header className="sticky top-0 z-30 flex h-17 shrink-0 items-center gap-3 border-b border-line bg-card px-4 sm:px-6 xl:px-8">
+    <header className="sticky top-0 z-30 flex min-h-16 shrink-0 items-center gap-2 sm:gap-3 border-b border-line bg-card px-4 sm:px-6 xl:px-8">
       <Button ref={navTrigger} variant="ghost" size="icon" onClick={onOpenNav} aria-label="เปิดเมนู" aria-haspopup="dialog" aria-expanded={navOpen} className="size-11 shrink-0 rounded-lg border border-line bg-surface xl:hidden">
         <Menu aria-hidden="true" className="size-5" />
       </Button>
@@ -51,11 +51,11 @@ export default function TopBar({ user, navOpen, navTrigger, onOpenNav, navCollap
       <div className="flex min-w-0 flex-1 items-center gap-2">
         {section && (
           <>
-            <span className="hidden shrink-0 text-sm text-muted sm:block">{section}</span>
-            <ChevronRight className="hidden size-3.5 shrink-0 text-faint sm:block" aria-hidden="true" />
+            <span className="hidden shrink-0 text-sm text-muted md:block">{section}</span>
+            <ChevronRight className="hidden size-3.5 shrink-0 text-faint md:block" aria-hidden="true" />
           </>
         )}
-        <p className="truncate text-sm font-bold text-ink-strong">{current?.label ?? "พื้นที่ทำงาน"}</p>
+        <p className="line-clamp-2 min-w-0 wrap-anywhere text-sm font-bold leading-tight text-ink-strong">{current?.label ?? "พื้นที่ทำงาน"}</p>
       </div>
 
       {/* Opens the ⌘K command palette — a real destination search, not a text field. */}
@@ -73,7 +73,7 @@ export default function TopBar({ user, navOpen, navTrigger, onOpenNav, navCollap
 
       <div className="flex shrink-0 items-center gap-2">
         <div className="hidden items-center gap-2 px-2 text-[13px] font-medium text-muted md:flex">
-          <CalendarDays className="size-[17px] text-faint" />
+          <CalendarDays aria-hidden="true" className="size-[17px] text-faint" />
           <span className="tabular">{today}</span>
         </div>
 

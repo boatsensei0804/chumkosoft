@@ -13,7 +13,7 @@ import { isAcademicRecordKind } from "@/features/academic-records/types";
 import { idleAction, type ActionResult } from "@/types/form";
 import { trashHref, trashKinds, type AdminChange, type TrashKind, type TrashScope } from "../admin-records";
 import type { BulkTrashResult, PurgeResult } from "../services/admin-records-service";
-import { changeAdminAction, listRelatedTrashAction, purgeRecordAction, purgeTrashAction, saveAdminAction } from "../admin-records-actions";
+import { archiveStudentTrashLinksAction, changeAdminAction, listRelatedTrashAction, purgeRecordAction, purgeTrashAction, saveAdminAction } from "../admin-records-actions";
 
 type RecordOperation = { change: AdminChange } | { purge: TrashKind };
 
@@ -90,6 +90,9 @@ export function RecordActionButton({ operation, id, item, onRemoved }: { operati
           disabled={pending} onClick={() => setConfirmation("related")}>
           ตรวจสอบและยืนยันลบพร้อมรายการที่เกี่ยวข้อง
         </Button>}
+        {operation.purge === "student" && references.some(ref => ref.archived !== undefined && ref.count > ref.archived) && (
+          <StudentRelatedArchiveButton id={id} onArchived={() => setFailure(null)} />
+        )}
         {!related && isAcademicRecordKind(operation.purge) && references.some(({ trashKind }) => trashKind) && (
           <Button size="sm" variant="outline" className="mt-3 h-auto min-h-10 whitespace-normal" onClick={() => setArchiveOpen(true)}>
             ย้ายรายการที่เกี่ยวข้องไปถังขยะ
@@ -102,6 +105,50 @@ export function RecordActionButton({ operation, id, item, onRemoved }: { operati
         onClose={() => setArchiveOpen(false)} onArchived={() => setFailure(null)} />
     )}
   </>;
+}
+
+function StudentRelatedArchiveButton({ id, onArchived }: { id: string; onArchived: () => void }) {
+  const [open, setOpen] = useState(false);
+  const [result, setResult] = useState<Awaited<ReturnType<typeof archiveStudentTrashLinksAction>> | null>(null);
+  const [pending, start] = useTransition();
+  const preview = result?.preview;
+
+  function submit(token?: string) {
+    start(async () => {
+      try {
+        const next = await archiveStudentTrashLinksAction(id, token);
+        setResult(next);
+        if (next.ok) {
+          toast.success(next.message);
+          setOpen(false);
+          onArchived();
+        }
+      } catch {
+        setResult({ ok: false, message: "ดำเนินการไม่สำเร็จ กรุณาโหลดหน้าใหม่แล้วตรวจอีกครั้ง" });
+      }
+    });
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={next => { if (!pending) setOpen(next); }}>
+      <DialogTrigger asChild>
+        <Button type="button" size="sm" variant="outline" className="mt-3 min-h-10"
+          onClick={() => { setResult(null); submit(); }}>ย้ายข้อมูลที่เกี่ยวข้องลงถังขยะ</Button>
+      </DialogTrigger>
+      <DialogContent showCloseButton={false}>
+        <DialogHeader>
+          <DialogTitle>ย้ายข้อมูลที่เกี่ยวข้องลงถังขยะ</DialogTitle>
+          <DialogDescription>ย้ายรายการผู้ปกครองและการลงทะเบียนที่ไม่มีประวัติอ้างอิงของนักเรียนคนนี้</DialogDescription>
+        </DialogHeader>
+        {preview && <p className="rounded-lg bg-surface p-3 text-sm">ผู้ปกครอง {preview.guardians} รายการ · การลงทะเบียน {preview.enrollments} รายการ</p>}
+        <p role="status" className="text-sm text-muted">{pending ? "กำลังดำเนินการ…" : result?.message}</p>
+        <DialogFooter>
+          <Button type="button" variant="outline" disabled={pending} onClick={() => setOpen(false)}>ปิด</Button>
+          {preview && <Button type="button" disabled={pending} onClick={() => submit(preview.token)}>ยืนยันย้ายลงถังขยะ</Button>}
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
 }
 
 function RelatedTrashList({ kind, parent }: { kind: TrashKind; parent: string }) {

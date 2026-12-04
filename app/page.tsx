@@ -5,6 +5,7 @@ import BrandScene from "@/components/ui/brand-scene";
 import { Button } from "@/components/ui/button";
 import BrandMark from "@/features/dashboard/components/brand-mark";
 import HomeGuide from "@/features/guide/components/home-guide";
+import styles from "./home-hero.module.css";
 
 export const metadata: Metadata = {
   title: "Chumkosoft — เชื่อมโรงเรียนกับครอบครัว",
@@ -50,33 +51,33 @@ export default function Home(): React.ReactNode {
 
       <main id="main-content">
         <section aria-labelledby="home-title" className={`${frame} py-6 sm:py-10`}>
-          <div className="grid overflow-hidden rounded-[28px] bg-brand-softer lg:min-h-[490px] lg:grid-cols-2">
-            <div className="flex min-w-0 flex-col justify-center px-5 py-8 sm:p-10 lg:p-12">
-              <h1 id="home-title" className="text-balance text-[clamp(2.25rem,4.6vw,4rem)] font-bold leading-[1.16] tracking-tight text-ink-strong">
-                ดูแลการมาเรียน <span className="block text-brand">จากโรงเรียนถึงบ้าน</span>
+          <div className={`${styles.hero} grid gap-x-4 overflow-hidden rounded-[1.75rem] p-2.5 shadow-school-panel sm:p-4 lg:min-h-[500px] lg:grid-cols-[minmax(0,0.95fr)_minmax(0,1.05fr)]`}>
+            <div className="flex min-w-0 flex-col justify-center px-4 pt-8 pb-7 sm:px-8 sm:py-10 lg:px-10 xl:px-12">
+              <h1 id="home-title" className="text-balance text-[clamp(2rem,4.2vw,3.75rem)] font-bold leading-[1.16] tracking-tight text-nav-ink">
+                ดูแลการมาเรียน <span className="block text-sky-accent">จากโรงเรียนถึงบ้าน</span>
               </h1>
-              <p className="mt-5 max-w-[39ch] text-pretty text-base leading-relaxed text-muted sm:text-lg">
+              <p className="mt-5 max-w-[39ch] text-pretty text-base leading-relaxed text-nav-muted sm:text-lg">
                 ครูเช็คชื่อและติดตามการเข้าเรียน ผู้ปกครองรับข่าว แจ้งลา หรือขอมาสายผ่าน LINE ของโรงเรียน
               </p>
               <div className="mt-7 flex flex-wrap items-center gap-x-5 gap-y-2">
-                <Button asChild size="lg" className="group min-h-12 rounded-xl">
-                  <Link href="/login">เข้าสู่ระบบโรงเรียน <ArrowRight aria-hidden="true" className="motion-safe:transition-transform motion-safe:group-hover:translate-x-0.5" /></Link>
+                <Button asChild size="lg" className="group min-h-12 rounded-xl bg-nav-ink text-ink-strong hover:bg-sky-accent-soft focus-visible:ring-sky-accent active:bg-sky-accent">
+                  <Link href="/login">เข้าสู่ระบบโรงเรียน <ArrowRight aria-hidden="true" className="motion-safe:transition-transform motion-safe:duration-150 motion-safe:group-hover:translate-x-1" /></Link>
                 </Button>
-                <a href="#manual" className="inline-flex min-h-11 items-center rounded-md px-1 font-semibold text-brand-ink underline-offset-4 hover:underline">เปิดคู่มือใช้งาน</a>
+                <a href="#manual" className="inline-flex min-h-11 items-center rounded-md px-1 font-semibold text-nav-ink underline decoration-nav-line underline-offset-4 hover:decoration-sky-accent focus-visible:outline-sky-accent">เปิดคู่มือใช้งาน</a>
               </div>
             </div>
-            <div className="relative aspect-[16/10] overflow-hidden sm:aspect-[2/1] lg:aspect-auto">
-              <BrandScene priority />
+            <div className={`${styles.artwork} relative aspect-[16/10] min-w-0 overflow-hidden rounded-[1.25rem] bg-nav-surface sm:aspect-[2/1] lg:aspect-auto`}>
+              <BrandScene priority layerClasses={{ campus: styles.campus, mascot: styles.mascot }} />
             </div>
           </div>
         </section>
 
-        <section id="features" aria-labelledby="features-title" className="border-y border-line bg-card">
+        <section id="features" aria-labelledby="features-title" className="border-y border-line bg-surface">
           <div className={`${frame} py-9 sm:py-12`}>
             <h2 id="features-title" className="mb-6 text-2xl font-bold text-ink-strong sm:text-3xl">เช็คชื่อ รับข่าว และแจ้งลา</h2>
-            <ul className="grid gap-3 md:grid-cols-3">
+            <ul className="grid divide-y divide-line border-y border-line md:grid-cols-3 md:divide-x md:divide-y-0">
               {features.map(({ icon: Icon, title, description }) => (
-                <li key={title} className="flex min-w-0 gap-4 rounded-2xl border border-line bg-surface p-5 md:flex-col">
+                <li key={title} className="flex min-w-0 gap-4 py-5 md:flex-col md:px-6 md:first:ps-0 md:last:pe-0">
                   <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-brand-soft text-brand"><Icon aria-hidden="true" className="size-5" /></span>
                   <div>
                     <h3 className="text-lg font-semibold text-ink-strong">{title}</h3>

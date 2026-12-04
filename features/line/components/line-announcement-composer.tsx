@@ -6,7 +6,7 @@ import { announcementImagePath, ANNOUNCEMENT_IMAGE_TYPES, DEFAULT_IMAGE_ANNOUNCE
 import { useRouter } from "next/navigation";
 import { CheckCircle2, Megaphone, Send, Trash2, ImagePlus, X } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { retryLineAnnouncementAction, previewLineAudienceAction, deleteLineAnnouncementAction } from "@/features/line/announcement-actions";
+import { checkLineAnnouncementStatusAction, retryLineAnnouncementAction, previewLineAudienceAction, deleteLineAnnouncementAction } from "@/features/line/announcement-actions";
 import { announcementText } from "@/features/line/announcement-text";
 import ConfirmDialog from "@/components/ui/confirm-dialog";
 import MascotEmptyState from "@/components/ui/mascot-empty-state";
@@ -76,6 +76,8 @@ export default function LineAnnouncementComposer({ recipientCount, configured, h
   const [confirmed, setConfirmed] = useState(false);
   const [feedback, setFeedback] = useState("");
   const [sendError, setSendError] = useState("");
+  const [sendStatus, setSendStatus] = useState("");
+  const [checkingStatus, startStatusCheck] = useTransition();
   const [pending, startTransition] = useTransition();
   const preview = announcementText("NEWS", title.trim(), body.trim());
   const valid = !imageError && title.trim().length <= 120 && (imageOnly
@@ -85,6 +87,7 @@ export default function LineAnnouncementComposer({ recipientCount, configured, h
   function submit(): void {
     if (!confirmed || !valid || pending || !audiencePreview) return;
     setSendError("");
+    setSendStatus("");
     startTransition(async () => {
       const attachment = new FormData();
       if (imageFile) attachment.set("image", imageFile);
@@ -135,7 +138,7 @@ export default function LineAnnouncementComposer({ recipientCount, configured, h
     try {
       const result = await previewLineAudienceAction(audience);
       if (!result.ok || result.count === 0) { setFeedback(result.message ?? "ไม่พบบัญชี LINE ผู้รับในกลุ่มที่เลือก"); return; }
-      setAudiencePreview(result); setConfirmed(false); setSendError(""); setComposerOpen(false); setReviewOpen(true);
+      setAudiencePreview(result); setConfirmed(false); setSendError(""); setSendStatus(""); setComposerOpen(false); setReviewOpen(true);
     } catch { setFeedback("ตรวจผู้รับไม่สำเร็จ กรุณาลองอีกครั้ง"); }
     finally { setPreparing(false); }
   }
@@ -299,15 +302,25 @@ export default function LineAnnouncementComposer({ recipientCount, configured, h
         </label>
         {sendError && <div className="space-y-2 rounded-lg bg-danger-soft p-3 text-sm text-danger">
           <p role="alert">{sendError}</p>
-          <button type="button" className="min-h-11 font-semibold underline underline-offset-2" onClick={() => {
-            setReviewOpen(false);
-            router.refresh();
-            document.getElementById("line-announcement-history")?.scrollIntoView({ block: "start" });
-          }}>ดูรายการส่งล่าสุด</button>
+          <div className="flex flex-wrap gap-x-4">
+            <button type="button" disabled={checkingStatus} className="min-h-11 font-semibold underline underline-offset-2" onClick={() => startStatusCheck(async () => {
+              try {
+                setSendStatus(await checkLineAnnouncementStatusAction(requestKey));
+              } catch {
+                setSendStatus("ตรวจสถานะไม่ได้ กรุณาตรวจการเชื่อมต่อแล้วลองอีกครั้ง");
+              }
+            })}>{checkingStatus ? "กำลังตรวจสถานะ…" : "ตรวจสถานะประกาศฉบับนี้"}</button>
+            <button type="button" className="min-h-11 font-semibold underline underline-offset-2" onClick={() => {
+              setReviewOpen(false);
+              router.refresh();
+              document.getElementById("line-announcement-history")?.scrollIntoView({ block: "start" });
+            }}>ดูรายการส่งล่าสุด</button>
+          </div>
+          <p role="status" className="text-ink">{sendStatus}</p>
         </div>}
         <DialogFooter>
           <button type="button" disabled={pending} onClick={() => { setReviewOpen(false); setComposerOpen(true); }} className="rounded-lg border border-line px-4 py-2 text-sm font-semibold text-ink">กลับไปแก้ไข</button>
-          <button type="button" disabled={!sendingEnabled || !confirmed || pending} onClick={submit}
+          <button type="button" disabled={!sendingEnabled || !confirmed || pending || checkingStatus} onClick={submit}
             className="rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">
             {pending ? "กำลังส่ง…" : `ยืนยันส่งถึง ${selectedCount.toLocaleString("th-TH")} บัญชี`}
           </button>

@@ -49,7 +49,7 @@ export default function SidebarNav({ items, activeKey, onNavigate, compact = fal
                 title={compact ? item.label : undefined}
                 className={cn(
                   "group relative flex min-h-11 items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm font-semibold motion-safe:transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-accent",
-                  active ? "bg-sky-accent-soft text-brand-ink before:absolute before:inset-y-2.5 before:left-0 before:w-[3px] before:rounded-r-full before:bg-sky-accent" : "text-nav-ink hover:bg-nav-hover",
+                  active ? "bg-sky-accent-soft font-bold text-sky-accent-ink before:absolute before:inset-y-2 before:start-0 before:w-[3px] before:rounded-e-full before:bg-brand" : "text-nav-ink hover:bg-nav-hover",
                   compact && "justify-center",
                 )}
               >

@@ -165,7 +165,7 @@ describe("administrator data management", () => {
     expect(db.enrollment.deleteMany).not.toHaveBeenCalled();
   });
 
-  it("requires confirmation before removing a student's archived, unlinked guardian rows", async () => {
+  it("requires confirmation before removing a student's archived guardian rows", async () => {
     db.$queryRaw.mockResolvedValue([{ id: "student" }]);
     db.student.deleteMany.mockResolvedValueOnce({ count: 0 }).mockResolvedValueOnce({ count: 1 });
     db.student.findUnique.mockResolvedValue({ _count: { enrollments: 1, guardians: 1 } });
@@ -181,12 +181,12 @@ describe("administrator data management", () => {
     const result = await purgeArchivedRecord("actor", "student", "student", preview.related?.token);
     expect(result.ok).toBe(true);
     expect(db.guardian.deleteMany).toHaveBeenCalledWith({ where: {
-      studentId: "student", isDeleted: true, userId: null, lineUserId: null, lineLinkCode: null,
+      studentId: "student", isDeleted: true,
       id: { in: ["guardian"] },
     } });
   });
 
-  it("blocks the student purge when a guardian remains active or linked", async () => {
+  it("blocks the student purge when a guardian remains active", async () => {
     db.$queryRaw.mockResolvedValue([{ id: "student" }]);
     db.student.deleteMany.mockResolvedValue({ count: 0 });
     db.student.findUnique.mockResolvedValue({ _count: { guardians: 2 } });

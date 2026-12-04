@@ -191,7 +191,8 @@ export default async function DailyReviewPage({ searchParams }: {
                     <div key={label} className="py-3"><dt className="text-xs text-muted">{label}</dt><dd className="mt-1 font-bold tabular-nums">{number.format(Number(count))}</dd></div>
                   ))}
                 </dl>
-                <ul className="divide-y divide-line border-t border-line">
+                {admin.queue.length === 0 && <p className="border-t border-line px-4 py-4 text-sm text-muted">ไม่มีชุดข้อมูลค้างหรือผิดพลาด</p>}
+                <ul className="divide-y divide-line border-t border-line empty:hidden">
                   {admin.devices.map(device => {
                     const queue = admin.queue.filter(row => row.deviceId === device.id);
                     if (!queue.length) return null;
@@ -226,9 +227,13 @@ export default async function DailyReviewPage({ searchParams }: {
                 {failedLine ? (
                   <ul className="divide-y divide-line">
                     {admin.failedLine.map(item => (
-                      <li key={item.kind} className="flex justify-between gap-3 px-4 py-3 text-sm">
-                        <span>{lineKinds[item.kind] ?? "ข้อความอื่น"}</span>
-                        <span className="font-semibold tabular-nums text-danger">{number.format(item._count._all)} รายการ</span>
+                      <li key={item.kind}>
+                        <Link href={`${lineWorkspaceHref("history", { date, status: "FAILED", kind: item.kind })}#delivery-history`}
+                          className="flex min-h-11 items-center gap-3 px-4 py-3 text-sm hover:bg-surface focus-visible:-outline-offset-2">
+                          <span className="flex-1 font-medium">{lineKinds[item.kind] ?? "ข้อความอื่น"}</span>
+                          <span className="shrink-0 font-semibold tabular-nums text-danger">{number.format(item._count._all)} รายการ</span>
+                          <ArrowRight aria-hidden="true" className="size-4 shrink-0 text-brand" />
+                        </Link>
                       </li>
                     ))}
                   </ul>

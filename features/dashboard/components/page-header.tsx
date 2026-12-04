@@ -46,29 +46,26 @@ export default function PageHeader({
 }): ReactNode {
   const artwork = scene ?? sceneByPose[pose];
   return (
-    <header className="@container mb-5 overflow-hidden rounded-2xl border border-line bg-surface sm:mb-6">
-      <div className={cn("grid items-stretch", showIllustration && "grid-cols-[minmax(0,1fr)_minmax(4.75rem,27%)] @md:grid-cols-[minmax(0,1fr)_minmax(9rem,30%)]")}>
-        <div className={cn("flex min-w-0 flex-col justify-center px-4 py-5 sm:px-6", compact ? "@md:min-h-32" : "@md:min-h-40")}>
-          <h1 className={cn("text-pretty wrap-anywhere font-bold leading-[1.22] tracking-tight text-ink-strong", compact ? "text-2xl" : "text-2xl @lg:text-3xl")}>{title}</h1>
-          {subtitle && <div className="mt-2 max-w-[65ch] text-pretty text-sm leading-relaxed text-muted">{subtitle}</div>}
-          {actions && <div className="mt-4 flex min-w-0 flex-wrap items-center gap-2 [&_a]:min-h-11 [&_button]:min-h-11">{actions}</div>}
+    <header className="@container mb-5 rounded-2xl border border-line bg-card sm:mb-6">
+      <div className={cn(
+        "grid items-center gap-x-3 gap-y-3 px-4 py-4 sm:px-6 sm:py-5",
+        showIllustration && "grid-cols-[minmax(0,1fr)_3.75rem] @sm:grid-cols-[minmax(0,1fr)_5rem] @md:grid-cols-[minmax(0,1fr)_8rem]",
+      )}>
+        <div className="min-w-0">
+          <h1 className={cn("text-pretty wrap-anywhere text-2xl font-bold leading-tight tracking-tight text-ink-strong", !compact && "@lg:text-3xl")}>{title}</h1>
+          {subtitle && <div className="mt-1.5 max-w-[65ch] text-pretty text-sm leading-relaxed text-muted">{subtitle}</div>}
         </div>
         {showIllustration && (
-          <div aria-hidden="true" className="flex min-w-0 items-center justify-center pe-3 @md:py-2 @md:pe-5">
+          <div aria-hidden="true" className={cn("flex min-w-0 items-center justify-center rounded-xl bg-brand-softer px-1 @md:col-start-2 @md:row-start-1", actions && "@md:row-span-2")}>
             {artwork ? (
-              <Image
-                src={`/mascot/dashboard/${sceneArtwork[artwork]}.webp`}
-                alt=""
-                width={360}
-                height={360}
-                sizes="(min-width: 768px) 208px, 26vw"
-                className={cn("aspect-square w-full object-contain", compact ? "max-w-36" : "max-w-52")}
-              />
+              <Image src={`/mascot/dashboard/${sceneArtwork[artwork]}.webp`} alt="" width={360} height={360} loading="eager"
+                sizes="(min-width: 768px) 128px, 80px" className="aspect-square w-full object-contain" />
             ) : (
-              <Mascot pose={pose} size={176} decorative className="aspect-square w-full max-w-36" />
+              <Mascot pose={pose} size={128} decorative className="aspect-square w-full object-contain" />
             )}
           </div>
         )}
+        {actions && <div className="col-span-full flex min-w-0 flex-wrap items-center gap-2 border-t border-line pt-3 [&_a]:min-h-11 [&_button]:min-h-11 @md:col-span-1 @md:col-start-1 @md:border-t-0 @md:pt-0">{actions}</div>}
       </div>
     </header>
   );

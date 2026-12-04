@@ -72,6 +72,7 @@ export default async function DashboardOverviewPage({ searchParams }: {
   const dashboardHref = (day: string) => `/dashboard?${new URLSearchParams({
     date: day, ...(currentRoom ? { classroom: currentRoom.classroomId } : {}),
   })}`;
+  const currentLesson = schedule?.items.find((item) => item.now);
   const remainingRooms = startedRooms.filter((room) => room.unchecked > 0);
   const shortcuts = isAdmin ? [
     { href: "/dashboard/attendance?mode=school", label: "บันทึกเข้า–ออกโรงเรียน", icon: ScanLine },
@@ -92,20 +93,21 @@ export default async function DashboardOverviewPage({ searchParams }: {
         title={isAdmin ? "ภาพรวมโรงเรียน" : "งานของฉันวันนี้"}
         subtitle={<><p>{greeting}</p><p className="mt-1">{formatThaiWeekdayLong(now)} · {term}</p></>}
         actions={<>
+          <Button asChild className="h-11">
+            <Link href={isAdmin ? `/dashboard/attendance?${new URLSearchParams({ mode: "homeroom", date, ...(currentRoom ? { classroom: currentRoom.classroomId } : {}) })}` : `/dashboard/attendance?${new URLSearchParams({ mode: "class", ...(currentLesson ? { offering: currentLesson.offeringId, date: today } : {}) })}`}>
+              <ClipboardCheck aria-hidden="true" />
+              {isAdmin ? "เช็กชื่อประจำห้อง" : currentLesson ? "เช็กชื่อคาบนี้" : "เช็กชื่อรายคาบ"}
+            </Link>
+          </Button>
           <Button asChild variant="outline" className="h-11">
             <Link href={`/dashboard/review?date=${date}`}>งานที่ต้องตรวจ <ArrowRight aria-hidden="true" /></Link>
-          </Button>
-          <Button asChild className="h-11">
-            <Link href={isAdmin ? `/dashboard/attendance?${new URLSearchParams({ mode: "homeroom", date, ...(currentRoom ? { classroom: currentRoom.classroomId } : {}) })}` : "/dashboard/attendance?mode=class"}>
-              <ClipboardCheck aria-hidden="true" />
-              {isAdmin ? "เปิดเช็คชื่อประจำห้อง" : "เช็คชื่อรายคาบ"}
-            </Link>
           </Button>
         </>}
       />
 
       <div className="grid min-w-0 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(250px,0.44fr)]">
         <div className="min-w-0 space-y-5">
+          {schedule && <TodaySchedule date={today} {...schedule} />}
           {(isAdmin || hasRooms) && (
             <Fragment key={`${date}:${currentRoom?.classroomId ?? ""}`}>
               <form method="get" action="/dashboard" aria-label="กรองภาพรวมการมาเรียน" className="flex flex-wrap items-end gap-3 rounded-2xl border border-line bg-card p-3.5 sm:p-4">
@@ -140,7 +142,6 @@ export default async function DashboardOverviewPage({ searchParams }: {
               <DailySchoolOverview rooms={visibleRooms} date={date} classroomId={currentRoom?.classroomId} scope={`${formatThaiWeekdayLong(selectedDay)} · ${scope}`} />
             </Fragment>
           )}
-          {schedule && <TodaySchedule date={today} {...schedule} />}
         </div>
         <div className="min-w-0 space-y-5">
           <SectionCard title="งานที่ต้องทำ" caption={date === today ? undefined : `สรุปห้องวันที่ ${formatThaiWeekdayLong(selectedDay)}`} bodyClassName="p-0">

@@ -94,11 +94,16 @@ export async function presignedGetUrl(key: string, expirySeconds = 3600): Promis
   return getPresignClient().presignedGetObject(getBucket(), key, expirySeconds);
 }
 
+/** Removes an object and lets callers handle storage failures. */
+export async function removeObjectStrict(key: string): Promise<void> {
+  await ensureBucket();
+  await getClient().removeObject(getBucket(), key);
+}
+
 /** Removes an object. Best-effort: a storage hiccup must not fail the caller. */
 export async function removeObject(key: string): Promise<void> {
   try {
-    await ensureBucket();
-    await getClient().removeObject(getBucket(), key);
+    await removeObjectStrict(key);
   } catch (error) {
     console.error("[minio] failed to remove object", key, error);
   }
