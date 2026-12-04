@@ -6,7 +6,7 @@ import { Plus, ScanFace } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { uploadFaceAction } from "@/features/faces/actions";
-import { loadFaceApi, detectDescriptor, fileToImage, resizeToJpeg } from "@/features/faces/lib/face-client";
+import { loadFaceApi, detectDescriptor, fileToImage } from "@/features/faces/lib/face-client";
 import FaceCameraDialog from "./face-camera-dialog";
 
 interface FileStatus {
@@ -16,7 +16,6 @@ interface FileStatus {
 }
 
 interface FaceUploaderProps {
-  studentId: string;
   studentName: string;
 }
 
@@ -26,13 +25,7 @@ const STATUS_STYLE: Record<FileStatus["state"], string> = {
   failed: "border-destructive/30 bg-destructive/10 text-destructive",
 };
 
-/**
- * Enrolls face photos: for each picked file, detect exactly one face in the
- * browser (face-api.js), compute its descriptor, downscale the photo, then send
- * both to the server action. Files without a detectable face are rejected here
- * so the dataset only ever contains usable templates.
- */
-export default function FaceUploader({ studentId, studentName }: FaceUploaderProps): React.ReactNode {
+export default function FaceUploader({ studentName }: FaceUploaderProps): React.ReactNode {
   const router = useRouter();
   const inputRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
@@ -76,15 +69,8 @@ export default function FaceUploader({ studentId, studentName }: FaceUploaderPro
           continue;
         }
 
-        const blob = await resizeToJpeg(image);
         URL.revokeObjectURL(image.src);
-
-        const formData = new FormData();
-        formData.append("studentId", studentId);
-        formData.append("descriptor", JSON.stringify(detection.descriptor));
-        formData.append("image", blob, "face.jpg");
-
-        const result = await uploadFaceAction(formData);
+        const result = await uploadFaceAction();
         if (result.ok) {
           uploadedAny = true;
           patchStatus(i, { state: "done", detail: "เพิ่มแล้ว" });
@@ -127,7 +113,7 @@ export default function FaceUploader({ studentId, studentName }: FaceUploaderPro
       </div>
       <p className="text-[12.5px] text-muted">แนะนำ 3–5 รูปต่อคน หน้าตรง แสงสว่าง เห็นใบหน้าชัดเจน ระบบจะตรวจหาใบหน้าก่อนบันทึก</p>
 
-      <FaceCameraDialog open={cameraOpen} studentId={studentId} studentName={studentName} onClose={() => setCameraOpen(false)} onUploaded={() => router.refresh()} />
+      <FaceCameraDialog open={cameraOpen} studentName={studentName} onClose={() => setCameraOpen(false)} onUploaded={() => router.refresh()} />
 
       {modelLoading && (
         <div className="flex flex-col gap-1.5">

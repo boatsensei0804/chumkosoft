@@ -50,7 +50,6 @@ type Table = keyof typeof tables;
 type Edge = readonly [Table, string];
 type Row = Record<string, string>;
 type Detach = { table: Table | "LineOutboundMessage" | "Announcement"; column: string; matches: string[] };
-type Scope = Record<string, Prisma.Sql>;
 
 const children: Partial<Record<Table, readonly Edge[]>> = {
   AcademicYear: [["Term", "academicYearId"], ["Classroom", "academicYearId"], ["Enrollment", "academicYearId"]],

@@ -6,14 +6,13 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { uploadFaceAction } from "@/features/faces/actions";
-import { loadFaceApi, detectDescriptor, captureVideoJpeg } from "@/features/faces/lib/face-client";
+import { loadFaceApi, detectDescriptor } from "@/features/faces/lib/face-client";
 
 type Phase = "starting" | "ready" | "capturing" | "error";
 type Feedback = { severity: "success" | "error" | "info"; message: string };
 
 interface FaceCameraDialogProps {
   open: boolean;
-  studentId: string;
   studentName: string;
   onClose: () => void;
   onUploaded: () => void;
@@ -25,13 +24,7 @@ const FEEDBACK_STYLE: Record<Feedback["severity"], string> = {
   info: "border-brand-soft bg-brand-softer text-ink",
 };
 
-/**
- * Captures face photos straight from the webcam: on each shot we detect a single
- * face in the live frame (face-api.js), grab that frame as a JPEG, and send both
- * to the same enrol action the file uploader uses. Shots without a detectable
- * face are rejected so the dataset only holds usable templates.
- */
-export default function FaceCameraDialog({ open, studentId, studentName, onClose, onUploaded }: FaceCameraDialogProps): React.ReactNode {
+export default function FaceCameraDialog({ open, studentName, onClose, onUploaded }: FaceCameraDialogProps): React.ReactNode {
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const [phase, setPhase] = useState<Phase>("starting");
@@ -98,13 +91,7 @@ export default function FaceCameraDialog({ open, studentId, studentName, onClose
         setFeedback({ severity: "error", message: detection.reason === "no-face" ? "ไม่พบใบหน้าในภาพ ลองจัดหน้าให้อยู่กลางกรอบแล้วถ่ายใหม่" : "ประมวลผลไม่สำเร็จ ลองใหม่อีกครั้ง" });
         return;
       }
-      const blob = await captureVideoJpeg(video);
-      const formData = new FormData();
-      formData.append("studentId", studentId);
-      formData.append("descriptor", JSON.stringify(detection.descriptor));
-      formData.append("image", blob, "face.jpg");
-
-      const result = await uploadFaceAction(formData);
+      const result = await uploadFaceAction();
       if (result.ok) {
         setCount((c) => c + 1);
         setFeedback({ severity: "success", message: "บันทึกรูปเรียบร้อย ถ่ายเพิ่มได้อีก" });

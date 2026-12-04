@@ -118,7 +118,7 @@ export default function FacesBrowser({ students, selected }: FacesBrowserProps):
             </Button>
 
             {selected.consent ? (
-              <FaceUploader studentId={selected.id} studentName={selected.name} />
+              <FaceUploader studentName={selected.name} />
             ) : (
               <div className="flex items-center gap-2.5 rounded-[12px] border border-[oklch(0.85_0.09_75)] bg-warning-soft px-4 py-3">
                 <TriangleAlert className="size-[18px] shrink-0 text-[oklch(0.5_0.12_55)]" />

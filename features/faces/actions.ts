@@ -8,7 +8,7 @@ import type { ActionResult } from "@/types/form";
 
 const FACES_PATH = "/dashboard/faces";
 
-export async function uploadFaceAction(_formData: FormData): Promise<ActionResult> {
+export async function uploadFaceAction(): Promise<ActionResult> {
   await requireRoles(["ADMIN"]);
   return { ok: false, message: "ยกเลิกการอัปโหลดรูปผ่านเว็บแล้ว กรุณาลงทะเบียนบนเครื่องสแกน" };
 }
