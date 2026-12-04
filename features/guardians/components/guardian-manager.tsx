@@ -1,9 +1,10 @@
 "use client";
 
 import { useEffect, useState, useTransition } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Search, Plus, Eye, Pencil, Trash2 } from "lucide-react";
+import { Search, ArrowRight, Eye, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -14,7 +15,7 @@ import PaginationBar from "@/components/ui/pagination-bar";
 import MascotEmptyState from "@/components/ui/mascot-empty-state";
 import SemanticStatusBadge from "@/components/ui/semantic-status-badge";
 import ClassroomFilter from "./classroom-filter";
-import GuardianFormDialog from "./guardian-form-dialog";
+import { studentGuardiansHref } from "../profile-link";
 import MobileRecordCard from "@/features/dashboard/components/mobile-record-card";
 import RecordActions from "@/features/dashboard/components/record-actions";
 import RecordPreviewDialog from "@/features/dashboard/components/record-preview-dialog";
@@ -32,8 +33,6 @@ interface GuardianManagerProps {
   editableClassroomIds: string[] | null;
 }
 
-type Editing = { studentId: string; studentName: string; guardian: GuardianRow | null };
-
 /** Joins the non-empty guardian detail bits into one readable line. */
 function detailLine(g: GuardianRow): string {
   return [
@@ -48,24 +47,16 @@ export default function GuardianManager({ page, query, classrooms, classroomId, 
   const router = useRouter();
   const { navigate, isPending } = useListParams("/dashboard/guardians", { q: query, page: page.page, classroom: classroomId });
   const [search, setSearch] = useState(query);
-  const [editing, setEditing] = useState<Editing | null>(null);
-  const [viewing, setViewing] = useState<{ studentId: string; studentName: string; guardian: GuardianRow } | null>(null);
+  const [viewing, setViewing] = useState<{ studentName: string; guardian: GuardianRow } | null>(null);
   const [deleting, setDeleting] = useState<GuardianRow | null>(null);
   const [isRemovePending, startRemove] = useTransition();
   const canEditStudent = (student: StudentGuardians): boolean => editableClassroomIds === null || Boolean(student.classroomId && editableClassroomIds.includes(student.classroomId));
-  const canEditId = (studentId: string): boolean => page.rows.some((student) => student.studentId === studentId && canEditStudent(student));
 
   useEffect(() => {
     if (search === query) return;
     const t = setTimeout(() => navigate({ q: search, page: 1 }), 350);
     return () => clearTimeout(t);
   }, [search, query, navigate]);
-
-  function handleSaved(): void {
-    setEditing(null);
-    toast.success("บันทึกผู้ปกครองเรียบร้อย");
-    router.refresh();
-  }
 
   function confirmDelete(): void {
     if (!deleting) return;
@@ -106,7 +97,7 @@ export default function GuardianManager({ page, query, classrooms, classroomId, 
           <div className={cn("grid gap-3 rounded-xl border border-line bg-card p-3 transition-opacity md:hidden", isPending && "opacity-60")}>
             {page.rows.map((student) => <MobileRecordCard key={student.studentId} title={student.name} subtitle={`รหัส ${student.code} · ${student.classroom}`}
               fields={[{ label: "ผู้ปกครอง", value: student.guardians.length ? `${student.guardians.length} คน` : "ยังไม่มี" }, { label: "ผูก LINE", value: `${student.guardians.filter((g) => g.lineStatus === "linked").length} คน` }]}
-              actions={<div className="w-full space-y-2">{canEditStudent(student) && <Button variant="outline" size="sm" className="min-h-10" onClick={() => setEditing({ studentId: student.studentId, studentName: student.name, guardian: null })}><Plus className="size-4" /> เพิ่มผู้ปกครอง</Button>}{student.guardians.map((g) => <div key={g.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-surface-2 p-2.5"><div className="min-w-0"><p className="text-sm font-semibold text-ink">{[g.prefix, g.fullName].filter(Boolean).join(" ")}</p><p className="text-xs text-muted">{g.relation} · {g.lineStatus === "linked" ? "ผูก LINE แล้ว" : g.lineStatus === "pending" ? "รอผูก LINE" : "ยังไม่ผูก LINE"}</p></div><div className="flex gap-1"><Button variant="ghost" size="sm" className="min-h-10" onClick={() => setViewing({ studentId: student.studentId, studentName: student.name, guardian: g })}><Eye className="size-4" /> ดู</Button>{canEditStudent(student) && <><Button variant="ghost" size="sm" className="min-h-10" onClick={() => setEditing({ studentId: student.studentId, studentName: student.name, guardian: g })}><Pencil className="size-4" /> แก้ไข</Button><Button variant="ghost" size="sm" className="min-h-10 text-danger" onClick={() => setDeleting(g)}><Trash2 className="size-4" /> ลบ</Button></>}</div></div>)}</div>}
+              actions={<div className="w-full space-y-2"><Button asChild variant="outline" size="sm" className="min-h-11"><Link href={studentGuardiansHref(student.studentId)}>เปิดโปรไฟล์นักเรียน <ArrowRight aria-hidden="true" /></Link></Button>{student.guardians.map((g) => <div key={g.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-surface-2 p-2.5"><div className="min-w-0"><p className="text-sm font-semibold text-ink">{[g.prefix, g.fullName].filter(Boolean).join(" ")}</p><p className="text-xs text-muted">{g.relation} · {g.lineStatus === "linked" ? "ผูก LINE แล้ว" : g.lineStatus === "pending" ? "รอผูก LINE" : "ยังไม่ผูก LINE"}</p></div><div className="flex gap-1"><Button variant="ghost" size="sm" className="min-h-10" onClick={() => setViewing({ studentName: student.name, guardian: g })}><Eye className="size-4" /> ดู</Button>{canEditStudent(student) && <Button variant="ghost" size="sm" className="min-h-10 text-danger" onClick={() => setDeleting(g)}><Trash2 aria-hidden="true" className="size-4" /> ลบ</Button>}</div></div>)}</div>}
             />)}
           </div>
           <div className={cn("hidden overflow-auto rounded-[22px] school-card transition-opacity md:block xl:min-h-0 xl:flex-1", isPending && "opacity-60")}>
@@ -164,10 +155,10 @@ export default function GuardianManager({ page, query, classrooms, classroomId, 
                     </TableCell>
                     <TableCell className="text-right">
                       <div className="flex flex-col items-end gap-1">
-                        {canEditStudent(student) && <Button variant="ghost" size="sm" className="text-brand-ink" onClick={() => setEditing({ studentId: student.studentId, studentName: student.name, guardian: null })}>
-                          <Plus className="size-4" /> เพิ่ม
-                        </Button>}
-                        {student.guardians.map((g) => <div key={g.id} className="py-1"><RecordActions name={g.fullName} onView={() => setViewing({ studentId: student.studentId, studentName: student.name, guardian: g })} onEdit={canEditStudent(student) ? () => setEditing({ studentId: student.studentId, studentName: student.name, guardian: g }) : undefined} onDelete={canEditStudent(student) ? () => setDeleting(g) : undefined} /></div>)}
+                        <Button asChild variant="outline" size="sm" className="min-h-11">
+                          <Link href={studentGuardiansHref(student.studentId)}>เปิดโปรไฟล์นักเรียน <ArrowRight aria-hidden="true" /></Link>
+                        </Button>
+                        {student.guardians.map((g) => <div key={g.id} className="py-1"><RecordActions name={g.fullName} onView={() => setViewing({ studentName: student.name, guardian: g })} onDelete={canEditStudent(student) ? () => setDeleting(g) : undefined} /></div>)}
                       </div>
                     </TableCell>
                   </TableRow>
@@ -182,18 +173,7 @@ export default function GuardianManager({ page, query, classrooms, classroomId, 
           <PaginationBar page={page.page} pageCount={page.pageCount} total={page.total} pageSize={page.pageSize} disabled={isPending} onPageChange={(p) => navigate({ page: p })} />
         </div>
 
-        {editing && (
-          <GuardianFormDialog
-            open
-            studentId={editing.studentId}
-            studentName={editing.studentName}
-            guardian={editing.guardian}
-            onClose={() => setEditing(null)}
-            onSaved={handleSaved}
-          />
-        )}
-
-        {viewing && <RecordPreviewDialog open title={[viewing.guardian.prefix, viewing.guardian.fullName].filter(Boolean).join(" ")} subtitle={`ผู้ปกครองของ ${viewing.studentName}`} fields={[{ label: "ความสัมพันธ์", value: viewing.guardian.relation }, { label: "เบอร์โทรศัพท์", value: viewing.guardian.phone ?? "—" }, { label: "อาชีพ", value: viewing.guardian.occupation ?? "—" }, { label: "กรุ๊ปเลือด", value: viewing.guardian.bloodType ?? "—" }, { label: "สถานะ LINE", value: viewing.guardian.lineStatus === "linked" ? "ผูกแล้ว" : viewing.guardian.lineStatus === "pending" ? "รอผูก" : "ยังไม่ผูก" }]} onClose={() => setViewing(null)} onEdit={canEditId(viewing.studentId) ? () => { const item = viewing; setViewing(null); setEditing(item); } : undefined} />}
+        {viewing && <RecordPreviewDialog open title={[viewing.guardian.prefix, viewing.guardian.fullName].filter(Boolean).join(" ")} subtitle={`ผู้ปกครองของ ${viewing.studentName}`} fields={[{ label: "ความสัมพันธ์", value: viewing.guardian.relation }, { label: "เบอร์โทรศัพท์", value: viewing.guardian.phone ?? "—" }, { label: "อาชีพ", value: viewing.guardian.occupation ?? "—" }, { label: "กรุ๊ปเลือด", value: viewing.guardian.bloodType ?? "—" }, { label: "สถานะ LINE", value: viewing.guardian.lineStatus === "linked" ? "ผูกแล้ว" : viewing.guardian.lineStatus === "pending" ? "รอผูก" : "ยังไม่ผูก" }]} onClose={() => setViewing(null)} />}
 
         <ConfirmDialog
           open={deleting !== null}

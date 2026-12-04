@@ -53,7 +53,10 @@ export async function saveGuardianAction(_prev: ActionResult, formData: FormData
         ? await createGuardianRecord(studentId, parsed.data)
         : ({ ok: false, message: "ไม่พบนักเรียน" } satisfies ActionResult);
 
-    if (result.ok) revalidatePath(GUARDIANS_PATH);
+    if (result.ok) {
+      revalidatePath(GUARDIANS_PATH);
+      revalidatePath("/dashboard/students/[id]", "page");
+    }
     return result;
   });
 }
@@ -65,7 +68,10 @@ export async function deleteGuardianAction(id: string): Promise<ActionResult> {
       return { ok: false, message: "จัดการได้เฉพาะผู้ปกครองของนักเรียนในห้องที่คุณเป็นครูที่ปรึกษา" };
     }
     const result = await deleteGuardianRecord(id);
-    if (result.ok) revalidatePath(GUARDIANS_PATH);
+    if (result.ok) {
+      revalidatePath(GUARDIANS_PATH);
+      revalidatePath("/dashboard/students/[id]", "page");
+    }
     return result;
   });
 }

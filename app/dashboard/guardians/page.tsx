@@ -40,7 +40,7 @@ export default async function GuardiansPage({ searchParams }: GuardiansPageProps
       <PageHeader pose="family"
         title="ผู้ปกครอง"
         actions={<>{user.role === "ADMIN" && <Link href="/dashboard/guardians?view=family" className="inline-flex min-h-10 items-center rounded-xl bg-brand px-3 text-sm font-semibold text-white">ดูตามบัญชีครอบครัว</Link>}<Link href={`/dashboard/line/report?${new URLSearchParams({ classroom: user.role === "ADMIN" || editableClassroomIds?.includes(classroomId) ? classroomId || "all" : "all" })}`} className="inline-flex min-h-10 items-center rounded-xl border border-line bg-white px-3 text-sm font-semibold text-brand-ink">ดูรายงานการผูก LINE</Link></>}
-        subtitle={user.role === "ADMIN" ? "จัดการข้อมูลบิดา มารดา และผู้ปกครองของนักเรียน — สำหรับการผูก LINE และแจ้งเตือน ดูที่เมนู LINE / แจ้งเตือน" : "ดูข้อมูลผู้ปกครอง และแก้ไขได้เฉพาะนักเรียนในห้องที่คุณเป็นครูที่ปรึกษา"}
+        subtitle="ดูรายชื่อผู้ปกครองและสถานะ LINE หากต้องการเพิ่มหรือแก้ไข ให้เปิดโปรไฟล์ของนักเรียน"
       />
       <StatStrip distribution={{ label: "สัดส่วนนักเรียนที่มีข้อมูลผู้ปกครอง", unit: "คน", skipTotal: true, }} className="mb-3 !grid-cols-1 sm:!grid-cols-3"
         items={[

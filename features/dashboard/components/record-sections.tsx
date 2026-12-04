@@ -3,8 +3,8 @@
 import { Children, useId, useState, type ReactNode } from "react";
 import { LayoutList, ChevronRight } from "lucide-react";
 
-export default function RecordSections({ labels, children }: { labels: string[]; children: ReactNode }): ReactNode {
-  const [selected, setSelected] = useState<number | "all">(0);
+export default function RecordSections({ labels, children, initialIndex = 0 }: { labels: string[]; children: ReactNode; initialIndex?: number }): ReactNode {
+  const [selected, setSelected] = useState<number | "all">(initialIndex);
   const sectionId = useId();
   const sections = Children.toArray(children);
   return <div className="grid items-start gap-4 lg:grid-cols-[210px_minmax(0,1fr)]">

@@ -2,7 +2,11 @@ import RecordSections from "@/features/dashboard/components/record-sections";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ChevronLeft, MessageSquare } from "lucide-react";
+import { ChevronLeft, MessageSquare, UsersRound } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import GuardianFormDialog from "@/features/guardians/components/guardian-form-dialog";
+import { studentGuardiansHref } from "@/features/guardians/profile-link";
+import { advisedStudentClassroomId } from "@/lib/teacher-data-access";
 import SectionCard from "@/features/dashboard/components/section-card";
 import StatusChip from "@/features/dashboard/components/status-chip";
 import PageHeader from "@/features/dashboard/components/page-header";
@@ -68,14 +72,20 @@ function Tags({ items }: { items: string[] }): React.ReactNode {
 
 interface StudentDetailPageProps {
   params: Promise<{ id: string }>;
+  searchParams?: Promise<{ section?: string }>;
   inDialog?: boolean;
 }
 
-export default async function StudentDetailPage({ params, inDialog = false }: StudentDetailPageProps): Promise<React.ReactNode> {
-  const [{ id }, user] = await Promise.all([params, requireRoles(STAFF_ROLES)]);
+export default async function StudentDetailPage({ params, searchParams, inDialog = false }: StudentDetailPageProps): Promise<React.ReactNode> {
+  const [{ id }, user, filters] = await Promise.all([params, requireRoles(STAFF_ROLES), searchParams]);
   const s = await getStudentDetail(id);
   if (!s) notFound();
-  const faceCheckIns = await findRecentFaceCheckIns(id, user.role === "ADMIN" ? null : user.staffId ?? "__no_staff__");
+  const [faceCheckIns, canEditGuardians] = await Promise.all([
+    findRecentFaceCheckIns(id, user.role === "ADMIN" ? null : user.staffId ?? "__no_staff__"),
+    user.role === "ADMIN" || advisedStudentClassroomId(user, id).then(Boolean),
+  ]);
+  const sections = ["ข้อมูลตัวตน", "การเกิด การศึกษา และสุขภาพ", "ที่อยู่และการเดินทาง", "สถานภาพครอบครัว", "กลุ่มพิเศษ (DMC)", "บิดา มารดา และผู้ปกครอง"];
+  const guardianSection = filters?.section === "guardians";
 
   const fullName = [s.prefix, `${s.firstName} ${s.lastName}`].filter(Boolean).join(" ");
   const age = ageFrom(s.birthDate);
@@ -114,7 +124,12 @@ export default async function StudentDetailPage({ params, inDialog = false }: St
       </Link>}
 
       <PageHeader compact scene="students" showIllustration={!inDialog} title={fullName}
-        subtitle={`รหัส ${s.code} · ห้อง ${s.classroom} · ${s.grade}`} actions={<StatusChip status={s.status} />} />
+        subtitle={`รหัส ${s.code} · ห้อง ${s.classroom} · ${s.grade}`} actions={<>
+          <StatusChip status={s.status} />
+          {!guardianSection && <Button asChild variant="outline" size="sm"><Link href={studentGuardiansHref(s.id)} prefetch={false}>
+            <UsersRound aria-hidden="true" /> ข้อมูลผู้ปกครอง
+          </Link></Button>}
+        </>} />
 
       {user.role === "ADMIN" && (
         <div id="face-consent" className="scroll-mt-24">
@@ -145,7 +160,7 @@ export default async function StudentDetailPage({ params, inDialog = false }: St
         )}
       </SectionCard>
 
-      <RecordSections labels={["ข้อมูลตัวตน", "การเกิด การศึกษา และสุขภาพ", "ที่อยู่และการเดินทาง", "สถานภาพครอบครัว", "กลุ่มพิเศษ (DMC)", "บิดา มารดา และผู้ปกครอง"]}>
+      <RecordSections key={guardianSection ? "guardians" : "profile"} labels={sections} initialIndex={guardianSection ? sections.length - 1 : 0}>
         <SectionCard title="ข้อมูลตัวตน" bodyClassName="p-5">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <Field label="ชื่อ-สกุล (อังกฤษ)" value={addressLine([s.firstNameEn, s.lastNameEn])} />
@@ -212,37 +227,43 @@ export default async function StudentDetailPage({ params, inDialog = false }: St
           </div>
         </SectionCard>
 
-        <SectionCard title="บิดา มารดา และผู้ปกครอง" caption={`${s.guardians.length.toLocaleString("th-TH")} คน`} bodyClassName="p-0">
-          {s.guardians.length > 0 ? (
-            <ul>
-              {s.guardians.map((g) => (
-                <li key={g.id} className="flex flex-col gap-1 px-5 py-3.5" style={{ borderTop: "1px solid var(--line)" }}>
-                  <div className="flex items-center justify-between gap-2">
-                    <p className="text-[14px] font-semibold text-ink-strong">
-                      {[g.prefix, g.fullName].filter(Boolean).join(" ")}
-                      <span className="ml-2 text-[12.5px] font-normal text-muted">({g.relation})</span>
-                    </p>
-                    {g.linked && (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-success-soft px-2 py-0.5 text-[11.5px] font-semibold text-[oklch(0.42_0.1_152)]">
-                        <MessageSquare className="size-[13px]" />
-                        ผูก LINE แล้ว
-                      </span>
-                    )}
-                  </div>
-                  <p className="text-[12.5px] text-muted">
-                    {addressLine([
-                      g.occupation && `อาชีพ ${g.occupation}`,
-                      g.monthlyIncome !== null ? `รายได้ ${g.monthlyIncome.toLocaleString("th-TH")} บาท/เดือน` : null,
-                      g.phone && `โทร ${g.phone}`,
-                    ]) ?? "—"}
-                  </p>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="px-5 py-8 text-center text-[13.5px] text-muted">ยังไม่มีข้อมูลผู้ปกครอง — เพิ่มได้ที่หน้าผู้ปกครอง & LINE</p>
-          )}
-        </SectionCard>
+        <div id="student-guardians" className="scroll-mt-24">
+          <SectionCard title="บิดา มารดา และผู้ปกครอง" caption={`${s.guardians.length.toLocaleString("th-TH")} คน`} bodyClassName="p-0"
+            action={canEditGuardians ? <GuardianFormDialog studentId={s.id} studentName={fullName} /> : undefined}>
+            {s.guardians.length > 0 ? (
+              <ul className="divide-y divide-line">
+                {s.guardians.map((g) => (
+                  <li key={g.id} className="flex flex-wrap items-center gap-2 px-4 py-3.5 sm:px-5">
+                    <div className="min-w-0 flex-1 basis-40">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <p className="wrap-anywhere text-sm font-semibold text-ink-strong">
+                          {[g.prefix, g.fullName].filter(Boolean).join(" ")}
+                          <span className="ml-2 text-[12.5px] font-normal text-muted">({g.relation})</span>
+                        </p>
+                        {g.linked && (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-success-soft px-2 py-0.5 text-[11.5px] font-semibold text-[oklch(0.42_0.1_152)]">
+                            <MessageSquare aria-hidden="true" className="size-[13px]" />
+                            ผูก LINE แล้ว
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-[12.5px] text-muted">
+                        {addressLine([
+                          g.occupation && `อาชีพ ${g.occupation}`,
+                          g.monthlyIncome !== null ? `รายได้ ${g.monthlyIncome.toLocaleString("th-TH")} บาท/เดือน` : null,
+                          g.phone && `โทร ${g.phone}`,
+                        ]) ?? "—"}
+                      </p>
+                    </div>
+                    {canEditGuardians && <GuardianFormDialog studentId={s.id} studentName={fullName} guardian={g} />}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="px-5 py-8 text-center text-[13.5px] text-muted">ยังไม่มีข้อมูลผู้ปกครอง</p>
+            )}
+          </SectionCard>
+        </div>
       </RecordSections>
     </div>
   );
