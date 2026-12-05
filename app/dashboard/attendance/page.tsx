@@ -8,9 +8,10 @@ import MascotEmptyState from "@/components/ui/mascot-empty-state";
 import PageHeader from "@/features/dashboard/components/page-header";
 import AttendanceModeTabs from "@/features/attendance/components/attendance-mode-tabs";
 import AttendanceRoster from "@/features/attendance/components/attendance-roster";
+import SchoolEntryOverview, { schoolEntryOverviewFilters } from "@/features/attendance/components/school-entry-overview";
 import SchoolEntryRoster from "@/features/attendance/components/school-entry-roster";
 import AttendanceDateOverview, { attendanceDateLabel } from "@/features/attendance/components/attendance-date-overview";
-import AttendanceRoomCards, { attendanceUrl, gateDistribution, homeroomDistribution, rosterTriggerId } from "@/features/attendance/components/attendance-room-cards";
+import AttendanceRoomCards, { attendanceUrl, homeroomDistribution, rosterTriggerId } from "@/features/attendance/components/attendance-room-cards";
 import AttendanceRosterDialog from "@/features/attendance/components/attendance-roster-dialog";
 import type { DailyClassSummary } from "@/features/attendance/types";
 import DailyRollCallRoster from "@/features/attendance/components/daily-roll-call-roster";
@@ -40,7 +41,7 @@ function attendanceDate(value: unknown): string {
 }
 
 interface AttendancePageProps {
-  searchParams: Promise<{ mode?: string; offering?: string; classroom?: string; date?: string; month?: string; filter?: string }>;
+  searchParams: Promise<{ mode?: string; offering?: string; classroom?: string; date?: string; month?: string; filter?: string; status?: string; q?: string }>;
 }
 
 const attendanceDescriptions = {
@@ -88,7 +89,7 @@ export default async function AttendancePage({ searchParams }: AttendancePagePro
         {mode === "class" ? (
           <ClassMode selectedOfferingId={typeof params.offering === "string" ? params.offering : ""} date={date} month={month} teacherScope={teacherScope} />
         ) : mode === "school" ? (
-          <SchoolMode classroomId={classroomId} date={date} month={month} teacherScope={teacherScope} filter={params.filter} />
+          <SchoolMode classroomId={classroomId} date={date} month={month} teacherScope={teacherScope} filter={params.filter} overviewStatus={params.status} query={params.q} />
         ) : (
           <HomeroomMode classroomId={classroomId} date={date} month={month} teacherScope={teacherScope} filter={params.filter} />
         )}
@@ -189,7 +190,7 @@ async function ClassMode({ selectedOfferingId, date, month, teacherScope }: Over
   );
 }
 
-async function SchoolMode({ classroomId, date, month, teacherScope, filter }: RoomModeProps): Promise<React.ReactNode> {
+async function SchoolMode({ classroomId, date, month, teacherScope, filter, overviewStatus, query }: RoomModeProps & { overviewStatus?: string; query?: string }): Promise<React.ReactNode> {
   const [rooms, calendar, setting] = await Promise.all([
     getSchoolEntryOverview(date, teacherScope),
     getSchoolEntryCalendar(month, "", teacherScope),
@@ -201,25 +202,11 @@ async function SchoolMode({ classroomId, date, month, teacherScope, filter }: Ro
   const selected = rooms.find((room) => room.id === classroomId);
   const roster = selected ? await getSchoolEntryRoster(date, selected.id, teacherScope, true) : null;
   const preview = roster ? await getAbsencePreview(date, roster.students.map((student) => student.studentId)) : null;
-  const totals = rooms.reduce((all, room) => ({
-    total: all.total + room.total, present: all.present + room.present, late: all.late + room.late,
-  }), { total: 0, present: 0, late: 0 });
-  const cards = rooms.map((room) => ({
-    id: room.id,
-    title: `ห้อง ${room.code}`,
-    subtitle: room.gradeLevel,
-    total: room.total,
-    note: reviewDay
-      ? `ยังไม่พบเวลาเข้า ${room.total - room.present} คน${expectExit ? ` · มีเวลาเข้าแต่ยังไม่มีเวลาออก ${room.present - room.left} คน` : ""}`
-      : undefined,
-    items: gateDistribution(room),
-    href: attendanceUrl("school", date, month, { classroom: room.id, ...(reviewDay && { filter: "exceptions" }) }),
-  }));
+  const filters = schoolEntryOverviewFilters(expectExit, overviewStatus, query);
 
   return (
     <>
-      <AttendanceDateOverview mode="school" month={month} selectedDate={date} days={calendar ?? []} distribution={gateDistribution(totals)} />
-      <AttendanceRoomCards cards={cards} title="ตรวจบันทึกแยกตามห้อง" />
+      <SchoolEntryOverview rooms={rooms} days={calendar ?? []} date={date} month={month} today={today} expectExit={expectExit} filters={filters} />
       {teacherScope === null && (
         <Link href="/dashboard/kiosk#zkteco" className="inline-flex min-h-11 items-center text-sm font-semibold text-brand-ink underline underline-offset-4">
           ตรวจรายการจากเครื่องที่จับคู่รหัสนักเรียนไม่ได้
@@ -227,8 +214,8 @@ async function SchoolMode({ classroomId, date, month, teacherScope, filter }: Ro
       )}
       {classroomId && (
         <AttendanceRosterDialog key={`school:${date}:${classroomId}`} title={selected ? `รายการเข้า–ออก ห้อง ${selected.code}` : "ไม่พบห้องเรียน"}
-          description={attendanceDateLabel(date)} overviewHref={attendanceUrl("school", date, month)} returnFocusId={rosterTriggerId(classroomId)}>
-          {roster ? <SchoolEntryRoster roster={roster} month={month} filter={filter} preview={preview} canReviewRound={teacherScope === null} expectExit={expectExit} canCorrect={reviewDay} isToday={date === today} /> : (
+          description={attendanceDateLabel(date)} overviewHref={attendanceUrl("school", date, month, { ...(filters.status !== "all" && { status: filters.status }), ...(filters.q && { q: filters.q }) })} returnFocusId={rosterTriggerId(classroomId)}>
+          {roster ? <SchoolEntryRoster roster={roster} month={month} filter={filter} overviewFilters={filters} preview={preview} canReviewRound={teacherScope === null} expectExit={expectExit} canCorrect={reviewDay} isToday={date === today} /> : (
             <PromptCard title="เปิดรายชื่อไม่ได้" message="เลือกห้องที่คุณรับผิดชอบในภาคเรียนปัจจุบัน" />
           )}
         </AttendanceRosterDialog>

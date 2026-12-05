@@ -22,14 +22,6 @@ export function homeroomDistribution(counts: { present: number; late: number; ab
   ];
 }
 
-export function gateDistribution(counts: { present: number; late: number; total: number }): DistributionItem[] {
-  return [
-    { label: "ตรงเวลา", value: counts.present - counts.late, tone: "success" },
-    { label: "มาสาย", value: counts.late, tone: "warning" },
-    { label: "ยังไม่มีบันทึกเข้า", value: counts.total - counts.present, tone: "slate" },
-  ];
-}
-
 export interface AttendanceRoomCard {
   id: string;
   title: string;

@@ -21,10 +21,11 @@ const STATE_META: Record<SchoolEntryState, { label: string; className: string }>
 
 const METHOD_LABELS = { FACE: "สแกนใบหน้า", MANUAL: "เจ้าหน้าที่บันทึก", QR: "QR", CARD: "บัตร" } as const;
 
-export default function SchoolEntryRoster({ roster, month, filter, preview, canReviewRound, expectExit, canCorrect, isToday }: {
+export default function SchoolEntryRoster({ roster, month, filter, overviewFilters, preview, canReviewRound, expectExit, canCorrect, isToday }: {
   roster: Roster;
   month: string;
   filter?: string;
+  overviewFilters: { status: string; q: string };
   preview: AbsencePreview | null;
   canReviewRound: boolean;
   expectExit: boolean;
@@ -42,6 +43,9 @@ export default function SchoolEntryRoster({ roster, month, filter, preview, canR
     ...(canCorrect ? [{ key: "exceptions", label: "ต้องตรวจ", count: roster.students.filter(needsReview).length }] : []),
     { key: "all", label: "ทั้งหมด", count: roster.students.length },
     { key: "review", label: "ยังไม่มีบันทึกเข้า", count: awaiting },
+    { key: "on-time", label: "ตรงเวลา", count: roster.students.filter((student) => student.checkInAt && !student.isLate).length },
+    { key: "late", label: "มาสาย", count: roster.students.filter((student) => student.checkInAt && student.isLate).length },
+    ...(expectExit ? [{ key: "missing-exit", label: "ยังไม่มีเวลาออก", count: roster.students.filter((student) => student.checkInAt && !student.checkOutAt).length }] : []),
     { key: "arrived", label: "มาแล้ว", count: roster.students.length - awaiting },
     { key: "face", label: "สแกนใบหน้า", count: roster.students.filter((student) => student.checkInMethod === "FACE").length },
     ...(activePreview ? [{ key: "deduction", label: "อาจถูกหักคะแนน", count: candidateIds.size }] : []),
@@ -51,6 +55,9 @@ export default function SchoolEntryRoster({ roster, month, filter, preview, canR
   const visible = roster.students.filter((student) =>
     (selectedFilter !== "exceptions" || needsReview(student)) &&
     (selectedFilter !== "review" || !student.checkInAt) &&
+    (selectedFilter !== "on-time" || (student.checkInAt && !student.isLate)) &&
+    (selectedFilter !== "late" || (student.checkInAt && student.isLate)) &&
+    (selectedFilter !== "missing-exit" || (student.checkInAt && !student.checkOutAt)) &&
     (selectedFilter !== "arrived" || student.checkInAt !== null) &&
     (selectedFilter !== "face" || student.checkInMethod === "FACE") &&
     (selectedFilter !== "deduction" || candidateIds.has(student.studentId)) &&
@@ -95,6 +102,8 @@ export default function SchoolEntryRoster({ roster, month, filter, preview, canR
           {filters.map(({ key, label, count }) => {
             const params = new URLSearchParams({ mode: "school", date: roster.date, month });
             if (roster.classroomId) params.set("classroom", roster.classroomId);
+            if (overviewFilters.status !== "all") params.set("status", overviewFilters.status);
+            if (overviewFilters.q) params.set("q", overviewFilters.q);
             if (key !== "all") params.set("filter", key);
             return (
               <Link key={key} href={`/dashboard/attendance?${params}`} replace prefetch={false} scroll={false}
