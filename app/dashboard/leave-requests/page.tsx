@@ -15,6 +15,7 @@ export default async function LeaveRequestsPage({ searchParams }: { searchParams
   const user = await requireRoles(["ADMIN", "TEACHER"]);
   const params = await searchParams;
   const date = typeof params.date === "string" && validReportDate(params.date) ? params.date : bangkokToday();
+  const notificationsSince = new Date().toISOString();
   const [report, lateForm] = await Promise.all([getLeaveDailyReport(user, date, params.view === "all"), getTeacherLateForm(user)]);
   const initialFilter = params.status === "pending" || (!params.view && params.status !== "all") ? "PENDING" : "ALL";
   return <>
@@ -24,6 +25,7 @@ export default async function LeaveRequestsPage({ searchParams }: { searchParams
         { label: "รอพิจารณา", value: `${report.items.filter((item) => item.status === "PENDING").length.toLocaleString("th-TH")} รายการ` },
       ]}
       actions={lateForm?.students.length ? <TeacherLateRequestDialog date={date} initiallyOpen={params.submit === "late"} {...lateForm} /> : undefined} />
-    <LeaveRequestsBrowser key={`${date}-${report.allDates}-${initialFilter}`} report={report} initialFilter={initialFilter} isAdmin={user.role === "ADMIN"} />
+    <LeaveRequestsBrowser key={`${date}-${report.allDates}-${initialFilter}`} report={report} initialFilter={initialFilter}
+      isAdmin={user.role === "ADMIN"} notificationsSince={notificationsSince} />
   </>;
 }

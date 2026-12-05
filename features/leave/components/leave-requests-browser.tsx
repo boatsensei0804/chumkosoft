@@ -5,6 +5,7 @@ import Link from "next/link";
 import { CalendarDays, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import LeaveSummaryShare from "@/features/leave/components/leave-summary-share";
+import LeavePageNotifications from "@/features/leave/components/leave-page-notifications";
 import LeaveSummaryCharts from "@/features/leave/components/leave-summary-charts";
 import { requestKindLabel } from "@/features/leave/request-kind";
 import { useRouter } from "next/navigation";
@@ -30,7 +31,9 @@ function matchesStatus(item: LeaveItem, filter: RequestFilter): boolean {
   return filter === "ALL" || item.status === filter;
 }
 
-export default function LeaveRequestsBrowser({ report, isAdmin, initialFilter }: { report: LeaveDailyReport; isAdmin: boolean; initialFilter: "ALL" | "PENDING" }): React.ReactNode {
+export default function LeaveRequestsBrowser({ report, isAdmin, initialFilter, notificationsSince }: {
+  report: LeaveDailyReport; isAdmin: boolean; initialFilter: "ALL" | "PENDING"; notificationsSince: string;
+}): React.ReactNode {
   const { items } = report;
   const summary = summarizeDailyLeave(items.filter(item => item.startDate <= report.date && item.endDate >= report.date), report.totalStudents);
   const router = useRouter();
@@ -79,6 +82,15 @@ export default function LeaveRequestsBrowser({ report, isAdmin, initialFilter }:
   }
 
   return <div className="space-y-5">
+    <LeavePageNotifications since={notificationsSince} date={report.date} onOpen={() => {
+      if (!report.allDates || initialFilter !== "PENDING") return;
+      setQuery("");
+      setClassroom("");
+      setKind("ALL");
+      setFilter("PENDING");
+      setPage(1);
+      router.refresh();
+    }} />
     {message && <p role="status" className="rounded-lg bg-brand-soft px-4 py-3 text-sm font-semibold text-ink">{message}</p>}
     <section aria-labelledby="leave-filters-title" className="overflow-hidden rounded-2xl school-card">
       <header className="flex flex-wrap items-start justify-between gap-3 border-b border-line px-4 py-4 sm:px-5">
