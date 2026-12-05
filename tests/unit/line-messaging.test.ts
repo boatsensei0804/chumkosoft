@@ -125,6 +125,16 @@ describe("LINE message delivery", () => {
     expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual({ to: "Uparent", messages: [card] });
   });
 
+  it("sends multiple roster cards in a single reply", async () => {
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true });
+    vi.stubGlobal("fetch", fetchMock);
+    const messages = [leaveCard("Room", "First rows", []), leaveCard("Room", "Remaining rows", [])];
+    expect(await replyLineMessage("reply-token", messages)).toBe(true);
+    expect(await replyLineMessage("reply-token", Array(6).fill(messages[0]))).toBe(false);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ replyToken: "reply-token", messages });
+  });
+
   it("authenticates teacher menu sync only within five minutes", () => {
     const now = 1_700_000_000_000;
     const timestamp = Math.floor(now / 1000);

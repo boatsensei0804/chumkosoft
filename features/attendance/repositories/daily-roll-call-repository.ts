@@ -2,6 +2,7 @@ import "server-only";
 
 import type { DailyRollCallStatus } from "@prisma/client";
 import prisma from "@/lib/prisma";
+import type { ActionResult } from "@/types/form";
 import { lockAbsenceRound, refundConfirmedAbsences } from "@/features/behavior/services/absence-records";
 
 export async function getActiveTerm() {
@@ -83,6 +84,8 @@ export async function findGateEntriesInRange(termId: string, start: Date, endExc
   });
 }
 
+export type LineRollCallGuard = { expectedStatus: DailyRollCallStatus | null; eventId: string };
+
 export async function upsertRecords(args: {
   termId: string;
   classroomId: string;
@@ -90,9 +93,41 @@ export async function upsertRecords(args: {
   recordedById: string | null;
   actorUserId: string;
   entries: { studentId: string; status: DailyRollCallStatus }[];
-}): Promise<void> {
-  await prisma.$transaction(async (tx) => {
+  line?: LineRollCallGuard;
+}): Promise<ActionResult> {
+  return prisma.$transaction(async (tx) => {
     await lockAbsenceRound(tx, args.termId, args.date);
+    const lineEntry = args.line ? args.entries[0] : undefined;
+    if (args.line && (!lineEntry || args.entries.length !== 1)) return { ok: false, message: "กรุณาเลือกนักเรียนทีละคน" };
+
+    const audit = args.line && lineEntry ? {
+      actorId: args.actorUserId, action: "attendance.homeroom.line",
+      targetType: "student", targetId: lineEntry.studentId, detail: args.line.eventId,
+    } : undefined;
+    if (audit && await tx.auditLog.findFirst({ where: audit, select: { id: true } })) {
+      return { ok: true, message: "บันทึกการเช็กชื่อรายการนี้แล้ว" };
+    }
+
+    const protectedStudents = args.entries.filter((entry) => args.line || (entry.status !== "SICK_LEAVE" && entry.status !== "PERSONAL_LEAVE"));
+    if (protectedStudents.length) {
+      const approvedLeave = await tx.leaveRequest.findFirst({ where: {
+        termId: args.termId, classroomId: args.classroomId, status: "APPROVED", kind: { not: "LATE" },
+        startDate: { lte: args.date }, endDate: { gte: args.date },
+        studentId: { in: protectedStudents.map((entry) => entry.studentId) },
+      }, select: { kind: true } });
+      if (approvedLeave && (!lineEntry || lineEntry.status !== (approvedLeave.kind === "SICK" ? "SICK_LEAVE" : "PERSONAL_LEAVE"))) {
+        return { ok: false, message: "มีคำขอลาที่อนุมัติแล้วในวันที่เลือก กรุณาตรวจสอบสถานะก่อนบันทึก" };
+      }
+    }
+
+    if (args.line && lineEntry) {
+      const where = { termId: args.termId, studentId: lineEntry.studentId, date: args.date, isDeleted: false };
+      const saved = await tx.dailyAttendance.findFirst({ where, select: { status: true } });
+      const gate = saved ? null : await tx.schoolEntry.findFirst({ where: { ...where, checkInAt: { not: null } }, select: { isLate: true } });
+      const current = saved?.status ?? (gate ? gate.isLate ? "LATE" : "PRESENT" : null);
+      if (current !== args.line.expectedStatus) return { ok: false, message: "สถานะเปลี่ยนแล้ว กรุณาเปิดรายชื่อและตรวจอีกครั้ง" };
+    }
+
     for (const entry of args.entries) {
       await tx.dailyAttendance.upsert({
         where: { termId_studentId_date: { termId: args.termId, studentId: entry.studentId, date: args.date } },
@@ -117,6 +152,8 @@ export async function upsertRecords(args: {
     await refundConfirmedAbsences(tx, args.termId, args.date,
       args.entries.filter((entry) => entry.status !== "ABSENT").map((entry) => entry.studentId),
       "คืนคะแนนตามสถานะเช็กชื่อที่ครูยืนยัน", args.actorUserId);
+    if (audit) await tx.auditLog.create({ data: audit });
+    return { ok: true, message: "บันทึกการเช็กชื่อเรียบร้อย" };
   }, { timeout: 20_000 });
 }
 

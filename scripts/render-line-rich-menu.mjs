@@ -13,8 +13,9 @@ const fontDir = new URL("../public/fonts/prompt/", import.meta.url);
 const icon = (component, size, color) => renderToStaticMarkup(createElement(component, { size, color, strokeWidth: 1.8 }));
 
 export const teacherTiles = [
-  [{ art: "staff", color: "#0D365C", label: "#FFFFFF", caption: "#D0E8F8", accent: "#BCE6FF" },
-   { art: "attendance", color: "#DCEFFD", label: "#123B62", caption: "#325673", accent: "#14669C" }],
+  [{ art: "staff", color: "#123B62", label: "#FFFFFF", accent: "#BCE6FF" },
+   { art: "attendance", color: "#DFF1E8", label: "#194C41", accent: "#316754" },
+   { art: "students", color: "#DCEFFD", label: "#123B62", accent: "#14669C" }],
   [{ icon: ClipboardCheck, color: "#FFFFFF", label: "#123B62", accent: "#15649F" },
    { icon: CalendarDays, color: "#FFFFFF", label: "#123B62", accent: "#15649F" },
    { icon: MessageCircle, color: "#FFFFFF", label: "#123B62", accent: "#15649F" }],

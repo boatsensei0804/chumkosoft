@@ -10,6 +10,7 @@ import { createTeacherLateRequest } from "@/features/leave/services/teacher-late
 import { requestTitle } from "@/features/leave/request-kind";
 import { reviewLeaveRequest } from "@/features/leave/services/leave-review-service";
 import type { CardAction, LineFlexMessage } from "@/features/line/flex-types";
+import { isTeacherTool, replyTeacherTools } from "@/features/line/services/teacher-line-tools";
 import { replyTeacherLateChoices } from "@/features/line/services/teacher-line-late-choices";
 import { replyLineMessage } from "@/lib/line";
 import prisma from "@/lib/prisma";
@@ -44,16 +45,32 @@ function isRecordKind(value?: string): value is RecordKind {
   return value === "leave" || value === "late" || value === "absent" || value === "gate";
 }
 
-function recordsMenu() {
-  return leaveCard("เมนูครู", "ข้อมูลเฉพาะห้องที่คุณเป็นครูที่ปรึกษา", [
-    button("สรุปวันนี้", "summary"),
-    button(recordLabels.gate, "records|gate"),
-    button(recordLabels.leave, "records|leave"),
-    button(recordLabels.late, "records|late"),
-    button(recordLabels.absent, "records|absent"),
-    button("คำขอรอตรวจ", "pending"),
-    submitForStudent,
-  ], "brand", "teacher");
+function recordsMenu(): LineFlexMessage {
+  return {
+    type: "flex",
+    altText: "เมนูครู · ข้อมูลห้องเรียนและคำขอลา / มาสาย",
+    contents: {
+      type: "carousel",
+      contents: [
+        leaveBubble("ข้อมูลห้องเรียน", "ดูข้อมูลวันนี้หรือเลือกรายชื่อย้อนหลังของห้องที่คุณดูแล", [
+          button("สรุปวันนี้", "summary"),
+          button(recordLabels.gate, "records|gate"),
+          button(recordLabels.leave, "records|leave"),
+          button(recordLabels.late, "records|late"),
+          button(recordLabels.absent, "records|absent"),
+        ], "brand", "teacher"),
+        leaveBubble("จัดการคำขอ", "ตรวจคำขอลาและขอมาสาย หรือยื่นคำขอแทนนักเรียนในห้องที่คุณดูแล", [
+          button("คำขอรอตรวจ", "pending"),
+          submitForStudent,
+        ], "brand", "teacher-requests"),
+        leaveBubble("เครื่องมือของครู", "บันทึกเช็กชื่อประจำห้อง ดูตารางสอนและบัญชีที่เชื่อมไว้", [
+          button("บันทึกเช็กชื่อ", "roll"),
+          button("ตารางสอน", "timetable"),
+          button("LINE ของฉัน", "profile"),
+        ], "brand", "teacher"),
+      ],
+    },
+  };
 }
 
 function submissionHelp() {
@@ -204,12 +221,14 @@ export async function handleTeacherLineMessage(lineUserId: string, text: string,
 export async function handleTeacherLinePostback(lineUserId: string, data: string, replyToken: string, selectedDate?: string, selectedTime?: string, eventId?: string): Promise<boolean> {
   const [namespace, ...parts] = data.split("|");
   const [action, target, reason, extra, ...rest] = parts;
-  if (namespace !== "teacher" || parts.length > 5) return false;
+  if (namespace !== "teacher" || parts.length > 7) return false;
   const reply = (card: LineFlexMessage) => replyLineMessage(replyToken, card);
   const teacher = await linkedTeacher(lineUserId);
   if (!teacher) return reply(linkRequired());
   const { staffId } = teacher;
 
+  if (isTeacherTool(action)) return replyTeacherTools(teacher, replyToken, parts, { date: selectedDate, eventId });
+  if (parts.length > 5) return false;
   if (action?.startsWith("late-")) return replyTeacherLateChoices(teacher, replyToken, parts, { date: selectedDate, time: selectedTime, eventId });
   if (rest.length) return false;
   if (action === "menu" && target === undefined) return reply(recordsMenu());
@@ -259,7 +278,7 @@ export async function handleTeacherLinePostback(lineUserId: string, data: string
     ], "brand", "review"));
   }
   if (action === "choose-approval") {
-    return reply(leaveCard(`ยืนยันอนุมัติ${title}`, detail, [
+    return reply(leaveCard("ยืนยันการอนุมัติ", `${title}\n${detail}`, [
       button("ยืนยันอนุมัติ", `approve|${request.id}`), button("ย้อนกลับ", `review|${request.id}`),
     ], "brand", "review"));
   }

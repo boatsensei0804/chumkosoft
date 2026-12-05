@@ -1,15 +1,16 @@
 {
-  "name": "Chumkosoft teacher v4",
+  "name": "Chumkosoft teacher v5",
   "chatBarText": "เมนูครู",
   "rows": [
     [
-      { "label": "เมนูครู", "description": "ดูรายชื่อและเวลาเข้า–ออก", "postback": "teacher|menu" },
-      { "label": "คำขอรอตรวจ", "description": "พิจารณาคำขอใน LINE", "postback": "teacher|pending" }
+      { "label": "ข้อมูลห้องเรียน", "postback": "teacher|menu" },
+      { "label": "คำขอรอตรวจ", "postback": "teacher|pending" },
+      { "label": "ขอมาสายแทน", "postback": "teacher|late-list" }
     ],
     [
-      { "label": "บันทึกเช็กชื่อ", "path": "/dashboard/attendance?mode=homeroom" },
-      { "label": "ตารางสอน", "path": "/dashboard/timetable" },
-      { "label": "LINE ของฉัน", "path": "/dashboard/my-line" }
+      { "label": "บันทึกเช็กชื่อ", "postback": "teacher|roll" },
+      { "label": "ตารางสอน", "postback": "teacher|timetable" },
+      { "label": "LINE ของฉัน", "postback": "teacher|profile" }
     ]
   ]
 }

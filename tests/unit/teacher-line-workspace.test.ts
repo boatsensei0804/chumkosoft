@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { LineFlexMessage } from "@/features/line/flex-types";
 import { handleTeacherLineMessage, handleTeacherLinePostback } from "@/features/line/services/teacher-line-workspace";
 
 const mocks = vi.hoisted(() => ({
@@ -43,6 +44,15 @@ describe("teacher LINE workspace", () => {
 
   it("opens an in-chat teacher menu from a text message", async () => {
     await handleTeacherLineMessage("line-1", "เมนูครู", "reply-1", "message-1");
+    const message: LineFlexMessage = mocks.reply.mock.lastCall?.[1];
+    const groups = message.contents.type === "carousel"
+      ? message.contents.contents.map((bubble) => bubble.footer?.contents?.map((button) => button.action))
+      : [];
+    expect(groups).toMatchObject([
+      [{ data: "teacher|summary" }, { data: "teacher|records|gate" }, { data: "teacher|records|leave" }, { data: "teacher|records|late" }, { data: "teacher|records|absent" }],
+      [{ data: "teacher|pending" }, { data: "teacher|late-list" }],
+      [{ data: "teacher|roll" }, { data: "teacher|timetable" }, { data: "teacher|profile" }],
+    ]);
     const reply = JSON.stringify(mocks.reply.mock.calls);
     for (const key of ["leave", "late", "absent", "gate"]) expect(reply).toContain(`teacher|records|${key}`);
     expect(reply).not.toContain("https://chumkosoft.com/dashboard");

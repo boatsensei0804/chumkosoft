@@ -95,11 +95,14 @@ export async function listScheduleClassrooms(academicYearId: string) {
 }
 
 /** A teacher's lessons across classrooms for the active term and weekday. */
-export async function findTeacherSlotsForDay(teacherId: string, dayOfWeek: DayOfWeek) {
+export async function findTeacherSlotsForDay(teacherId: string, dayOfWeek: DayOfWeek, date?: Date) {
   return prisma.timetableSlot.findMany({
     where: {
       teacherId, dayOfWeek, isDeleted: false,
-      term: { isActive: true, isDeleted: false, academicYear: { isActive: true, isDeleted: false } },
+      term: {
+        isActive: true, isDeleted: false, academicYear: { isActive: true, isDeleted: false },
+        ...(date && { startDate: { lte: date }, endDate: { gte: date } }),
+      },
       courseOffering: { teacherId, isDeleted: false, course: { isDeleted: false } },
       classroom: { isDeleted: false },
       period: { isDeleted: false, isBreak: false },

@@ -94,14 +94,19 @@ export async function replyText(replyToken: string, text: string): Promise<boole
   return replyLineMessage(replyToken, { type: "text", text });
 }
 
-export async function replyLineMessage(replyToken: string, message: LineTextMessage | LineFlexMessage): Promise<boolean> {
+export async function replyLineMessage(
+  replyToken: string,
+  message: LineTextMessage | LineFlexMessage | LineFlexMessage[],
+): Promise<boolean> {
+  const messages = Array.isArray(message) ? message : [message];
   const token = process.env.LINE_CHANNEL_ACCESS_TOKEN;
-  if (!token || ("quickReply" in message && message.quickReply && (message.quickReply.items.length < 1 || message.quickReply.items.length > 13))) return false;
+  if (!token || messages.length < 1 || messages.length > 5 ||
+      messages.some((item) => "quickReply" in item && item.quickReply && (item.quickReply.items.length < 1 || item.quickReply.items.length > 13))) return false;
   try {
     const res = await fetch(REPLY_URL, {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-      body: JSON.stringify({ replyToken, messages: [message] }),
+      body: JSON.stringify({ replyToken, messages }),
       signal: AbortSignal.timeout(15_000),
     });
     return res.ok;
