@@ -2,9 +2,9 @@
 
 import Script from "next/script";
 import { useRef, useState } from "react";
+import { Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
-  DAILY_ROLL_CALL_LABELS, DAILY_ROLL_CALL_STATUSES,
   type DailyClassRoster, type DailyRollCallStatusKey,
 } from "@/features/attendance/types";
 
@@ -17,6 +17,13 @@ type LiffSdk = {
 
 const selectStyle = "min-h-11 w-full rounded-lg border border-line bg-card px-2 text-sm text-ink focus-visible:outline-2 focus-visible:outline-brand disabled:opacity-60";
 const dateFormat = new Intl.DateTimeFormat("th-TH", { dateStyle: "long", timeZone: "UTC" });
+const statusColumns = [
+  { status: "PRESENT", label: "มา", selected: "peer-checked:border-success peer-checked:bg-success-soft peer-checked:text-success" },
+  { status: "PERSONAL_LEAVE", label: "ลากิจ", selected: "peer-checked:border-brand peer-checked:bg-brand-softer peer-checked:text-brand-ink" },
+  { status: "SICK_LEAVE", label: "ลาป่วย", selected: "peer-checked:border-brand peer-checked:bg-brand-soft peer-checked:text-brand-ink" },
+  { status: "ABSENT", label: "ขาด", selected: "peer-checked:border-danger peer-checked:bg-danger-soft peer-checked:text-danger" },
+  { status: "LATE", label: "สาย", selected: "peer-checked:border-warning peer-checked:bg-warning-soft peer-checked:text-warning" },
+] as const satisfies readonly { status: DailyRollCallStatusKey; label: string; selected: string }[];
 
 export function LineAttendance({ liffId }: { liffId?: string }) {
   const sdk = useRef<LiffSdk | null>(null);
@@ -114,7 +121,7 @@ export function LineAttendance({ liffId }: { liffId?: string }) {
   }
 
   return (
-    <main className="mx-auto min-h-dvh max-w-3xl px-4 py-5 text-ink sm:px-6 sm:py-8">
+    <main className="mx-auto min-h-dvh max-w-3xl px-3 py-5 text-ink sm:px-6 sm:py-8">
       {liffId && <Script src="https://static.line-scdn.net/liff/edge/2/sdk.js" onReady={() => void start()} onError={() => {
         setError("โหลด LINE ไม่สำเร็จ กรุณาปิดแล้วเปิดหน้าใหม่");
         setBusy(false);
@@ -152,6 +159,15 @@ function RosterEditor({ rooms, roster, busy, message, error, onChooseRoom, onSav
     void onChooseRoom(id).then((loaded) => { if (loaded) setDraft({}); });
   }
 
+  function setStatus(studentId: string, status: DailyRollCallStatusKey | null, saved: DailyRollCallStatusKey | null) {
+    setDraft((current) => {
+      const next = { ...current };
+      if (status && status !== saved) next[studentId] = status;
+      else delete next[studentId];
+      return next;
+    });
+  }
+
   return (
     <>
       <div className="mb-4 flex flex-wrap items-end gap-2">
@@ -173,41 +189,49 @@ function RosterEditor({ rooms, roster, busy, message, error, onChooseRoom, onSav
           event.preventDefault();
           if (!busy && changes.length) void onSave(changes).then((saved) => { if (saved) setDraft({}); });
         }}>
-          <div className="overflow-hidden rounded-xl border border-line bg-card">
-            <p className="bg-school-panel-tint px-3 py-2.5 text-sm text-muted">
+          <div className="rounded-xl border border-line bg-card">
+            <p className="rounded-t-xl bg-school-panel-tint px-3 py-2.5 text-sm text-muted">
               {dateFormat.format(new Date(`${roster.date}T00:00:00Z`))} · นักเรียน {roster.students.length} คน
             </p>
             {roster.students.length === 0 ? <p className="px-3 py-6 text-sm text-muted">ห้องนี้ยังไม่มีรายชื่อ</p> : (
-              <table className="w-full table-fixed text-left text-sm">
-                <thead className="border-y border-line text-muted">
-                  <tr><th scope="col" className="w-[58%] px-3 py-2">นักเรียน</th><th scope="col" className="px-2 py-2">สถานะ</th></tr>
+              <table className="w-full table-fixed text-start text-sm">
+                <caption className="sr-only">เลือกสถานะเช็กชื่อของนักเรียนแต่ละคน</caption>
+                <thead className="sticky top-0 z-[1] bg-school-panel-tint text-ink-strong">
+                  <tr>
+                    <th scope="col" className="border-y border-line px-2 py-2 text-start sm:px-3">นักเรียน</th>
+                    {statusColumns.map(({ status, label }) => (
+                      <th key={status} scope="col" className="w-11 border-y border-line px-0.5 py-2 text-center text-xs font-semibold sm:w-20 sm:text-sm">{label}</th>
+                    ))}
+                  </tr>
                 </thead>
                 <tbody>
-                  {roster.students.map((student) => (
-                    <tr key={student.studentId} className="border-b border-line last:border-b-0 even:bg-school-panel-tint">
-                      <th scope="row" className="px-3 py-2 font-medium wrap-anywhere">
-                        {student.name}<span className="block text-xs font-normal text-muted">รหัส {student.code}</span>
-                      </th>
-                      <td className="px-2 py-2">
-                        <select aria-label={`สถานะของ ${student.name} รหัส ${student.code}`} className={selectStyle}
-                          disabled={busy} value={draft[student.studentId] ?? student.status ?? ""}
-                          onChange={(event) => {
-                            const value = event.target.value;
-                            setDraft((current) => {
-                              const next = { ...current };
-                              const status = DAILY_ROLL_CALL_STATUSES.find((option) => option === value);
-                              if (status) next[student.studentId] = status;
-                              else delete next[student.studentId];
-                              return next;
-                            });
-                          }}>
-                          {student.status === null && <option value="">ยังไม่เช็กชื่อ</option>}
-                          {DAILY_ROLL_CALL_STATUSES.map((status) =>
-                            <option key={status} value={status}>{DAILY_ROLL_CALL_LABELS[status]}</option>)}
-                        </select>
-                      </td>
-                    </tr>
-                  ))}
+                  {roster.students.map((student) => {
+                    const picked = draft[student.studentId] ?? student.status;
+                    return (
+                      <tr key={student.studentId} className="border-b border-line last:border-b-0 even:bg-surface/70">
+                        <th scope="row" className="px-2 py-2 text-start text-xs leading-snug font-medium wrap-anywhere sm:px-3 sm:text-sm">
+                          {student.name}<span className="mt-0.5 block text-xs font-normal text-muted">รหัส {student.code}</span>
+                          {!picked && <span className="mt-0.5 block text-xs font-normal text-muted">ยังไม่เช็กชื่อ</span>}
+                          {draft[student.studentId] && <button type="button" disabled={busy}
+                            className="min-h-8 rounded text-xs font-medium text-brand-ink underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-brand"
+                            onClick={() => setStatus(student.studentId, null, student.status)}>คืนค่า</button>}
+                        </th>
+                        {statusColumns.map(({ status, label, selected }) => (
+                          <td key={status} className="p-0 align-middle">
+                            <label className="relative grid min-h-11 place-items-center">
+                              <input type="radio" name={`attendance-${student.studentId}`} value={status} checked={picked === status}
+                                aria-label={`${label} · ${student.name} รหัส ${student.code}`} disabled={busy}
+                                onChange={() => setStatus(student.studentId, status, student.status)}
+                                className="peer absolute inset-0 size-full cursor-pointer opacity-0 disabled:cursor-default" />
+                              <span aria-hidden="true" className={`grid size-6 place-items-center rounded-full border border-line-strong bg-card text-transparent peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-brand peer-disabled:opacity-70 ${selected}`}>
+                                <Check className="size-4" strokeWidth={2.5} />
+                              </span>
+                            </label>
+                          </td>
+                        ))}
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             )}
