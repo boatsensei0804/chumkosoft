@@ -1,11 +1,13 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import Image from "next/image";
-import { ArrowDown, ArrowRight, CheckCircle2, ChevronDown, Clock3, MessageCircle, ScanLine, ShieldCheck } from "lucide-react";
+import { ArrowRight, Bell, ChevronDown, Clock3, Fingerprint, GraduationCap, LogIn, MessageCircle, Play, ScanFace, ScanLine, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import BrandMark from "@/features/dashboard/components/brand-mark";
 import HomeGuide from "@/features/guide/components/home-guide";
 import HomeFeaturePreview from "./home-feature-preview";
+import HomeHeroPreview from "./home-hero-preview";
+import { HomeMotion } from "./home-motion";
 import styles from "./home-hero.module.css";
 
 export const metadata: Metadata = {
@@ -34,55 +36,24 @@ const questions = [
 
 const frame = "mx-auto w-full max-w-7xl px-5 sm:px-8 lg:px-12";
 const navLink = "min-h-11 items-center rounded-lg px-2.5 text-sm font-medium text-ink hover:bg-surface-2 hover:text-brand-ink";
-
-function SchoolPreview() {
-  return (
-    <figure className={`${styles.stage} mx-auto grid w-full max-w-xl text-left`}>
-      <figcaption className="col-span-full px-1 text-sm font-medium text-muted">ตัวอย่างหน้าจอ · ข้อมูลสมมติ</figcaption>
-
-      <section aria-labelledby="example-attendance-title" className={`${styles.dashboard} min-w-0 overflow-hidden rounded-2xl border border-line bg-card`}>
-        <div className="flex items-center gap-2 bg-nav-surface px-4 py-3.5 text-nav-ink sm:px-5">
-          <ScanLine aria-hidden="true" className="size-4 shrink-0 text-sky-accent" />
-          <h2 id="example-attendance-title" className="text-sm font-semibold">จอสแกนเข้า–ออกโรงเรียน</h2>
-        </div>
-        <div className="grid grid-cols-[minmax(0,1.25fr)_minmax(0,0.75fr)] items-center gap-1 bg-success-soft px-4 py-5 sm:px-6 sm:py-7">
-          <div className="min-w-0">
-            <p className="flex items-center gap-1.5 text-xs font-semibold text-success sm:text-sm">
-              <CheckCircle2 aria-hidden="true" className="size-4 shrink-0" /> บันทึกเข้าโรงเรียนแล้ว
-            </p>
-            <p className="mt-2 text-xl font-bold leading-tight text-ink-strong sm:text-3xl">มะลิ ตัวอย่าง</p>
-            <time dateTime="07:42" className="mt-1 block text-sm font-semibold tabular-nums text-ink sm:text-base">07:42 น.</time>
-          </div>
-          <Image src="/mascot/dashboard/scanner.webp" alt="" width={360} height={360} loading="eager"
-            sizes="(min-width: 640px) 152px, 115px" className="mx-auto h-auto w-full max-w-38 object-contain" />
-        </div>
-      </section>
-
-      <section aria-labelledby="example-line-title" className={`${styles.phone} min-w-0 rounded-2xl border border-line bg-card p-3 sm:p-4`}>
-        <div className="flex items-center gap-2">
-          <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-success-soft text-success"><MessageCircle aria-hidden="true" className="size-4" /></span>
-          <h2 id="example-line-title" className="text-sm font-bold text-ink-strong">LINE ผู้ปกครอง</h2>
-        </div>
-        <div className="mt-2.5 rounded-lg bg-success-soft p-2.5 text-xs sm:text-sm">
-          <p className="font-semibold text-success">เข้าโรงเรียนแล้ว</p>
-          <p className="mt-0.5 text-ink-strong">มะลิ ตัวอย่าง · <time dateTime="07:42">07:42 น.</time></p>
-        </div>
-      </section>
-    </figure>
-  );
-}
+const heroArtwork = "/brand/chumkosoft-smart-school-hero.webp";
+const heroCapabilities = [
+  { icon: ScanFace, title: "สแกนใบหน้า" },
+  { icon: Fingerprint, title: "สแกนลายนิ้วมือ" },
+  { icon: Bell, title: "แจ้งเตือนผู้ปกครอง" },
+];
 
 export default function Home(): React.ReactNode {
   return (
-    <div className="min-h-dvh bg-card text-ink">
+    <HomeMotion>
       <a href="#main-content" className="sr-only z-50 rounded-lg bg-card p-3 focus:not-sr-only focus:fixed focus:start-4 focus:top-4">ข้ามไปเนื้อหาหลัก</a>
-      <header className="border-b border-line bg-card">
+      <header className={`${styles.heroNav} border-b border-line bg-card`}>
         <div className={`${frame} grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-2 py-3 md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]`}>
-          <Link href="/" aria-label="Chumkosoft หน้าแรก" className="w-fit rounded-lg"><BrandMark /></Link>
+          <Link href="/" aria-label="Chumkosoft หน้าแรก" className={`${styles.brandIntro} w-fit rounded-lg`}><BrandMark /></Link>
           <nav aria-label="เมนูหลัก" className="col-span-2 row-start-2 flex flex-wrap gap-x-1 border-t border-line pt-1 md:col-span-1 md:row-start-1 md:col-start-2 md:justify-center md:gap-x-2 md:border-0 md:pt-0">
-            <a href="#attendance-flow" className={`inline-flex ${navLink}`}>ระบบเช็กชื่อ</a>
-            <a href="#families" className={`inline-flex ${navLink}`}>สำหรับผู้ปกครอง</a>
-            <a href="#manual" className={`inline-flex ${navLink}`}>คู่มือใช้งาน</a>
+            <a href="#attendance-flow" className={`inline-flex underline ${styles.navLink} ${navLink}`}>ระบบเช็กชื่อ</a>
+            <a href="#families" className={`inline-flex underline ${styles.navLink} ${navLink}`}>สำหรับผู้ปกครอง</a>
+            <a href="#manual" className={`inline-flex underline ${styles.navLink} ${navLink}`}>คู่มือใช้งาน</a>
           </nav>
           <Button asChild className="col-start-2 row-start-1 min-h-11 justify-self-end md:col-start-3">
             <Link href="/login">เข้าสู่ระบบ <ArrowRight aria-hidden="true" className="hidden sm:block" /></Link>
@@ -92,30 +63,45 @@ export default function Home(): React.ReactNode {
 
       <main id="main-content">
         <section aria-labelledby="home-title" className={`${styles.hero} border-b border-line`}>
-          <div className={`${frame} grid min-w-0 items-center gap-y-10 py-10 sm:py-14 lg:grid-cols-[minmax(0,0.91fr)_minmax(0,1.09fr)] lg:gap-x-10 lg:py-20`}>
-            <div className="min-w-0">
-              <h1 id="home-title" className="text-balance text-[clamp(2.05rem,4vw,3.75rem)] font-bold leading-[1.16] tracking-tight text-ink-strong">
-                เช็กชื่อและดูแลนักเรียน <span className="block text-brand-ink">จากโรงเรียนถึงบ้าน</span>
-              </h1>
-              <p className="mt-4 max-w-[40ch] text-pretty text-base leading-relaxed text-muted sm:mt-6 sm:text-lg">
-                บันทึกเวลาเข้า–ออก เช็กชื่อรายคาบ และให้ผู้ปกครองรับข่าว แจ้งลา หรือขอมาสายผ่าน LINE ของโรงเรียน
-              </p>
-              <div className="mt-6 flex flex-wrap items-center gap-2 sm:mt-8 sm:gap-3">
-                <Button asChild size="lg" className="group min-h-12 rounded-xl">
-                  <Link href="/login">เข้าสู่ระบบโรงเรียน <ArrowRight aria-hidden="true" className="motion-safe:transition-transform motion-safe:duration-150 motion-safe:group-hover:translate-x-1" /></Link>
-                </Button>
-                <Button asChild variant="outline" size="lg" className="min-h-12 rounded-xl"><a href="#attendance-flow">ดูขั้นตอนการเช็กชื่อ <ArrowDown aria-hidden="true" /></a></Button>
+          <div className={styles.heroFrame}>
+            <div className={styles.heroCopy}>
+              <div className={`${styles.heroBrand} ${styles.brandIntro}`}>
+                <GraduationCap aria-hidden="true" />
+                Chumkosoft
               </div>
+              <h1 id="home-title" className={styles.headline}>
+                ระบบบริหารจัดการโรงเรียน <span>และติดตามการมาเรียนอัจฉริยะ</span>
+              </h1>
+              <p className={styles.description}>
+                สแกนเข้าเรียน แจ้งเตือนผู้ปกครองผ่าน LINE<br className="hidden sm:block" /> ใช้งานได้ทั้งเว็บและมือถือ
+              </p>
+              <div className={styles.heroActions}>
+                <span className={styles.primaryAction}><Button asChild size="lg" className={`${styles.action} ${styles.loginAction}`}>
+                  <Link href="/login"><LogIn aria-hidden="true" /> เข้าสู่ระบบ</Link>
+                </Button></span>
+                <span className={styles.secondaryAction}><Button asChild variant="outline" size="lg" className={`${styles.action} ${styles.learnAction}`}><a href="#attendance-flow"><Play aria-hidden="true" /> รู้จักระบบ</a></Button></span>
+              </div>
+              <ul className={styles.heroCapabilities} aria-label="ฟังก์ชันหลัก">
+                {heroCapabilities.map(({ icon: Icon, title }) => <li key={title}><Icon aria-hidden="true" />{title}</li>)}
+              </ul>
             </div>
-            <SchoolPreview />
+            <figure className={styles.referenceArtwork} data-home-stage="artwork">
+              <div className={styles.referencePlane} data-depth=".48">
+                <Image className={`${styles.referenceImage} ${styles.enter}`} data-enter="dashboard"
+                  src={heroArtwork} width={1672} height={941} unoptimized loading="eager" fetchPriority="high"
+                  alt="ตัวอย่างหน้าจอ Chumkosoft บนคอมพิวเตอร์และมือถือ พร้อมมาสคอตกระต่ายและเครื่องสแกนของโรงเรียน" />
+              </div>
+              <figcaption className="sr-only">ตัวอย่างหน้าจอและข้อมูลสมมติ</figcaption>
+            </figure>
+            <span className={styles.schoolArtwork} aria-hidden="true" />
           </div>
         </section>
 
         <section id="attendance-flow" aria-labelledby="attendance-flow-title" className={`${frame} scroll-mt-6 py-10 sm:py-14`}>
           <h2 id="attendance-flow-title" className="text-2xl font-bold leading-tight text-ink-strong sm:text-3xl">จากจุดสแกนถึง LINE ผู้ปกครอง</h2>
           <ol className="mt-5 divide-y divide-line border-y border-line md:mt-7 md:grid md:grid-cols-3 md:divide-x md:divide-y-0">
-            {attendanceSteps.map(({ icon: Icon, title, text }) => (
-              <li key={title} className="flex items-start gap-3 py-4 md:px-5 md:py-6 md:first:ps-0 md:last:pe-0">
+            {attendanceSteps.map(({ icon: Icon, title, text }, index) => (
+              <li key={title} data-scroll-reveal={index} className={`${styles.scrollReveal} ${styles.featureCard} flex items-start gap-3 py-4 md:px-5 md:py-6 md:first:ps-0 md:last:pe-0`}>
                 <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-brand-softer text-brand-ink">
                   <Icon aria-hidden="true" className="size-5" />
                 </span>
@@ -126,17 +112,18 @@ export default function Home(): React.ReactNode {
               </li>
             ))}
           </ol>
+          <div className="mt-8 sm:mt-10"><HomeHeroPreview /></div>
         </section>
 
         <section id="features" aria-labelledby="features-title" className="scroll-mt-6 bg-surface">
-          <div className={`${frame} py-10 sm:py-14`}>
+          <div data-scroll-reveal className={`${styles.scrollReveal} ${frame} py-10 sm:py-14`}>
             <h2 id="features-title" className="mb-5 max-w-[34ch] text-2xl font-bold leading-tight text-ink-strong sm:mb-7 sm:text-3xl">งานประจำวันของโรงเรียนในระบบเดียว</h2>
             <HomeFeaturePreview />
           </div>
         </section>
 
         <section id="families" aria-labelledby="families-title" className={`${frame} scroll-mt-6 py-12 sm:py-16`}>
-          <div className="grid gap-7 rounded-2xl bg-ink-strong p-6 text-white sm:p-8 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] lg:gap-14 lg:p-10">
+          <div data-scroll-reveal className={`${styles.scrollReveal} grid gap-7 rounded-2xl bg-ink-strong p-6 text-white sm:p-8 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] lg:gap-14 lg:p-10`}>
             <div>
               <h2 id="families-title" className="max-w-[16ch] text-2xl font-bold leading-tight sm:text-3xl">เชื่อม LINE ของผู้ปกครอง</h2>
               <p className="mt-3 max-w-[38ch] text-sm leading-7 text-white/85">ใช้บัญชี LINE เดียวรับข่าวจากโรงเรียนและติดตามคำขอของบุตรหลานได้</p>
@@ -167,7 +154,7 @@ export default function Home(): React.ReactNode {
           </div>
         </div>
 
-        <section aria-labelledby="faq-title" className={`${frame} grid gap-7 py-12 sm:py-16 lg:grid-cols-[minmax(0,0.65fr)_minmax(0,1fr)] lg:gap-12`}>
+        <section data-scroll-reveal aria-labelledby="faq-title" className={`${styles.scrollReveal} ${frame} grid gap-7 py-12 sm:py-16 lg:grid-cols-[minmax(0,0.65fr)_minmax(0,1fr)] lg:gap-12`}>
           <h2 id="faq-title" className="text-2xl font-bold text-ink-strong sm:text-3xl">คำถามที่พบบ่อย</h2>
           <div className="divide-y divide-line border-y border-line">
             {questions.map(({ title, answer }) => (
@@ -192,6 +179,6 @@ export default function Home(): React.ReactNode {
           </p>
         </div>
       </footer>
-    </div>
+    </HomeMotion>
   );
 }
