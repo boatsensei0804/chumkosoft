@@ -26,11 +26,12 @@ function enrollmentScope(termId: string, user: Staff) {
   };
 }
 
-export async function getTeacherLateForm(user: Staff) {
+export async function getTeacherLateForm(user: Staff, selection?: { studentId: string } | { skip: number; take: number }) {
   const term = await activeTerm();
   if (!term) return null;
   const enrollments = await prisma.enrollment.findMany({
-    where: enrollmentScope(term.id, user),
+    where: { ...enrollmentScope(term.id, user), ...(selection && "studentId" in selection ? { studentId: selection.studentId } : {}) },
+    ...(selection && "skip" in selection ? { skip: selection.skip, take: selection.take } : {}),
     select: { student: { select: { id: true, studentCode: true, firstName: true, lastName: true } }, classroom: { select: { code: true } } },
     orderBy: [{ classroom: { code: "asc" } }, { student: { studentCode: "asc" } }],
   });

@@ -1,10 +1,11 @@
 {
-  "name": "Chumkosoft parent v2",
+  "name": "Chumkosoft parent v3",
   "chatBarText": "เมนูผู้ปกครอง",
   "rows": [
     [
-      { "label": "แจ้งลา / มาสาย", "description": "เลือกนักเรียนและส่งคำขอ", "postback": "leave|start" },
-      { "label": "ดูสถานะคำขอ", "description": "ติดตามผลการพิจารณา", "postback": "leave|history" }
+      { "label": "เวลาเข้า–ออก", "postback": "parent-attendance|start" },
+      { "label": "แจ้งลา / มาสาย", "postback": "leave|start" },
+      { "label": "สถานะคำขอ", "postback": "leave|history" }
     ]
   ]
 }

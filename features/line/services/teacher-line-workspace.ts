@@ -10,6 +10,7 @@ import { createTeacherLateRequest } from "@/features/leave/services/teacher-late
 import { requestTitle } from "@/features/leave/request-kind";
 import { reviewLeaveRequest } from "@/features/leave/services/leave-review-service";
 import type { CardAction, LineFlexMessage } from "@/features/line/flex-types";
+import { replyTeacherLateChoices } from "@/features/line/services/teacher-line-late-choices";
 import { replyLineMessage } from "@/lib/line";
 import prisma from "@/lib/prisma";
 
@@ -34,7 +35,7 @@ function teacherScope(staffId: string) {
   };
 }
 
-const submitForStudent = button("ยื่นขอมาสายแทน", "submit-help");
+const submitForStudent = button("ยื่นขอมาสายแทน", "late-list");
 const menuButton = button("เมนูครู", "menu");
 const recordLabels = { leave: "รายชื่อแจ้งลา", late: "รายชื่อขอมาสาย", absent: "รายชื่อขาดเรียน", gate: "เวลาเข้า–ออกโรงเรียน" } as const;
 type RecordKind = keyof typeof recordLabels;
@@ -56,7 +57,7 @@ function recordsMenu() {
 }
 
 function submissionHelp() {
-  return leaveCard("ยื่นขอมาสายแทนนักเรียน", `พิมพ์ในแชตนี้ โดยใช้รหัสนักเรียนและวันที่ ค.ศ.\nขอมาสายแทน <รหัสนักเรียน> <YYYY-MM-DD> <HH:mm> <เหตุผล>\n\nตัวอย่าง\nขอมาสายแทน 002 ${bangkokToday()} 09:30 รถรับส่งล่าช้า`, [menuButton], "brand", "teacher");
+  return leaveCard("ยื่นขอมาสายแทนนักเรียน", `พิมพ์ในแชตนี้ โดยใช้รหัสนักเรียนและวันที่ ค.ศ.\nขอมาสายแทน <รหัสนักเรียน> <YYYY-MM-DD> <HH:mm> <เหตุผล>\n\nตัวอย่าง\nขอมาสายแทน 002 ${bangkokToday()} 09:30 รถรับส่งล่าช้า`, [submitForStudent, menuButton], "brand", "teacher");
 }
 
 const requestDetails = {
@@ -191,6 +192,7 @@ export async function handleTeacherLineMessage(lineUserId: string, text: string,
   if (!teacher) return replyLineMessage(replyToken, linkRequired());
   const value = text.trim();
   if (value === "เมนูครู") return replyLineMessage(replyToken, recordsMenu());
+  if (value === "ขอมาสายแทน") return replyTeacherLateChoices(teacher, replyToken, ["late-list"]);
   const input = /^ขอมาสายแทน\s+(\S+)\s+(\S+)\s+(\S+)\s+([\s\S]+)$/u.exec(value);
   if (!input) return replyLineMessage(replyToken, submissionHelp());
   const [, studentCode, date, time, reason] = input;
@@ -199,16 +201,19 @@ export async function handleTeacherLineMessage(lineUserId: string, text: string,
     [button("คำขอรอตรวจ", "pending"), menuButton], result.ok ? "success" : "danger"));
 }
 
-export async function handleTeacherLinePostback(lineUserId: string, data: string, replyToken: string, selectedDate?: string): Promise<boolean> {
-  const [namespace, action, target, reason, extra, ...rest] = data.split("|");
-  if (namespace !== "teacher" || rest.length) return false;
+export async function handleTeacherLinePostback(lineUserId: string, data: string, replyToken: string, selectedDate?: string, selectedTime?: string, eventId?: string): Promise<boolean> {
+  const [namespace, ...parts] = data.split("|");
+  const [action, target, reason, extra, ...rest] = parts;
+  if (namespace !== "teacher" || parts.length > 5) return false;
   const reply = (card: LineFlexMessage) => replyLineMessage(replyToken, card);
   const teacher = await linkedTeacher(lineUserId);
   if (!teacher) return reply(linkRequired());
   const { staffId } = teacher;
 
+  if (action?.startsWith("late-")) return replyTeacherLateChoices(teacher, replyToken, parts, { date: selectedDate, time: selectedTime, eventId });
+  if (rest.length) return false;
   if (action === "menu" && target === undefined) return reply(recordsMenu());
-  if (action === "submit-help" && target === undefined) return reply(submissionHelp());
+  if (action === "submit-help" && target === undefined) return replyTeacherLateChoices(teacher, replyToken, ["late-list"]);
   if (isRecordKind(target)) {
     if (action === "records-date" && reason === undefined && selectedDate && validReportDate(selectedDate)) {
       return reply(await attendanceRecords(staffId, target, selectedDate, 0));

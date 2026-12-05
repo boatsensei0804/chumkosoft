@@ -21,8 +21,9 @@ export const teacherTiles = [
 ];
 
 export const parentTiles = [[
-  { art: "communication", color: "#154E73", label: "#FFFFFF", caption: "#DAF0FC", accent: "#C8EBFC" },
-  { art: "students", color: "#E5F4ED", label: "#164C42", caption: "#2B5A51", accent: "#236653" },
+  { art: "attendance", color: "#DCEFFD", label: "#123B62", accent: "#14669C" },
+  { art: "communication", color: "#154E73", label: "#FFFFFF", accent: "#C8EBFC" },
+  { art: "students", color: "#E5F4ED", label: "#164C42", accent: "#236653" },
 ]];
 
 function renderText(value, size, color, weight = "Bold") {
@@ -48,31 +49,34 @@ export async function renderRichMenu(config, filename, styles) {
       const y = rowIndex * rowHeight + 22;
       const w = Math.floor((column + 1) * width / row.length) - x - 22;
       const featured = Boolean(style.art);
+      const compactArt = featured && row.length > 2;
       const control = button.path ? ArrowUpRight : ChevronRight;
 
       shapes.push(`<g transform="translate(${x},${y})">
         <rect width="${w}" height="799" rx="85" fill="${style.color}"/>
-        ${featured
-          ? `<circle cx="${w - 238}" cy="339" r="214" fill="${style.accent}" fill-opacity=".21"/>
+        ${compactArt
+          ? `<circle cx="${w / 2}" cy="294" r="198" fill="${style.accent}" fill-opacity=".21"/>`
+          : featured ? `<circle cx="${w - 238}" cy="339" r="214" fill="${style.accent}" fill-opacity=".21"/>
              <path d="M78 232h100" stroke="${style.accent}" stroke-width="14" stroke-linecap="round"/>`
           : `<rect x="72" y="139" width="173" height="173" rx="60" fill="#E8F4FF"/>
              <g transform="translate(116,183)">${icon(style.icon, 85, style.accent)}</g>`}
         <g transform="translate(${w - 160},641)">${icon(control, 79, style.accent)}</g>
       </g>`);
 
-      const title = await renderText(button.label, featured ? 101 : 94, style.label);
-      const titleLeft = x + 76;
-      if (title.info.width > w - (featured ? 430 : 152)) throw new Error(`Label does not fit: ${button.label}`);
-      layers.push({ input: title.data, left: titleLeft, top: y + (featured ? 320 : 410) });
+      const title = await renderText(button.label, compactArt ? 89 : featured ? 101 : 94, style.label);
+      const titleLeft = compactArt ? x + Math.round((w - title.info.width) / 2) : x + 76;
+      if (title.info.width > w - (featured && !compactArt ? 430 : 152)) throw new Error(`Label does not fit: ${button.label}`);
+      layers.push({ input: title.data, left: titleLeft, top: y + (compactArt ? 535 : featured ? 320 : 410) });
       if (button.description) {
         const caption = await renderText(button.description, 52, style.caption, "Regular");
         if (caption.info.width > w - 430) throw new Error(`Description does not fit: ${button.description}`);
         layers.push({ input: caption.data, left: titleLeft, top: y + 479 });
       }
       if (style.art) {
+        const artSize = compactArt ? 380 : 430;
         const art = await sharp(fileURLToPath(new URL(`${style.art}.webp`, mascotDir)))
-          .resize(430, 430, { fit: "inside" }).toBuffer();
-        layers.push({ input: art, left: x + w - 463, top: y + 133 });
+          .resize(artSize, artSize, { fit: "inside" }).toBuffer();
+        layers.push({ input: art, left: compactArt ? x + Math.round((w - artSize) / 2) : x + w - 463, top: y + (compactArt ? 104 : 133) });
       }
     }
   }
