@@ -21,9 +21,6 @@ const safeId = /^[a-zA-Z0-9_-]{1,100}$/u;
 const safePage = /^\d{1,3}$/u;
 const safeRosterOffset = /^\d{1,8}$/u;
 const rollTitle = "เช็กชื่อประจำห้อง";
-const rosterStatusLabels: Record<DailyRollCallStatusKey, string> = {
-  PRESENT: "มา", LATE: "สาย", ABSENT: "ขาด", SICK_LEAVE: "ลาป่วย", PERSONAL_LEAVE: "ลากิจ",
-};
 
 function button(label: string, step: string): CardAction {
   return { type: "postback", label, data: `teacher|${step}` };
@@ -76,7 +73,7 @@ async function rollCall(teacher: Teacher, reply: Reply, parts: string[], eventId
   }
 
   if (!classroomId || !safeId.test(classroomId)) return invalid();
-  const backToStudents = (page: string) => button("กลับรายชื่อนักเรียน", `roll-room|${classroomId}|${page}`);
+  const backToStudents = (offset: string) => button("กลับรายชื่อนักเรียน", `roll-room|${classroomId}|${offset}`);
   const roster = await getDailyClassRoster(today, classroomId, teacher.staffId);
   if (!roster) return reply(leaveCard(rollTitle, "ไม่พบห้องที่คุณมีสิทธิ์เช็กชื่อ", [backToRooms], "danger", "teacher"));
 
@@ -86,7 +83,6 @@ async function rollCall(teacher: Teacher, reply: Reply, parts: string[], eventId
     const total = roster.students.length;
     if (!total) return reply(leaveCard(heading, `${day}\nยังไม่มีนักเรียนในห้องนี้`, [backToRooms], "brand", "teacher"));
     const start = offset < total ? offset : 0;
-
     const header: FlexComponent = {
       type: "box", layout: "horizontal", paddingAll: "8px", spacing: "sm", margin: "md", backgroundColor: "#E3F3EE",
       contents: [
@@ -95,21 +91,12 @@ async function rollCall(teacher: Teacher, reply: Reply, parts: string[], eventId
       ],
     };
     const rowFor = (student: (typeof roster.students)[number], index: number): FlexComponent => ({
-      type: "box", layout: "vertical", paddingAll: "8px", spacing: "sm",
+      type: "box", layout: "horizontal", paddingAll: "8px", spacing: "sm", alignItems: "center",
       backgroundColor: index % 2 ? "#F4F8FC" : "#FFFFFF",
+      action: button("เลือกสถานะ", `roll-student|${classroomId}|${student.studentId}|${start}|${today}`),
       contents: [
-        { type: "box", layout: "horizontal", alignItems: "center", spacing: "sm", contents: [
-          { type: "box", layout: "vertical", flex: 7, spacing: "xs", contents: [
-            { type: "text", text: student.name, color: "#233C53", size: "sm", weight: "bold", wrap: true },
-            { type: "text", text: `รหัส ${student.code}`, color: "#385875", size: "xs", wrap: true },
-          ] },
-          { type: "text", text: statusLabel(student.status), color: "#385875", size: "xs", flex: 5, wrap: true },
-        ] },
-        { type: "box", layout: "horizontal", spacing: "xs", contents: DAILY_ROLL_CALL_STATUSES.map((option) => ({
-          type: "button", height: "sm",
-          ...(student.status === option ? { style: "primary", color: "#154E7B" } : { style: "secondary" }),
-          action: button(rosterStatusLabels[option], `roll-state|${classroomId}|${student.studentId}|${option}|${start}|${today}`),
-        })) },
+        { type: "text", text: `${student.name}\nรหัส ${student.code}`, color: "#233C53", size: "sm", flex: 7, wrap: true },
+        { type: "text", text: `${statusLabel(student.status)}  ›`, color: "#154E7B", size: "xs", flex: 5, wrap: true },
       ],
     });
     const tables: LineFlexMessage[] = [];
@@ -129,12 +116,18 @@ async function rollCall(teacher: Teacher, reply: Reply, parts: string[], eventId
       const finalTable = cursor === total || tables.length === maxReplyMessages - 1;
       const actions = finalTable ? [
         ...(cursor < total ? [button("ดูรายชื่อที่เหลือ", `roll-room|${classroomId}|${cursor}`)] : []),
-        ...(start ? [button("กลับต้นรายชื่อ", `roll-room|${classroomId}`)] : []),
+        ...(start ? [button("กลับต้นรายชื่อ", `roll-room|${classroomId}|0`)] : []),
         backToRooms,
       ] : [];
       const range = first === 0 && cursor === total ? `นักเรียนทั้งหมด ${total} คน` : `รายชื่อ ${first + 1}–${cursor} จาก ${total} คน`;
-      const bubble = leaveBubble(heading, `${day}\n${range}\nแตะสถานะใต้ชื่อนักเรียน`, actions, "brand", "teacher-requests");
+      const bubble = leaveBubble(heading, `${day}\n${range}\nแตะแถวนักเรียนเพื่อเลือกสถานะ`, actions, "brand", "teacher-requests");
       bubble.body.contents?.push(header, ...rows);
+      if (finalTable && first > start) {
+        bubble.footer?.contents?.unshift({
+          type: "text", size: "sm", color: "#233C53", wrap: true, lineSpacing: "4px",
+          text: `รายชื่อ ${first + 1}–${cursor} จากทั้งหมด ${total} คน\nเลื่อนขึ้นในแชตเพื่อดูรายชื่อก่อนหน้า ${first - start} คน`,
+        });
+      }
       tables.push({ type: "flex", altText: `${heading} · ${range}`, contents: bubble });
     }
     return reply(tables.length === 1 ? tables[0] : tables);
@@ -143,7 +136,8 @@ async function rollCall(teacher: Teacher, reply: Reply, parts: string[], eventId
   const student = roster.students.find((row) => row.studentId === studentId);
   if (!student) return reply(leaveCard(rollTitle, "ไม่พบนักเรียนในห้องที่เลือก", [backToStudents("0")], "danger", "teacher"));
   const details = `${student.name} · ห้อง ${roster.classroomCode}\n${day}\nสถานะล่าสุด ${statusLabel(student.status)}`;
-  if (step === "roll-student" && parts.length === 4 && choice && safeRosterOffset.test(choice)) {
+  if (step === "roll-student" && (parts.length === 4 || (parts.length === 5 && previous === today)) &&
+      choice && safeRosterOffset.test(choice)) {
     return reply(leaveCard("เลือกสถานะนักเรียน", details, [
       ...DAILY_ROLL_CALL_STATUSES.map((option) => button(DAILY_ROLL_CALL_LABELS[option], `roll-state|${classroomId}|${studentId}|${option}|${choice}`)),
       backToStudents(choice),

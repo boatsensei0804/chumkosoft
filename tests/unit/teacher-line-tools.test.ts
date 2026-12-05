@@ -55,14 +55,10 @@ it("shows a small room in one table and sends an entire large room in one reply"
     const rows = tables.flatMap((table) => {
       expect(table.contents.type).toBe("bubble");
       expect(Buffer.byteLength(JSON.stringify(table.contents))).toBeLessThanOrEqual(30_000);
-      return table.contents.body.contents.filter((node: { contents?: { contents?: { action?: unknown }[] }[] }) =>
-        node.contents?.at(-1)?.contents?.some((option) => option.action));
+      return table.contents.body.contents.filter((node: { action?: unknown }) => node.action);
     });
-    expect(rows).toHaveLength(count);
-    expect(rows.map((row) => row.contents.at(-1).contents.map((option: { action: { data: string } }) => option.action.data))).toEqual(
-      students.map((student) => ["PRESENT", "LATE", "ABSENT", "SICK_LEAVE", "PERSONAL_LEAVE"].map(
-        (status) => `teacher|roll-state|room|${student.studentId}|${status}|0|${today}`,
-      )),
+    expect(rows.map((row) => row.action.data)).toEqual(
+      students.map((student) => `teacher|roll-student|room|${student.studentId}|0|${today}`),
     );
     expect(card()).toContain("นักเรียน / รหัส");
     expect(card()).toContain("มาสาย");
@@ -72,8 +68,49 @@ it("shows a small room in one table and sends an entire large room in one reply"
   expect(mocks.save).not.toHaveBeenCalled();
 });
 
+it("explains where to find the rest of the roster when the last card has only five rows", async () => {
+  const students = Array.from({ length: 60 }, (_, index) => ({
+    ...child, studentId: `c${String(index).padStart(24, "0")}`, code: String(2980 + index), name: "นักเรียนทดสอบ ชื่อและนามสกุล",
+  }));
+  mocks.roster.mockResolvedValue({ ...room, date: today, students });
+  await replyTeacherTools(teacher, "r", ["roll-room", "room"]);
+  const firstSize = mocks.reply.mock.lastCall?.[1][0].contents.body.contents.length - 2;
+  const total = firstSize + 5;
+  mocks.roster.mockResolvedValue({ ...room, date: today, students: students.slice(0, total) });
+
+  await replyTeacherTools(teacher, "r", ["roll-room", "room"]);
+  const tables = mocks.reply.mock.lastCall?.[1];
+  expect(tables).toHaveLength(2);
+  const last = tables[1].contents;
+  expect(last.body.contents).toHaveLength(7);
+  expect(last.footer.contents[0].text).toBe(`รายชื่อ ${firstSize + 1}–${total} จากทั้งหมด ${total} คน\nเลื่อนขึ้นในแชตเพื่อดูรายชื่อก่อนหน้า ${firstSize} คน`);
+  expect(last.footer.contents.at(-1).action.label).toBe("เลือกห้อง");
+});
+
+it.each([20, 30])("shows all %i students in one compact table with a status action per row", async (total) => {
+  const classroomId = "c".repeat(25);
+  const students = Array.from({ length: total }, (_, index) => ({
+    ...child, studentId: `c${String(index).padStart(24, "0")}`, code: String(2980 + index),
+    name: "นางสาว นักเรียนตัวอย่าง นามสกุลตัวอย่าง",
+  }));
+  mocks.roster.mockResolvedValue({ ...room, classroomId, date: today, students });
+
+  await replyTeacherTools(teacher, "r", ["roll-room", classroomId]);
+  const bubble = mocks.reply.mock.lastCall?.[1].contents;
+  expect(bubble.type).toBe("bubble");
+  expect(Buffer.byteLength(JSON.stringify(bubble))).toBeLessThanOrEqual(30_000);
+  const rows = bubble.body.contents.filter((node: { action?: unknown }) => node.action);
+  expect(rows).toHaveLength(total);
+  const last = rows.at(-1).action.data;
+  expect(last).toBe(`teacher|roll-student|${classroomId}|${students.at(-1)?.studentId}|0|${today}`);
+  expect(card()).not.toContain("แสดงปุ่มใต้ชื่อทุกคน");
+  await replyTeacherTools(teacher, "r", last.split("|").slice(1));
+  expect(card()).toContain(`teacher|roll-state|${classroomId}|${students.at(-1)?.studentId}|ABSENT|0`);
+  expect(mocks.save).not.toHaveBeenCalled();
+});
+
 it("continues from the first unread row when the room exceeds the LINE reply limit", async () => {
-  const students = Array.from({ length: 190 }, (_, index) => ({
+  const students = Array.from({ length: 300 }, (_, index) => ({
     ...child, studentId: `student-${index}`, name: `นักเรียนทดสอบ ${index}`,
   }));
   mocks.roster.mockResolvedValue({ ...room, date: today, students });
@@ -81,14 +118,15 @@ it("continues from the first unread row when the room exceeds the LINE reply lim
   const tables = mocks.reply.mock.lastCall?.[1];
   expect(tables).toHaveLength(5);
   const firstCount = tables.flatMap((table: typeof tables[number]) => table.contents.body.contents)
-    .filter((node: { contents?: { contents?: { action?: unknown }[] }[] }) =>
-      node.contents?.at(-1)?.contents?.some((option) => option.action)).length;
+    .filter((node: { action?: unknown }) => node.action).length;
   expect(firstCount).toBeLessThan(students.length);
-  const next = tables.at(-1).contents.footer.contents[0].action.data;
+  const next = tables.at(-1).contents.footer.contents.find(
+    (node: { action?: { label: string } }) => node.action?.label === "ดูรายชื่อที่เหลือ",
+  ).action.data;
   expect(next).toBe(`teacher|roll-room|room|${firstCount}`);
   await replyTeacherTools(teacher, "r", next.split("|").slice(1));
-  expect(card()).toContain(`teacher|roll-state|room|student-${firstCount}|ABSENT|${firstCount}|${today}`);
-  expect(card()).not.toContain(`teacher|roll-state|room|student-${firstCount - 1}|`);
+  expect(card()).toContain(`teacher|roll-student|room|student-${firstCount}|${firstCount}|${today}`);
+  expect(card()).not.toContain(`teacher|roll-student|room|student-${firstCount - 1}|`);
 });
 
 it("opens confirmation directly from the table and rejects a previous day's table", async () => {
