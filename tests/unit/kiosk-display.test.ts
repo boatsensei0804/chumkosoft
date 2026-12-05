@@ -1,17 +1,55 @@
 import { describe, expect, it, vi } from "vitest";
-import { getLiveScan } from "@/features/faces/services/live-scan-service";
+import { getLiveReportRooms, getLiveScan } from "@/features/faces/services/live-scan-service";
 import { decryptSession, encryptSession } from "@/lib/session";
 
-const { device, events, students, scanSetting } = vi.hoisted(() => ({
+const { device, events, students, scanSetting, term, classrooms, enrollments, entries } = vi.hoisted(() => ({
   device: vi.fn(), events: vi.fn(), students: vi.fn(), scanSetting: vi.fn(),
+  term: vi.fn(), classrooms: vi.fn(), enrollments: vi.fn(), entries: vi.fn(),
 }));
 vi.mock("@/lib/prisma", () => ({ default: {
   scanSetting: { findUnique: scanSetting },
   scannerDevice: { findFirst: device }, scannerSyncEvent: { findMany: events }, student: { findMany: students },
+  term: { findFirst: term }, classroom: { findMany: classrooms },
+  enrollment: { findMany: enrollments }, schoolEntry: { findMany: entries },
 } }));
 const viewer = { id: "kiosk-a", role: "KIOSK" } as const;
 
 describe("dedicated kiosk display", () => {
+  it("uses the Bangkok report day and returns only per-room enrollment and attendance counts", async () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date("2026-12-01T23:25:00Z"));
+      device.mockResolvedValue({ id: "assigned-device" });
+      scanSetting.mockResolvedValue({ scanStartTime: "06:15", lateAfterTime: "08:15", dismissalTime: "17:00" });
+      term.mockResolvedValue({ id: "term" });
+      classrooms.mockResolvedValue([{ id: "room-a", code: "ม.1/1", gradeLevel: "ม.1" }, { id: "room-b", code: "ม.1/2" }]);
+      enrollments.mockResolvedValue([{ studentId: "a", classroomId: "room-a" }, { studentId: "b", classroomId: "room-a" }]);
+      entries.mockResolvedValue([{ studentId: "a", checkInAt: new Date(), checkOutAt: new Date() }, { studentId: "outside", checkInAt: new Date() }]);
+      expect(await getLiveReportRooms(viewer, "assigned-device")).toEqual([
+        { id: "room-a", code: "ม.1/1", total: 2, present: 1, left: 1 },
+        { id: "room-b", code: "ม.1/2", total: 0, present: 0, left: 0 },
+      ]);
+      expect(entries.mock.lastCall?.[0].where).toMatchObject({ termId: "term", date: new Date("2026-12-02T00:00:00Z") });
+      expect(device.mock.lastCall?.[0].where).toMatchObject({ id: "assigned-device", kioskUserId: viewer.id, displayOverride: "REPORT" });
+    } finally { vi.useRealTimers(); }
+  });
+
+  it("skips room data for another device or outside report hours", async () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date("2026-12-02T12:00:00+07:00"));
+      device.mockClear();
+      entries.mockClear();
+      expect(await getLiveReportRooms({ ...viewer, displayDeviceId: "assigned-device" }, "another-device")).toBeNull();
+      expect(device).not.toHaveBeenCalled();
+      device.mockResolvedValue({ id: "assigned-device" });
+      expect(await getLiveReportRooms(viewer, "assigned-device")).toBeNull();
+      expect(entries).not.toHaveBeenCalled();
+      device.mockResolvedValue(null);
+      expect(await getLiveReportRooms(viewer, "assigned-device")).toBeNull();
+      expect(entries).not.toHaveBeenCalled();
+    } finally { vi.useRealTimers(); }
+  });
   it("keeps the display token separate from dashboard tokens", async () => {
     vi.stubEnv("SESSION_SECRET", "separate-display-and-dashboard-session-test-key");
     try {

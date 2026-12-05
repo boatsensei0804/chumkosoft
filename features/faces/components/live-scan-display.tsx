@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import Image from "next/image";
 import BrandMark from "@/features/dashboard/components/brand-mark";
 import type { LiveScan, LiveScanCursor, LiveScanResponse } from "@/features/faces/live-scan";
+import LiveAttendanceSummary from "./live-attendance-summary";
 
 const pollIntervalMs = 1800;
 const minResultMs = 1800;
@@ -24,6 +25,7 @@ export default function LiveScanDisplay({ deviceId, deviceName, controls }: {
   const [history, setHistory] = useState<LiveScan[]>([]);
   const [showHistory, setShowHistory] = useState(false);
   const [reportMode, setReportMode] = useState(false);
+  const [reportActive, setReportActive] = useState(false);
   const [nextReport, setNextReport] = useState("");
   const [paused, setPaused] = useState(false);
   const [connection, setConnection] = useState<"connecting" | "ready" | "error" | "expired">("connecting");
@@ -124,6 +126,7 @@ export default function LiveScanDisplay({ deviceId, deviceName, controls }: {
         setSlideSeconds(interval ?? 8);
         const remaining = next ? next.visibleForMs - (performance.now() - started) : 0;
         hold = Boolean(activeReport);
+        setReportActive(hold);
         setReportMode(hold || Boolean(upcoming));
         setNextReport(upcoming ?? "");
         if (!updates) {
@@ -230,9 +233,10 @@ export default function LiveScanDisplay({ deviceId, deviceName, controls }: {
 
           <div className="flex w-full flex-1 flex-col px-3 pt-3 pb-2 sm:px-5 sm:pt-4 lg:px-[3.5vw] lg:pb-[3vh]">
             {fullScreenError && <p className="mb-3 text-sm text-muted" role="status">เบราว์เซอร์นี้เปิดโหมดเต็มจอไม่ได้</p>}
+            {deviceId && reportActive && connection !== "expired" && <LiveAttendanceSummary deviceId={deviceId} />}
             <div className={`grid flex-1 items-stretch gap-3 lg:gap-4 ${showHistory ? "lg:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)]" : ""}`}>
               <section aria-label="ผลสแกนปัจจุบัน" className="flex min-w-0 flex-col overflow-hidden rounded-2xl border border-school-panel-border bg-card">
-                <div className="flex items-center gap-2 border-b border-line px-4 py-3.5 text-sm font-semibold text-brand-ink sm:px-6">
+                <div className={`flex items-center gap-2 border-b border-line px-4 py-3.5 text-brand-ink sm:px-6 ${reportMode ? "text-base font-bold lg:text-[clamp(1.2rem,1.6vw,3rem)]" : "text-sm font-semibold"}`}>
                   <ScanFace className="size-5" aria-hidden="true" /> {reportMode ? "รายงานเข้า–ออกโรงเรียนวันนี้" : "ผลสแกนล่าสุด"}
                 </div>
                 {results.length > 1 ? (

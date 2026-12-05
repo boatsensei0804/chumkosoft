@@ -6,7 +6,8 @@ import { formatBangkokTime } from "@/utils/thai-date";
 import { getDisplaySession } from "@/lib/session";
 import { getScanSetting } from "@/features/kiosk/repositories/kiosk-repository";
 import { reportSchedule } from "@/features/kiosk/report-schedule";
-import type { LiveScan, LiveScanCursor, LiveScanResponse } from "@/features/faces/live-scan";
+import { getSchoolEntryOverview } from "@/features/attendance/services/school-entry-service";
+import type { LiveReportRoom, LiveScan, LiveScanCursor, LiveScanResponse } from "@/features/faces/live-scan";
 
 const displayTimeMs = 15_000;
 type Viewer = { id: string; role: Role; displayDeviceId?: string };
@@ -36,6 +37,26 @@ export async function getDisplayViewer() {
   return user ? { ...user, displayDeviceId: session.displayDeviceId } : null;
 }
 
+function bangkokDayStamp(now: Date): Date {
+  const date = new Date(now.getTime() + 7 * 3600000);
+  date.setUTCHours(0, 0, 0, 0);
+  return date;
+}
+
+export async function getLiveReportRooms(viewer: Viewer, deviceId: string): Promise<LiveReportRoom[] | null> {
+  if (viewer.displayDeviceId && viewer.displayDeviceId !== deviceId) return null;
+  const device = await prisma.scannerDevice.findFirst({
+    where: { ...deviceScope(viewer), id: deviceId, displayOverride: "REPORT" },
+    select: { id: true },
+  });
+  if (!device) return null;
+  const setting = await getScanSetting();
+  const now = new Date();
+  if (!reportSchedule(formatBangkokTime(now), setting).active) return null;
+  const rooms = await getSchoolEntryOverview(bangkokDayStamp(now).toISOString().slice(0, 10));
+  return rooms.map(({ id, code, total, present, left }) => ({ id, code, total, present, left }));
+}
+
 export async function getLiveScan(viewer: Viewer, deviceId: string | null, cursor?: LiveScanCursor): Promise<LiveScanResponse> {
   const empty = { scan: null, history: [], paused: true, showHistory: false };
   if (!deviceId || (viewer.displayDeviceId && viewer.displayDeviceId !== deviceId)) return empty;
@@ -58,8 +79,7 @@ export async function getLiveScan(viewer: Viewer, deviceId: string | null, curso
     return { ...empty, paused: false, reportActive, nextReport: report.nextReport, slides: [] };
   }
   const paused = !reportActive && device.displayOverride === "AUTO" && device.displayScheduleEnabled && !inSchedule;
-  const midnight = new Date(now.getTime() + 7 * 3600000);
-  midnight.setUTCHours(0, 0, 0, 0);
+  const midnight = bangkokDayStamp(now);
   const showHistory = reportActive || device.showScanHistory;
   const startOfDay = new Date(midnight.getTime() - 7 * 3600000);
   const where: Prisma.ScannerSyncEventWhereInput = {

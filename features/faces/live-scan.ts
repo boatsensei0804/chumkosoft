@@ -12,6 +12,14 @@ export interface LiveScanCursor {
   id?: string;
 }
 
+export interface LiveReportRoom {
+  id: string;
+  code: string;
+  total: number;
+  present: number;
+  left: number;
+}
+
 export interface LiveScanResponse {
   updates?: { cursor: LiveScanCursor; scans: LiveScan[]; showName: boolean; showTime: boolean };
   scan: LiveScan | null;
