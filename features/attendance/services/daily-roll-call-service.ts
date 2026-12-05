@@ -177,6 +177,7 @@ export async function saveDailyRollCall(
   entries: { studentId: string; status: DailyRollCallStatusKey }[],
   advisorStaffId?: string | null,
   line?: repo.LineRollCallGuard,
+  expectedStatuses?: ReadonlyMap<string, DailyRollCallStatus | null>,
 ): Promise<ActionResult> {
   const date = parseDate(dateISO);
   if (!date) return { ok: false, message: "วันที่ไม่ถูกต้อง" };
@@ -199,6 +200,7 @@ export async function saveDailyRollCall(
     recordedById,
     actorUserId: userId,
     line,
+    expectedStatuses,
     entries: entries.map((entry) => ({ studentId: entry.studentId, status: entry.status as DailyRollCallStatus })),
   });
 }

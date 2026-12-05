@@ -29,6 +29,18 @@ beforeEach(() => {
 });
 afterEach(() => vi.useRealTimers());
 
+it("opens the single-screen LINE roster when LIFF is configured", async () => {
+  vi.stubEnv("LINE_ATTENDANCE_LIFF_ID", "1234567890-demo");
+  vi.stubEnv("LINE_LOGIN_CHANNEL_ID", "1234567890");
+  try {
+    await replyTeacherTools(teacher, "r", ["roll"]);
+    expect(card()).toContain("https://liff.line.me/1234567890-demo");
+    expect(mocks.rooms).not.toHaveBeenCalled();
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});
+
 it("lists advisory rooms and reads a single student's current status before confirmation", async () => {
   await replyTeacherTools(teacher, "r", ["roll"]);
   expect(mocks.rooms).toHaveBeenCalledWith(today, "staff");

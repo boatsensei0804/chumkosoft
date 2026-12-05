@@ -5,6 +5,7 @@ import { DAILY_ROLL_CALL_LABELS, DAILY_ROLL_CALL_STATUSES, type DailyRollCallSta
 import { bangkokToday, validReportDate } from "@/features/leave/daily-report";
 import { leaveBubble, leaveCard } from "@/features/leave/leave-card";
 import type { CardAction, FlexComponent, LineFlexMessage } from "@/features/line/flex-types";
+import { getAttendanceLiffConfig } from "@/features/line/services/attendance-liff-config";
 import { replyLineMessage } from "@/lib/line";
 import prisma from "@/lib/prisma";
 import { findTeacherSlotsForDay } from "@/repositories/timetable-repository";
@@ -60,6 +61,10 @@ async function rollCall(teacher: Teacher, reply: Reply, parts: string[], eventId
   const invalid = () => reply(leaveCard(rollTitle, "เปิดรายชื่อใหม่เพื่อเช็กชื่อของวันนี้", [backToRooms, menu], "brand", "teacher"));
 
   if (step === "roll" && parts.length <= 2 && (classroomId === undefined || safePage.test(classroomId))) {
+    const liff = getAttendanceLiffConfig();
+    if (liff) return reply(leaveCard(rollTitle, "เลือกห้องและบันทึกหลายคนพร้อมกันในหน้าจอเดียว", [
+      { type: "uri", label: "เปิดตารางเช็กชื่อ", uri: `https://liff.line.me/${liff.liffId}` },
+    ], "brand", "teacher"));
     const page = Number(classroomId ?? 0);
     const rooms = await getDailyRollCallOverview(today, teacher.staffId) ?? [];
     const visible = rooms.slice(page * pageSize, (page + 1) * pageSize);

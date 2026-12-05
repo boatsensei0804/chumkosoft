@@ -12,6 +12,7 @@ import { reviewLeaveRequest } from "@/features/leave/services/leave-review-servi
 import type { CardAction, LineFlexMessage } from "@/features/line/flex-types";
 import { isTeacherTool, replyTeacherTools } from "@/features/line/services/teacher-line-tools";
 import { replyTeacherLateChoices } from "@/features/line/services/teacher-line-late-choices";
+import { linkedTeacher } from "@/features/line/services/linked-teacher";
 import { replyLineMessage } from "@/lib/line";
 import prisma from "@/lib/prisma";
 
@@ -182,16 +183,6 @@ async function attendanceRecords(staffId: string, kind: RecordKind, date: string
   if (!cards.length) return leaveCard(title, `${label}\nไม่มีรายการในห้องที่คุณดูแลสำหรับหน้านี้`, actions, "brand", "empty");
   const intro = leaveBubble(title, kind === "absent" ? `${label}\nเฉพาะนักเรียนที่มีบันทึกสถานะขาดเรียน` : label, actions, "brand", "date");
   return { type: "flex", altText: `${title} · ${label}`, contents: { type: "carousel", contents: [intro, ...cards.slice(0, PAGE_SIZE)] } };
-}
-
-async function linkedTeacher(lineUserId: string) {
-  const teachers = await prisma.user.findMany({
-    where: { role: "TEACHER", isActive: true, isDeleted: false, staff: { is: { lineUserId, isDeleted: false } } },
-    select: { id: true, role: true, staffId: true },
-    take: 2,
-  });
-  const teacher = teachers.length === 1 ? teachers[0] : null;
-  return teacher?.staffId ? { ...teacher, staffId: teacher.staffId } : null;
 }
 
 function linkRequired() {

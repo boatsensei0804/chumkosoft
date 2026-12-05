@@ -35,3 +35,11 @@ The easiest way to deploy your Next.js app is to use the [Vercel Platform](https
 
 Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
 # chumkosoft
+
+## เช็กชื่อใน LINE (LIFF)
+
+1. ใน LINE Developers Console เพิ่ม LIFF ใน LINE Login channel ที่อยู่ใต้ Provider เดียวกับ Messaging API ของโรงเรียน
+2. ตั้ง Endpoint URL เป็น `https://chumkosoft.com/line/attendance` หรือเส้นทางเดียวกันบนโดเมนที่ใช้งานจริง เลือกขนาด **Full** และ scope `openid`
+3. ตั้ง `LINE_ATTENDANCE_LIFF_ID` เป็น LIFF ID และ `LINE_LOGIN_CHANNEL_ID` เป็น Channel ID ของ LINE Login ใน environment ของเซิร์ฟเวอร์ แล้วโหลดบริการแอปใหม่
+
+เมื่อกำหนดค่าครบ เมนูบันทึกเช็กชื่อจะเปิดตารางใน LINE ครูต้องผูกบัญชี LINE กับบัญชีครูหนึ่งบัญชี และจะเห็นเฉพาะห้องที่รับผิดชอบ หากยังไม่มีค่าทั้งสอง ระบบจะแสดงขั้นตอนเช็กชื่อผ่านแชตเดิม

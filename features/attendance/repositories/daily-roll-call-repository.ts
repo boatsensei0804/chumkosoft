@@ -94,6 +94,7 @@ export async function upsertRecords(args: {
   actorUserId: string;
   entries: { studentId: string; status: DailyRollCallStatus }[];
   line?: LineRollCallGuard;
+  expectedStatuses?: ReadonlyMap<string, DailyRollCallStatus | null>;
 }): Promise<ActionResult> {
   return prisma.$transaction(async (tx) => {
     await lockAbsenceRound(tx, args.termId, args.date);
@@ -108,14 +109,40 @@ export async function upsertRecords(args: {
       return { ok: true, message: "บันทึกการเช็กชื่อรายการนี้แล้ว" };
     }
 
-    const protectedStudents = args.entries.filter((entry) => args.line || (entry.status !== "SICK_LEAVE" && entry.status !== "PERSONAL_LEAVE"));
+    let entries = args.entries;
+    if (args.expectedStatuses) {
+      const expected = args.expectedStatuses;
+      const where = { termId: args.termId, date: args.date, isDeleted: false, studentId: { in: entries.map((entry) => entry.studentId) } };
+      const [saved, gate] = await Promise.all([
+        tx.dailyAttendance.findMany({ where, select: { studentId: true, status: true } }),
+        tx.schoolEntry.findMany({ where: { ...where, checkInAt: { not: null } }, select: { studentId: true, isLate: true } }),
+      ]);
+      const current = new Map<string, DailyRollCallStatus>();
+      for (const entry of gate) current.set(entry.studentId, entry.isLate ? "LATE" : "PRESENT");
+      for (const entry of saved) current.set(entry.studentId, entry.status);
+      entries = entries.filter((entry) => current.get(entry.studentId) !== entry.status);
+      if (entries.some((entry) => (current.get(entry.studentId) ?? null) !== expected.get(entry.studentId))) {
+        return { ok: false, message: "สถานะเปลี่ยนแล้ว กรุณาโหลดรายชื่อใหม่ก่อนบันทึก" };
+      }
+      if (!entries.length) return { ok: true, message: "บันทึกการเช็กชื่อรายการนี้แล้ว" };
+    }
+
+    const protectedStudents = entries.filter((entry) => args.line || args.expectedStatuses ||
+      (entry.status !== "SICK_LEAVE" && entry.status !== "PERSONAL_LEAVE"));
     if (protectedStudents.length) {
-      const approvedLeave = await tx.leaveRequest.findFirst({ where: {
+      const where = {
         termId: args.termId, classroomId: args.classroomId, status: "APPROVED", kind: { not: "LATE" },
         startDate: { lte: args.date }, endDate: { gte: args.date },
         studentId: { in: protectedStudents.map((entry) => entry.studentId) },
-      }, select: { kind: true } });
-      if (approvedLeave && (!lineEntry || lineEntry.status !== (approvedLeave.kind === "SICK" ? "SICK_LEAVE" : "PERSONAL_LEAVE"))) {
+      } as const;
+      const approved = args.expectedStatuses
+        ? await tx.leaveRequest.findMany({ where, select: { studentId: true, kind: true } })
+        : await tx.leaveRequest.findFirst({ where, select: { kind: true } });
+      const blocked = Array.isArray(approved)
+        ? approved.some(({ studentId, kind }) => protectedStudents.find((entry) => entry.studentId === studentId)?.status !==
+          (kind === "SICK" ? "SICK_LEAVE" : "PERSONAL_LEAVE"))
+        : approved && (!lineEntry || lineEntry.status !== (approved.kind === "SICK" ? "SICK_LEAVE" : "PERSONAL_LEAVE"));
+      if (blocked) {
         return { ok: false, message: "มีคำขอลาที่อนุมัติแล้วในวันที่เลือก กรุณาตรวจสอบสถานะก่อนบันทึก" };
       }
     }
@@ -128,7 +155,7 @@ export async function upsertRecords(args: {
       if (current !== args.line.expectedStatus) return { ok: false, message: "สถานะเปลี่ยนแล้ว กรุณาเปิดรายชื่อและตรวจอีกครั้ง" };
     }
 
-    for (const entry of args.entries) {
+    for (const entry of entries) {
       await tx.dailyAttendance.upsert({
         where: { termId_studentId_date: { termId: args.termId, studentId: entry.studentId, date: args.date } },
         update: {
@@ -150,7 +177,7 @@ export async function upsertRecords(args: {
       });
     }
     await refundConfirmedAbsences(tx, args.termId, args.date,
-      args.entries.filter((entry) => entry.status !== "ABSENT").map((entry) => entry.studentId),
+      entries.filter((entry) => entry.status !== "ABSENT").map((entry) => entry.studentId),
       "คืนคะแนนตามสถานะเช็กชื่อที่ครูยืนยัน", args.actorUserId);
     if (audit) await tx.auditLog.create({ data: audit });
     return { ok: true, message: "บันทึกการเช็กชื่อเรียบร้อย" };
