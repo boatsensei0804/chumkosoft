@@ -34,39 +34,62 @@ const sceneByPose: Partial<Record<MascotPose, Scene>> = {
 };
 
 export default function PageHeader({
-  title, subtitle, actions, compact = false, pose = "welcome", scene, showIllustration = true,
+  title, subtitle, actions, compact = false, layout = "panel", pose = "welcome", scene, showIllustration = true,
 }: {
   title: string;
   subtitle?: ReactNode;
   actions?: ReactNode;
   compact?: boolean;
+  layout?: "panel" | "inline";
   pose?: MascotPose;
   scene?: Scene;
   showIllustration?: boolean;
 }): ReactNode {
   const artwork = scene ?? sceneByPose[pose];
+  const inline = layout === "inline";
+  const heading = (
+    <div className="min-w-0">
+      <h1 className={cn("text-pretty wrap-anywhere font-bold leading-tight tracking-tight text-ink-strong",
+        inline ? "text-xl @md:text-2xl" : "text-2xl", !inline && !compact && "@lg:text-3xl")}>{title}</h1>
+      {subtitle && <div className={cn("max-w-[65ch] text-pretty text-sm text-muted",
+        inline ? "mt-1 leading-snug" : "mt-1.5 leading-relaxed")}>{subtitle}</div>}
+    </div>
+  );
+  const illustration = showIllustration && (
+    <div aria-hidden="true" className={cn("flex min-w-0 items-center justify-center rounded-xl bg-brand-softer",
+      inline ? "size-12 shrink-0 p-0.5 @md:size-14" : "px-1 @md:col-start-2 @md:row-start-1",
+      !inline && actions && "@md:row-span-2")}>
+      {artwork ? (
+        <Image src={`/mascot/dashboard/${sceneArtwork[artwork]}.webp`} alt="" width={360} height={360} loading="eager"
+          sizes={inline ? "(min-width: 640px) 56px, 48px" : "(min-width: 768px) 128px, 80px"}
+          className="aspect-square w-full object-contain" />
+      ) : (
+        <Mascot pose={pose} size={inline ? 56 : 128} decorative className="aspect-square w-full object-contain" />
+      )}
+    </div>
+  );
+  const actionGroup = actions && (
+    <div className={cn("flex min-w-0 flex-wrap items-center gap-2 [&_a]:min-h-11 [&_button]:min-h-11",
+      inline ? "w-full @md:ms-auto @md:w-auto" : "col-span-full border-t border-line pt-3 @md:col-span-1 @md:col-start-1 @md:border-t-0 @md:pt-0")}>
+      {actions}
+    </div>
+  );
+
   return (
-    <header className="@container mb-5 rounded-2xl border border-line bg-card sm:mb-6">
-      <div className={cn(
+    <header className={cn("@container rounded-2xl border border-line bg-card", inline ? "mb-4" : "mb-5 sm:mb-6")}>
+      {inline ? (
+        <div className="flex flex-wrap items-center gap-3 px-3 py-3 @md:px-4">
+          <div className="flex min-w-0 flex-1 items-center gap-3">{illustration}{heading}</div>
+          {actionGroup}
+        </div>
+      ) : <div className={cn(
         "grid items-center gap-x-3 gap-y-3 px-4 py-4 sm:px-6 sm:py-5",
         showIllustration && "grid-cols-[minmax(0,1fr)_3.75rem] @sm:grid-cols-[minmax(0,1fr)_5rem] @md:grid-cols-[minmax(0,1fr)_8rem]",
       )}>
-        <div className="min-w-0">
-          <h1 className={cn("text-pretty wrap-anywhere text-2xl font-bold leading-tight tracking-tight text-ink-strong", !compact && "@lg:text-3xl")}>{title}</h1>
-          {subtitle && <div className="mt-1.5 max-w-[65ch] text-pretty text-sm leading-relaxed text-muted">{subtitle}</div>}
-        </div>
-        {showIllustration && (
-          <div aria-hidden="true" className={cn("flex min-w-0 items-center justify-center rounded-xl bg-brand-softer px-1 @md:col-start-2 @md:row-start-1", actions && "@md:row-span-2")}>
-            {artwork ? (
-              <Image src={`/mascot/dashboard/${sceneArtwork[artwork]}.webp`} alt="" width={360} height={360} loading="eager"
-                sizes="(min-width: 768px) 128px, 80px" className="aspect-square w-full object-contain" />
-            ) : (
-              <Mascot pose={pose} size={128} decorative className="aspect-square w-full object-contain" />
-            )}
-          </div>
-        )}
-        {actions && <div className="col-span-full flex min-w-0 flex-wrap items-center gap-2 border-t border-line pt-3 [&_a]:min-h-11 [&_button]:min-h-11 @md:col-span-1 @md:col-start-1 @md:border-t-0 @md:pt-0">{actions}</div>}
-      </div>
+        {heading}
+        {illustration}
+        {actionGroup}
+      </div>}
     </header>
   );
 }

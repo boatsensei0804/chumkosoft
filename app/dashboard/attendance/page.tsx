@@ -68,7 +68,7 @@ export default async function AttendancePage({ searchParams }: AttendancePagePro
 
   return (
     <>
-      <PageHeader pose="schedule" compact title="เช็คชื่อ" subtitle={attendanceDescriptions[mode]}
+      <PageHeader layout="inline" pose="schedule" title="เช็คชื่อ" subtitle={attendanceDescriptions[mode]}
         actions={mode === "school" && user.role === "ADMIN" && <Button asChild variant="outline" className="min-h-11">
           <Link href="/dashboard/kiosk#zkteco"><ScanLine aria-hidden="true" />จัดการเครื่องสแกน</Link>
         </Button>}

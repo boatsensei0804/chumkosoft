@@ -17,7 +17,7 @@ export default async function LeaveRequestsPage({ searchParams }: { searchParams
   const [report, lateForm] = await Promise.all([getLeaveDailyReport(user, date, params.view === "all"), getTeacherLateForm(user)]);
   const initialFilter = params.status === "pending" || (!params.view && params.status !== "all") ? "PENDING" : "ALL";
   return <>
-    <PageHeader pose="working" title="คำขอลา / ขอมาสาย" subtitle="ตรวจคำขอจากผู้ปกครองและยื่นขอมาสายแทนนักเรียน"
+    <PageHeader layout="inline" pose="working" title="คำขอลา / ขอมาสาย" subtitle="ตรวจคำขอจากผู้ปกครองและยื่นขอมาสายแทนนักเรียน"
       actions={lateForm?.students.length ? <TeacherLateRequestDialog date={date} initiallyOpen={params.submit === "late"} {...lateForm} /> : undefined} />
     <LeaveRequestsBrowser key={`${date}-${report.allDates}-${initialFilter}`} report={report} initialFilter={initialFilter} isAdmin={user.role === "ADMIN"} />
   </>;

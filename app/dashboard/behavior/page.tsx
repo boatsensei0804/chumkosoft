@@ -16,7 +16,7 @@ export default async function BehaviorPage({ searchParams }: { searchParams: Pro
   const data = await getBehaviorOverview(params.student, user, window);
   const absence = await getAbsenceSettings(data.term?.id);
   return <>
-    <PageHeader compact pose="conduct" title="คะแนนความประพฤติ" subtitle="ดูคะแนนรวม การเปลี่ยนแปลงคะแนน และประวัติรายคนในภาคเรียนปัจจุบัน" />
+    <PageHeader layout="inline" pose="conduct" title="คะแนนความประพฤติ" subtitle="ดูคะแนนรวม การเปลี่ยนแปลงคะแนน และประวัติรายคนในภาคเรียนปัจจุบัน" />
     <BehaviorBrowser data={data} absence={absence} canManageRule={user.role === "ADMIN"} />
   </>;
 }
