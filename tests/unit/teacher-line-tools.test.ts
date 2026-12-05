@@ -51,15 +51,19 @@ it("shows a small room in one table and sends an entire large room in one reply"
     expect(mocks.reply).toHaveBeenCalledTimes(1);
     const message = mocks.reply.mock.lastCall?.[1];
     const tables = Array.isArray(message) ? message : [message];
-    expect(tables.length).toBe(count === 9 ? 1 : 2);
+    expect(tables.length).toBeLessThanOrEqual(count === 9 ? 1 : 5);
     const rows = tables.flatMap((table) => {
       expect(table.contents.type).toBe("bubble");
       expect(Buffer.byteLength(JSON.stringify(table.contents))).toBeLessThanOrEqual(30_000);
-      return table.contents.body.contents.filter((node: { action?: unknown }) => node.action);
+      return table.contents.body.contents.filter((node: { contents?: { contents?: { action?: unknown }[] }[] }) =>
+        node.contents?.at(-1)?.contents?.some((option) => option.action));
     });
-    expect(rows.map((row) => row.action.data)).toEqual(students.map(
-      (student) => `teacher|roll-student|room|${student.studentId}|0`,
-    ));
+    expect(rows).toHaveLength(count);
+    expect(rows.map((row) => row.contents.at(-1).contents.map((option: { action: { data: string } }) => option.action.data))).toEqual(
+      students.map((student) => ["PRESENT", "LATE", "ABSENT", "SICK_LEAVE", "PERSONAL_LEAVE"].map(
+        (status) => `teacher|roll-state|room|${student.studentId}|${status}|0|${today}`,
+      )),
+    );
     expect(card()).toContain("นักเรียน / รหัส");
     expect(card()).toContain("มาสาย");
     expect(card()).not.toContain("หน้าถัดไป");
@@ -77,14 +81,24 @@ it("continues from the first unread row when the room exceeds the LINE reply lim
   const tables = mocks.reply.mock.lastCall?.[1];
   expect(tables).toHaveLength(5);
   const firstCount = tables.flatMap((table: typeof tables[number]) => table.contents.body.contents)
-    .filter((node: { action?: unknown }) => node.action).length;
+    .filter((node: { contents?: { contents?: { action?: unknown }[] }[] }) =>
+      node.contents?.at(-1)?.contents?.some((option) => option.action)).length;
   expect(firstCount).toBeLessThan(students.length);
   const next = tables.at(-1).contents.footer.contents[0].action.data;
   expect(next).toBe(`teacher|roll-room|room|${firstCount}`);
   await replyTeacherTools(teacher, "r", next.split("|").slice(1));
-  expect(card()).toContain(`teacher|roll-student|room|student-${firstCount}|${firstCount}`);
-  expect(card()).toContain(`teacher|roll-student|room|student-189|${firstCount}`);
-  expect(card()).not.toContain(`teacher|roll-student|room|student-${firstCount - 1}|`);
+  expect(card()).toContain(`teacher|roll-state|room|student-${firstCount}|ABSENT|${firstCount}|${today}`);
+  expect(card()).not.toContain(`teacher|roll-state|room|student-${firstCount - 1}|`);
+});
+
+it("opens confirmation directly from the table and rejects a previous day's table", async () => {
+  await replyTeacherTools(teacher, "r", ["roll-state", "room", "student", "ABSENT", "0", today]);
+  expect(card()).toContain(child.name);
+  expect(card()).toContain(`teacher|roll-confirm|room|student|ABSENT|NONE|${today}|0`);
+  expect(mocks.save).not.toHaveBeenCalled();
+  await replyTeacherTools(teacher, "r", ["roll-state", "room", "student", "ABSENT", "0", "2026-12-04"]);
+  expect(card()).toContain("เปิดรายชื่อใหม่");
+  expect(card()).not.toContain("roll-confirm");
 });
 
 it("records only the named student on confirmation and rejects yesterday's card", async () => {

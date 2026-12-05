@@ -21,6 +21,9 @@ const safeId = /^[a-zA-Z0-9_-]{1,100}$/u;
 const safePage = /^\d{1,3}$/u;
 const safeRosterOffset = /^\d{1,8}$/u;
 const rollTitle = "เช็กชื่อประจำห้อง";
+const rosterStatusLabels: Record<DailyRollCallStatusKey, string> = {
+  PRESENT: "มา", LATE: "สาย", ABSENT: "ขาด", SICK_LEAVE: "ลาป่วย", PERSONAL_LEAVE: "ลากิจ",
+};
 
 function button(label: string, step: string): CardAction {
   return { type: "postback", label, data: `teacher|${step}` };
@@ -92,18 +95,21 @@ async function rollCall(teacher: Teacher, reply: Reply, parts: string[], eventId
       ],
     };
     const rowFor = (student: (typeof roster.students)[number], index: number): FlexComponent => ({
-      type: "box", layout: "horizontal", alignItems: "center", paddingAll: "8px", spacing: "sm",
+      type: "box", layout: "vertical", paddingAll: "8px", spacing: "sm",
       backgroundColor: index % 2 ? "#F4F8FC" : "#FFFFFF",
-      action: button("เลือกสถานะ", `roll-student|${classroomId}|${student.studentId}|${start}`),
       contents: [
-        { type: "box", layout: "vertical", flex: 7, spacing: "xs", contents: [
-          { type: "text", text: student.name, color: "#233C53", size: "sm", weight: "bold", wrap: true },
-          { type: "text", text: `รหัส ${student.code}`, color: "#385875", size: "xs", wrap: true },
+        { type: "box", layout: "horizontal", alignItems: "center", spacing: "sm", contents: [
+          { type: "box", layout: "vertical", flex: 7, spacing: "xs", contents: [
+            { type: "text", text: student.name, color: "#233C53", size: "sm", weight: "bold", wrap: true },
+            { type: "text", text: `รหัส ${student.code}`, color: "#385875", size: "xs", wrap: true },
+          ] },
+          { type: "text", text: statusLabel(student.status), color: "#385875", size: "xs", flex: 5, wrap: true },
         ] },
-        { type: "box", layout: "horizontal", flex: 5, alignItems: "center", spacing: "xs", contents: [
-          { type: "text", text: statusLabel(student.status), color: student.status ? "#154E7B" : "#385875", size: "xs", wrap: true },
-          { type: "text", text: "›", color: "#154E7B", size: "md", flex: 0 },
-        ] },
+        { type: "box", layout: "horizontal", spacing: "xs", contents: DAILY_ROLL_CALL_STATUSES.map((option) => ({
+          type: "button", height: "sm",
+          ...(student.status === option ? { style: "primary", color: "#154E7B" } : { style: "secondary" }),
+          action: button(rosterStatusLabels[option], `roll-state|${classroomId}|${student.studentId}|${option}|${start}|${today}`),
+        })) },
       ],
     });
     const tables: LineFlexMessage[] = [];
@@ -127,7 +133,7 @@ async function rollCall(teacher: Teacher, reply: Reply, parts: string[], eventId
         backToRooms,
       ] : [];
       const range = first === 0 && cursor === total ? `นักเรียนทั้งหมด ${total} คน` : `รายชื่อ ${first + 1}–${cursor} จาก ${total} คน`;
-      const bubble = leaveBubble(heading, `${day}\n${range}\nแตะแถวเพื่อเลือกสถานะ`, actions, "brand", "teacher-requests");
+      const bubble = leaveBubble(heading, `${day}\n${range}\nแตะสถานะใต้ชื่อนักเรียน`, actions, "brand", "teacher-requests");
       bubble.body.contents?.push(header, ...rows);
       tables.push({ type: "flex", altText: `${heading} · ${range}`, contents: bubble });
     }
@@ -146,7 +152,8 @@ async function rollCall(teacher: Teacher, reply: Reply, parts: string[], eventId
 
   const selected = status(choice);
   if (!selected) return invalid();
-  if (step === "roll-state" && parts.length === 5 && previous && safeRosterOffset.test(previous)) {
+  if (step === "roll-state" && (parts.length === 5 || (parts.length === 6 && cardDate === today)) &&
+      previous && safeRosterOffset.test(previous)) {
     return reply(leaveCard("ยืนยันการเช็กชื่อ", `${details}\nสถานะที่จะบันทึก ${statusLabel(selected)}`, [
       button("ยืนยันบันทึก", `roll-confirm|${classroomId}|${studentId}|${selected}|${student.status ?? "NONE"}|${today}|${previous}`),
       button("เปลี่ยนสถานะ", `roll-student|${classroomId}|${studentId}|${previous}`),
