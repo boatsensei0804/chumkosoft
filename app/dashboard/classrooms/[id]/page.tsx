@@ -36,8 +36,11 @@ export default async function ClassroomDetailPage({ params, inDialog = false }: 
         กลับไปรายการห้องเรียน
       </Link>}
 
-      <PageHeader compact scene="classrooms" showIllustration={!inDialog} title={detail.code}
-        subtitle={[detail.gradeLevel, detail.termLabel].filter(Boolean).join(" · ")}
+      <PageHeader layout="inline" compact scene="classrooms" showIllustration={!inDialog} title={detail.code}
+        details={[
+          ...(detail.gradeLevel ? [{ label: "ระดับชั้น", value: detail.gradeLevel }] : []),
+          ...(detail.termLabel ? [{ label: "ภาคเรียน", value: detail.termLabel }] : []),
+        ]}
         actions={
           <div className="flex items-start gap-3 rounded-[12px] border border-blue-100 bg-white/80 px-4 py-3">
             <span className="grid size-9 shrink-0 place-items-center rounded-full bg-brand-soft text-brand-ink" aria-hidden="true">

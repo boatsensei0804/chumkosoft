@@ -88,10 +88,11 @@ export default async function DashboardOverviewPage({ searchParams }: {
 
   return (
     <>
-      <PageHeader
+      <PageHeader layout="inline"
         scene="overview"
         title={isAdmin ? "ภาพรวมโรงเรียน" : "งานของฉันวันนี้"}
-        subtitle={<><p>{greeting}</p><p className="mt-1">{formatThaiWeekdayLong(now)} · {term}</p></>}
+        subtitle={greeting}
+        details={[{ label: "วันนี้", value: formatThaiWeekdayLong(now) }, { label: "ภาคเรียน", value: term }]}
         actions={<>
           <Button asChild className="h-11">
             <Link href={isAdmin ? `/dashboard/attendance?${new URLSearchParams({ mode: "homeroom", date, ...(currentRoom ? { classroom: currentRoom.classroomId } : {}) })}` : `/dashboard/attendance?${new URLSearchParams({ mode: "class", ...(currentLesson ? { offering: currentLesson.offeringId, date: today } : {}) })}`}>

@@ -12,5 +12,10 @@ export default async function LineLinkReportPage({ searchParams }: { searchParam
   const advisorScope = user.role === "ADMIN" ? undefined : user.staffId ?? "__no_staff__";
   const { classroom } = await searchParams;
   const report = await getLineLinkReport(classroom ?? "all", advisorScope).catch(error => { if (error instanceof InvalidReportClassroom) notFound(); throw error; });
-  return <><PageHeader scene="communication" compact title="สรุปการผูกบัญชี LINE" subtitle="เปอร์เซ็นต์ภาพรวมและรายห้อง · รายชื่อ บัญชี และรหัสรอผูก · ส่งออก CSV / PDF" /><LineLinkReportView key={report.selectedId} report={report} /></>;
+  const selectedRoom = report.rooms.find((room) => room.id === report.selectedId);
+  return <>
+    <PageHeader layout="inline" scene="communication" title="สรุปการผูกบัญชี LINE" subtitle="ตรวจบัญชีที่ผูกแล้วและดาวน์โหลดรายงานรายห้อง"
+      details={[{ label: "ภาคเรียน", value: report.term }, { label: "ขอบเขตรายงาน", value: selectedRoom ? `ห้อง ${selectedRoom.code}` : "ทุกห้องที่มีสิทธิ์เข้าถึง" }]} />
+    <LineLinkReportView key={report.selectedId} report={report} />
+  </>;
 }

@@ -31,10 +31,11 @@ export default async function CoursesPage({ searchParams }: CoursesPageProps): P
 
   return (
     <div className="min-w-0">
-      <PageHeader scene="courses"
+      <PageHeader layout="inline" scene="courses"
         title="รายวิชา"
         actions={user.role === "ADMIN" && <Link href="/dashboard/classrooms" className="inline-flex min-h-10 items-center rounded-xl border border-line bg-white px-3 text-sm font-semibold text-brand-ink">เปิดสอนรายวิชาให้ห้องเรียน</Link>}
-        subtitle={termLabel}
+        subtitle="ค้นหารายวิชาในทะเบียนและตรวจข้อมูลหลักสูตร"
+        details={[{ label: "ภาคเรียน", value: termLabel }]}
       />
       <CoursesBrowser page={result} query={query} status={status} stats={stats} canManage={user.role === "ADMIN"} />
     </div>

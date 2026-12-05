@@ -77,8 +77,8 @@ export default async function TeacherDetailPage({ params, inDialog = false }: Te
         กลับไปรายชื่อครูและบุคลากร
       </Link>}
 
-      <PageHeader compact scene="staff" showIllustration={!inDialog} title={fullName}
-        subtitle={`รหัส ${s.code}${s.position ? ` · ${s.position}` : ""}`} actions={<span className="inline-flex w-fit items-center rounded-full bg-brand-soft px-3 py-1.5 text-sm font-semibold text-brand-ink">{KIND_LABEL[s.type]}</span>} />
+      <PageHeader layout="inline" compact scene="staff" showIllustration={!inDialog} title={fullName}
+        details={[{ label: "รหัสบุคลากร", value: s.code }, ...(s.position ? [{ label: "ตำแหน่ง", value: s.position }] : [])]} actions={<span className="inline-flex w-fit items-center rounded-full bg-brand-soft px-3 py-1.5 text-sm font-semibold text-brand-ink">{KIND_LABEL[s.type]}</span>} />
 
       <RecordSections labels={["ข้อมูลส่วนบุคคล", "ข้อมูลราชการและใบประกอบวิชาชีพ", "วุฒิการศึกษา", "วิชาที่สอน (ภาคเรียนปัจจุบัน)"]}>
         <SectionCard title="ข้อมูลส่วนบุคคล" bodyClassName="p-5">

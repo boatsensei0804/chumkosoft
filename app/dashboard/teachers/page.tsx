@@ -45,10 +45,11 @@ export default async function TeachersPage({ searchParams }: TeachersPageProps):
 
   return (
     <div className="xl:flex xl:h-full xl:min-h-0 xl:flex-col">
-      <PageHeader pose="staff"
+      <PageHeader layout="inline" pose="staff"
         title="ครูและบุคลากร"
         actions={currentUser.role === "ADMIN" && <Link href="/dashboard/line/teachers" className="inline-flex min-h-10 items-center rounded-xl border border-line bg-white px-3 text-sm font-semibold text-brand-ink">ดูสถานะบัญชีเว็บและ LINE</Link>}
-        subtitle={`บุคลากรทางการศึกษาทั้งหมด ${stats.total.toLocaleString("th-TH")} คน · ${termLabel}`}
+        subtitle="ดูข้อมูลบุคลากร วิชาที่สอน และช่องทางติดต่อ"
+        details={[{ label: "ภาคเรียน", value: termLabel }]}
       />
       {stats.total > 0 && <StatStrip distribution={{ label: "สัดส่วนประเภทบุคลากร", unit: "คน", skipTotal: true, }}
         items={[

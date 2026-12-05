@@ -98,7 +98,8 @@ export default async function DailyReviewPage({ searchParams }: {
 
   return (
     <>
-      <PageHeader pose="working" title="งานที่ต้องตรวจ" subtitle={isAdmin ? "ตรวจบันทึกเข้า–ออก เครื่องสแกน คิว และการส่ง LINE" : "ตรวจบันทึกเข้า–ออกของห้องที่คุณดูแล"} />
+      <PageHeader layout="inline" pose="working" title="งานที่ต้องตรวจ" subtitle={isAdmin ? "ตรวจบันทึกเข้า–ออก เครื่องสแกน คิว และการส่ง LINE" : "ตรวจบันทึกเข้า–ออกของห้องที่คุณดูแล"}
+        details={[{ label: "วันที่ตรวจ", value: formatThaiDate(new Date(`${date}T00:00:00Z`)) }]} />
       <form action="/dashboard/review" className="mb-5 flex flex-wrap items-end gap-3">
         <label className="grid gap-1 text-sm font-semibold text-ink-strong">วันที่เช็กชื่อ{isAdmin ? "และส่ง LINE" : ""}
           <input type="date" name="date" defaultValue={date} max={today} required className="h-11 rounded-xl border border-line bg-card px-3 text-ink" />

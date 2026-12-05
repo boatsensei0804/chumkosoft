@@ -69,6 +69,9 @@ export default async function AttendancePage({ searchParams }: AttendancePagePro
   return (
     <>
       <PageHeader layout="inline" pose="schedule" title="เช็คชื่อ" subtitle={attendanceDescriptions[mode]}
+        details={[{ label: "วันที่เช็กชื่อ", value: attendanceDateLabel(date) }, {
+          label: "มุมมอง", value: mode === "school" ? "เข้า–ออกโรงเรียน" : mode === "class" ? "รายคาบ" : "ประจำห้อง",
+        }]}
         actions={mode === "school" && user.role === "ADMIN" && <Button asChild variant="outline" className="min-h-11">
           <Link href="/dashboard/kiosk#zkteco"><ScanLine aria-hidden="true" />จัดการเครื่องสแกน</Link>
         </Button>}

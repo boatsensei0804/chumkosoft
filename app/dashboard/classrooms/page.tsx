@@ -17,9 +17,10 @@ export default async function ClassroomsPage(): Promise<React.ReactNode> {
 
   return (
     <div className="min-w-0">
-      <PageHeader scene="classrooms"
+      <PageHeader layout="inline" scene="classrooms"
         title="ห้องเรียน"
         subtitle="ดูครูที่ปรึกษา นักเรียน และรายวิชาของแต่ละห้อง"
+        details={[{ label: "ห้องเรียนในทะเบียน", value: `${classrooms.length.toLocaleString("th-TH")} ห้อง` }]}
       />
       <ClassroomsBrowser classrooms={classrooms} teachers={teachers} canManage={canManage} />
     </div>

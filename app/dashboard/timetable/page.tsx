@@ -30,6 +30,7 @@ export default async function TimetablePage({ searchParams }: TimetablePageProps
     <>
       <PageHeader layout="inline" pose="schedule"
         title={user.role === "ADMIN" ? "จัดตารางสอน" : "ตารางสอน"}
+        details={board.context ? [{ label: "ภาคเรียน", value: board.context.termName }] : [{ label: "ภาคเรียน", value: "ยังไม่มีตารางให้แสดง" }]}
         subtitle={user.role === "ADMIN" ? "ดูและจัดคาบตามห้องเรียนหรือครูผู้สอน" : "ดูตารางสอนรายสัปดาห์และตารางของแต่ละห้อง"}
       />
       <TimetableWorkspace

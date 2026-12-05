@@ -16,7 +16,8 @@ export default async function RoomsPage(): Promise<React.ReactNode> {
 
   return (
     <div className="min-w-0">
-      <PageHeader scene="rooms" title="ห้องและสถานที่" subtitle="จัดการพื้นที่เรียน อาคาร และความจุของแต่ละห้อง" />
+      <PageHeader layout="inline" scene="rooms" title="ห้องและสถานที่" subtitle="จัดการพื้นที่เรียน อาคาร และความจุของแต่ละห้อง"
+        details={[{ label: "สถานที่ในทะเบียน", value: `${rooms.length.toLocaleString("th-TH")} แห่ง` }]} />
       <RoomsBrowser rooms={rooms} canManage={user.role === "ADMIN"} />
     </div>
   );

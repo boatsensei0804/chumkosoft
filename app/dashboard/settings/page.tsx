@@ -31,7 +31,8 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
 
   return (
     <>
-      <PageHeader pose="settings" title="ตั้งค่าระบบ" subtitle="จัดการภาคเรียน ตารางเวลา การแจ้งเตือน และบัญชีของโรงเรียน" />
+      <PageHeader layout="inline" pose="settings" title="ตั้งค่าระบบ" subtitle="จัดการภาคเรียน คาบเรียน และสิทธิ์ผู้ดูแล"
+        details={[{ label: "หมวดที่เปิด", value: sections.find(({ id }) => id === selected)?.label ?? sections[0].label }]} />
       <div className="grid items-start gap-5 lg:grid-cols-[14rem_minmax(0,1fr)]">
         <nav aria-label="หมวดตั้งค่าระบบ" className="grid gap-1 rounded-xl border border-line bg-card p-2">
         {sections.map(({ id, label, icon: Icon }) => (

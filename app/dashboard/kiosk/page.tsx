@@ -26,7 +26,8 @@ export default async function KioskPage({ searchParams }: { searchParams: Promis
   const view = params.view === "devices" || params.view === "verification" ? params.view : "points";
   return (
     <>
-      <PageHeader pose="scan" title="จุดสแกนใบหน้า" subtitle="จัดการเครื่องสแกน เปิดจอ และตรวจบันทึกเข้า–ออก"
+      <PageHeader layout="inline" pose="scan" title="จุดสแกนใบหน้า" subtitle="จัดการเครื่องสแกน เปิดจอ และตรวจบันทึกเข้า–ออก"
+        details={[{ label: "มุมมอง", value: view === "devices" ? "อุปกรณ์และจอ" : view === "verification" ? "ยืนยันรายห้อง" : "จุดสแกน ZKTeco" }]}
         actions={<Button asChild variant="outline" className="h-11"><Link href="/dashboard/attendance?mode=school">ดูเช็กชื่อเข้า–ออก <ArrowRight aria-hidden="true" /></Link></Button>}
       />
       <WorkspaceNav label="เมนูจุดสแกนใบหน้า" active={view} items={[

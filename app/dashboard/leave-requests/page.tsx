@@ -4,6 +4,7 @@ import LeaveRequestsBrowser from "@/features/leave/components/leave-requests-bro
 import TeacherLateRequestDialog from "@/features/leave/components/teacher-late-request-dialog";
 import { getTeacherLateForm } from "@/features/leave/services/teacher-late-request";
 import { getLeaveDailyReport } from "@/features/leave/services/leave-daily-report-service";
+import { formatThaiDate } from "@/utils/thai-date";
 import { bangkokToday, validReportDate } from "@/features/leave/daily-report";
 import { requireRoles } from "@/lib/dal";
 
@@ -18,6 +19,10 @@ export default async function LeaveRequestsPage({ searchParams }: { searchParams
   const initialFilter = params.status === "pending" || (!params.view && params.status !== "all") ? "PENDING" : "ALL";
   return <>
     <PageHeader layout="inline" pose="working" title="คำขอลา / ขอมาสาย" subtitle="ตรวจคำขอจากผู้ปกครองและยื่นขอมาสายแทนนักเรียน"
+      details={[
+        { label: "ช่วงที่แสดง", value: report.allDates ? "ทุกวัน" : formatThaiDate(new Date(`${date}T00:00:00Z`)) },
+        { label: "รอพิจารณา", value: `${report.items.filter((item) => item.status === "PENDING").length.toLocaleString("th-TH")} รายการ` },
+      ]}
       actions={lateForm?.students.length ? <TeacherLateRequestDialog date={date} initiallyOpen={params.submit === "late"} {...lateForm} /> : undefined} />
     <LeaveRequestsBrowser key={`${date}-${report.allDates}-${initialFilter}`} report={report} initialFilter={initialFilter} isAdmin={user.role === "ADMIN"} />
   </>;

@@ -38,7 +38,8 @@ export default async function TeacherLineStatusPage(): Promise<React.ReactNode> 
       person.lineLinkCode ? "PENDING" as const : "UNLINKED" as const,
   }));
   return <>
-    <PageHeader pose="staff" title="สถานะ LINE ครูและบุคลากร" subtitle="ตรวจว่าใครเชื่อมบัญชี LINE OA สำเร็จแล้ว และใครยังรอส่งรหัส" actions={<Link href="/dashboard/line" className="rounded-lg border border-line bg-card px-4 py-2 text-sm font-semibold text-brand-ink">กลับหน้า LINE ผู้ปกครอง</Link>} />
+    <PageHeader layout="inline" pose="staff" title="สถานะ LINE ครูและบุคลากร" subtitle="ตรวจบัญชีที่เชื่อมแล้วและบัญชีที่ยังต้องส่งรหัส"
+      details={[{ label: "เชื่อม LINE แล้ว", value: `${rows.filter((row) => row.status === "CONNECTED").length.toLocaleString("th-TH")} จาก ${rows.length.toLocaleString("th-TH")} คน` }]} actions={<Link href="/dashboard/line" className="rounded-lg border border-line bg-card px-4 py-2 text-sm font-semibold text-brand-ink">กลับหน้า LINE ผู้ปกครอง</Link>} />
     <AdvisorLineOverview rows={rows} />
   </>;
 }

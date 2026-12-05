@@ -123,8 +123,8 @@ export default async function StudentDetailPage({ params, searchParams, inDialog
         กลับไปรายชื่อนักเรียน
       </Link>}
 
-      <PageHeader compact scene="students" showIllustration={!inDialog} title={fullName}
-        subtitle={`รหัส ${s.code} · ห้อง ${s.classroom} · ${s.grade}`} actions={<>
+      <PageHeader layout="inline" compact scene="students" showIllustration={!inDialog} title={fullName}
+        details={[{ label: "รหัสนักเรียน", value: s.code }, { label: "ห้องเรียน", value: s.classroom }, { label: "ระดับชั้น", value: s.grade }]} actions={<>
           <StatusChip status={s.status} />
           {!guardianSection && <Button asChild variant="outline" size="sm"><Link href={studentGuardiansHref(s.id)} prefetch={false}>
             <UsersRound aria-hidden="true" /> ข้อมูลผู้ปกครอง

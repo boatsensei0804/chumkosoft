@@ -37,10 +37,11 @@ export default async function GuardiansPage({ searchParams }: GuardiansPageProps
 
   return (
     <div className="xl:flex xl:h-full xl:min-h-0 xl:flex-col">
-      <PageHeader pose="family"
+      <PageHeader layout="inline" pose="family"
         title="ผู้ปกครอง"
         actions={<>{user.role === "ADMIN" && <Link href="/dashboard/guardians?view=family" className="inline-flex min-h-10 items-center rounded-xl bg-brand px-3 text-sm font-semibold text-white">ดูตามบัญชีครอบครัว</Link>}<Link href={`/dashboard/line/report?${new URLSearchParams({ classroom: user.role === "ADMIN" || editableClassroomIds?.includes(classroomId) ? classroomId || "all" : "all" })}`} className="inline-flex min-h-10 items-center rounded-xl border border-line bg-white px-3 text-sm font-semibold text-brand-ink">ดูรายงานการผูก LINE</Link></>}
-        subtitle="ดูรายชื่อผู้ปกครองและสถานะ LINE หากต้องการเพิ่มหรือแก้ไข ให้เปิดโปรไฟล์ของนักเรียน"
+        subtitle="ดูสถานะ LINE และเปิดโปรไฟล์นักเรียนเพื่อแก้ข้อมูลผู้ปกครอง"
+        details={[{ label: "มุมมอง", value: "ตามรายชื่อนักเรียน" }]}
       />
       <StatStrip distribution={{ label: "สัดส่วนนักเรียนที่มีข้อมูลผู้ปกครอง", unit: "คน", skipTotal: true, }} className="mb-3 !grid-cols-1 sm:!grid-cols-3"
         items={[
@@ -92,7 +93,8 @@ async function GuardianFamilyView({ query }: { query: string }): Promise<React.R
   );
 
   return <>
-    <PageHeader pose="family" title="ผู้ปกครองตามบัญชีครอบครัว" subtitle="รวมรายชื่อนักเรียนในภาคเรียนปัจจุบันตามบัญชีเว็บที่เชื่อมไว้ หรือบัญชี LINE เมื่อยังไม่มีบัญชีเว็บ"
+    <PageHeader layout="inline" pose="family" title="ผู้ปกครองตามบัญชีครอบครัว" subtitle="ดูนักเรียนที่เชื่อมกับบัญชีเว็บหรือ LINE ของผู้ปกครองคนเดียวกัน"
+      details={[{ label: "ครอบครัวที่แสดง", value: `${visible.length.toLocaleString("th-TH")} บัญชี` }]}
       actions={<Link href="/dashboard/guardians" className="inline-flex min-h-10 items-center rounded-xl border border-line bg-white px-3 text-sm font-semibold text-brand-ink">กลับไปดูตามนักเรียน</Link>} />
     <form action="/dashboard/guardians" className="mb-4 flex flex-wrap gap-2">
       <input type="hidden" name="view" value="family" />

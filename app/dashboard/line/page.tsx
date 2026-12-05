@@ -39,8 +39,9 @@ export default async function LinePage({ searchParams }: { searchParams: Promise
   const view = items.find((item) => item.id === params.view)?.id ?? "overview";
   return (
     <>
-      <PageHeader compact scene="communication" title="การแจ้งเตือนและประกาศ LINE"
-        subtitle="จัดการบัญชี ตั้งค่าแจ้งเตือน ส่งประกาศ และติดตามผลการส่ง" />
+      <PageHeader layout="inline" compact scene="communication" title="การแจ้งเตือนและประกาศ LINE"
+        subtitle="จัดการบัญชี ตั้งค่าแจ้งเตือน ส่งประกาศ และติดตามผลการส่ง"
+        details={[{ label: "หมวดที่เปิด", value: items.find((item) => item.id === view)?.label ?? items[0].label }]} />
       <WorkspaceNav label="เมนูจัดการ LINE" active={view} items={items} />
       {view === "overview" && <LineOverview params={params} />}
       {view === "notifications" && <LineNotificationsPanel />}
