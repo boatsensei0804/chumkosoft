@@ -9,7 +9,6 @@ import { logAudit } from "@/lib/audit";
 import { announcementText } from "@/features/line/announcement-text";
 import type { AnnouncementAudience } from "@/features/line/announcement-audience";
 import { resolveAnnouncementAudience, recipientFingerprint } from "./announcement-audience-service";
-import { putObject, removeObject } from "@/lib/minio";
 import { prepareAnnouncementImage } from "./announcement-image-service";
 import { announcementImageMessage, DEFAULT_IMAGE_ANNOUNCEMENT_TITLE } from "@/features/line/announcement-image";
 import { announcementCard } from "@/features/line/announcement-card";
@@ -100,17 +99,6 @@ export async function createAndSendLineAnnouncement(input: AnnouncementInput, ac
   }
   const chunks = Array.from({ length: Math.ceil(recipients.length / BATCH_SIZE) }, (_, index) => recipients.slice(index * BATCH_SIZE, (index + 1) * BATCH_SIZE));
   const imageId = image ? randomUUID() : null;
-  const imageKey = imageId ? `announcements/${imageId}/original.jpg` : null;
-  const imagePreviewKey = imageId ? `announcements/${imageId}/preview.jpg` : null;
-  if (image && imageKey && imagePreviewKey) {
-    try {
-      await putObject(imageKey, image.original, "image/jpeg");
-      await putObject(imagePreviewKey, image.preview, "image/jpeg");
-    } catch {
-      await Promise.all([removeObject(imageKey), removeObject(imagePreviewKey)]);
-      return { ok: false, message: "อัปโหลดรูปไม่สำเร็จ ยังไม่ได้ส่งประกาศ กรุณาลองใหม่" };
-    }
-  }
   let announcement: { id: string };
   try {
     announcement = await prisma.lineAnnouncement.create({
@@ -119,7 +107,8 @@ export async function createAndSendLineAnnouncement(input: AnnouncementInput, ac
         kind: input.kind,
         title,
         body,
-        imageId, imageKey, imagePreviewKey, imageSha256: image?.digest ?? null,
+        imageId, imageOriginal: image ? new Uint8Array(image.original) : null,
+        imagePreview: image ? new Uint8Array(image.preview) : null, imageSha256: image?.digest ?? null,
         recipientCount: recipients.length,
         createdById: actorId,
         batches: { create: chunks.map((to, batchNumber) => ({ batchNumber, recipients: to, recipientCount: to.length, retryKey: randomUUID() })) },
@@ -127,10 +116,7 @@ export async function createAndSendLineAnnouncement(input: AnnouncementInput, ac
       select: { id: true },
     });
   } catch (error) {
-    // Resolve a concurrent retry before deleting media. If the DB is unreachable,
-    // retain the objects rather than risk removing media from a committed row.
-    const saved = await prisma.lineAnnouncement.findUnique({ where: { requestKey: input.requestKey }, select: { imageKey: true } });
-    if (imageKey && imagePreviewKey && saved?.imageKey !== imageKey) await Promise.all([removeObject(imageKey), removeObject(imagePreviewKey)]);
+    const saved = await prisma.lineAnnouncement.findUnique({ where: { requestKey: input.requestKey }, select: { id: true } });
     if (saved) return createAndSendLineAnnouncement(input, actorId, imageFile);
     throw error;
   }
@@ -143,7 +129,8 @@ export async function deliverLineAnnouncement(id: string, actorId: string): Prom
   if (!(await isLinePushEnabled())) return { ok: false, message: "พักการส่ง LINE อยู่ กรุณาเปิดการส่งก่อน" };
   const announcement = await prisma.lineAnnouncement.findUnique({
     where: { id },
-    include: { batches: { orderBy: { batchNumber: "asc" } } },
+    select: { kind: true, title: true, body: true, imageId: true, isDeleted: true, createdAt: true, recipientCount: true,
+      batches: { orderBy: { batchNumber: "asc" }, select: { id: true, status: true, recipients: true, retryKey: true } } },
   });
   if (!announcement || announcement.isDeleted) return { ok: false, message: "ไม่พบประกาศนี้หรือประกาศถูกลบแล้ว" };
   if (announcement.kind !== "NEWS") return { ok: false, message: "เลิกใช้ประกาศประเภทเหตุฉุกเฉินแล้ว" };

@@ -4,7 +4,7 @@
 #   docker compose -f docker-compose.yml -f docker-compose.prod.yml --profile tunnel up -d --build
 #
 # What it changes vs. the dev stack:
-#   • postgres / redis / minio are NOT published to the host — they're reachable
+#   • postgres / redis are NOT published to the host — they're reachable
 #     only over the internal compose network (the app talks to them by service name).
 #   • the app is bound to 127.0.0.1 only; the public internet reaches it through the
 #     Cloudflare Tunnel (outbound-only), so no inbound port is ever exposed.
@@ -29,21 +29,11 @@ services:
     logging: *prod-logging
     ports: !override [] # internal only
 
-  minio:
-    logging: *prod-logging
-    # No host ports. To let browsers load face images, publish MinIO through a
-    # second Cloudflare public hostname (files.<domain> → minio:9000) and set
-    # MINIO_PUBLIC_* in .env accordingly — see docs/DEPLOY.md.
-    ports: !override []
-
-  minio-setup:
-    logging: *prod-logging
-
   migrate:
     logging: *prod-logging
     # Production: apply migrations only. Do NOT seed (would create known-password
     # dev accounts). Create the first admin explicitly after deploy instead.
-    command: !override ["sh", "-c", "npx prisma migrate deploy"]
+    command: !override ["sh", "-c", "npx prisma migrate deploy && node scripts/migrate-legacy-announcement-images.mjs"]
 
   app:
     logging: *prod-logging

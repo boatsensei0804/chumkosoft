@@ -2,7 +2,7 @@
 set -Eeuo pipefail
 
 DEPLOY_DIR="/home/chumkosoft/chumkosoft"
-COMPOSE=(docker compose -f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.rustfs.yml --profile tunnel)
+COMPOSE=(docker compose -f docker-compose.yml -f docker-compose.prod.yml --profile tunnel)
 
 if [[ "$(runuser -u chumkosoft -- env HOME=/home/chumkosoft git -C "$DEPLOY_DIR" branch --show-current)" != "main" ]]; then
   echo "Deployment checkout must be on main." >&2
@@ -18,6 +18,8 @@ runuser -u chumkosoft -- env HOME=/home/chumkosoft git -C "$DEPLOY_DIR" pull --f
 cd "$DEPLOY_DIR"
 
 "${COMPOSE[@]}" config --quiet
+# Complete the media migration while the current app can still serve old URLs.
+"${COMPOSE[@]}" run --rm --build migrate
 "${COMPOSE[@]}" up -d --build
 
 for attempt in {1..30}; do

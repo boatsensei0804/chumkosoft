@@ -3,9 +3,7 @@ import "server-only";
 import { Client } from "minio";
 
 /**
- * MinIO (S3-compatible) object storage client — lazily constructed so env vars
- * are only required when storage is actually used. All access goes through the
- * helpers below; callers never touch the client directly.
+ * Optional S3 access for reading or purging retired web face photos.
  */
 
 function required(name: string): string {
@@ -18,7 +16,6 @@ function required(name: string): string {
 
 let client: Client | null = null;
 let presignClient: Client | null = null;
-let bucketReady: Promise<void> | null = null;
 
 // Explicit region so the SDK never does a bucket-region discovery request. That
 // lookup would otherwise hit the PRESIGN endpoint (localhost in Docker), which the
@@ -66,37 +63,13 @@ function getBucket(): string {
   return required("MINIO_BUCKET");
 }
 
-/** Creates the bucket on first use (idempotent, memoized per process). */
-async function ensureBucket(): Promise<void> {
-  if (!bucketReady) {
-    bucketReady = (async () => {
-      const minio = getClient();
-      const bucket = getBucket();
-      const exists = await minio.bucketExists(bucket);
-      if (!exists) {
-        await minio.makeBucket(bucket);
-      }
-    })();
-  }
-  return bucketReady;
-}
-
-/** Stores an object and returns its key. */
-export async function putObject(key: string, data: Buffer, contentType: string): Promise<string> {
-  await ensureBucket();
-  await getClient().putObject(getBucket(), key, data, data.length, { "Content-Type": contentType });
-  return key;
-}
-
 /** Short-lived signed URL for displaying a private object in the browser. */
 export async function presignedGetUrl(key: string, expirySeconds = 3600): Promise<string> {
-  await ensureBucket();
   return getPresignClient().presignedGetObject(getBucket(), key, expirySeconds);
 }
 
 /** Removes an object and lets callers handle storage failures. */
 export async function removeObjectStrict(key: string): Promise<void> {
-  await ensureBucket();
   await getClient().removeObject(getBucket(), key);
 }
 
@@ -107,20 +80,4 @@ export async function removeObject(key: string): Promise<void> {
   } catch (error) {
     console.error("[minio] failed to remove object", key, error);
   }
-}
-
-/** Read a bounded private object through the internal compose endpoint. */
-export async function getObjectBytes(key: string, maxBytes: number): Promise<Buffer> {
-  const stream = await getClient().getObject(getBucket(), key);
-  const chunks: Buffer[] = [];
-  let size = 0;
-  try {
-    for await (const chunk of stream) {
-      const bytes = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
-      size += bytes.length;
-      if (size > maxBytes) throw new Error("Stored object exceeds limit");
-      chunks.push(bytes);
-    }
-    return Buffer.concat(chunks);
-  } finally { stream.destroy(); }
 }

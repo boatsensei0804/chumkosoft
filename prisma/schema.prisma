@@ -650,6 +650,8 @@ model LineAnnouncement {
   imageId        String?              @unique
   imageKey       String?
   imagePreviewKey String?
+  imageOriginal   Bytes?
+  imagePreview    Bytes?
   imageSha256    String?
   recipientCount Int
   createdById    String

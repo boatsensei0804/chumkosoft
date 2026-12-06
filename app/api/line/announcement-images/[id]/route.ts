@@ -1,5 +1,4 @@
 import prisma from "@/lib/prisma";
-import { getObjectBytes } from "@/lib/minio";
 import { ANNOUNCEMENT_IMAGE_ID } from "@/features/line/announcement-image";
 
 export const runtime = "nodejs";
@@ -11,11 +10,14 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   const { id } = await params;
   if (!ANNOUNCEMENT_IMAGE_ID.test(id)) return new Response(null, { status: 404 });
   const preview = new URL(request.url).searchParams.get("size") === "preview";
-  const row = await prisma.lineAnnouncement.findFirst({ where: { imageId: id, isDeleted: false }, select: { imageKey: true, imagePreviewKey: true } });
-  const key = preview ? row?.imagePreviewKey : row?.imageKey;
-  if (!key) return new Response(null, { status: 404, headers: { "Cache-Control": "no-store" } });
   try {
-    const bytes = await getObjectBytes(key, preview ? 1024 * 1024 : 10 * 1024 * 1024);
+    const where = { imageId: id, isDeleted: false };
+    const row = preview
+      ? await prisma.lineAnnouncement.findFirst({ where, select: { imagePreview: true } })
+      : await prisma.lineAnnouncement.findFirst({ where, select: { imageOriginal: true } });
+    if (!row) return new Response(null, { status: 404, headers: { "Cache-Control": "no-store" } });
+    const bytes = "imagePreview" in row ? row.imagePreview : row.imageOriginal;
+    if (!bytes?.length || bytes.length > (preview ? 1024 * 1024 : 10 * 1024 * 1024)) throw new Error("Invalid image");
     return new Response(new Uint8Array(bytes), { headers: {
       "Content-Type": "image/jpeg", "Content-Length": String(bytes.length),
       "Cache-Control": "private, max-age=60", "X-Content-Type-Options": "nosniff",
