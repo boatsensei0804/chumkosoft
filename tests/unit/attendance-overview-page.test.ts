@@ -4,13 +4,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import AttendancePage from "@/app/dashboard/attendance/page";
 
 const mocks = vi.hoisted(() => ({
-  requireRoles: vi.fn(), calendar: vi.fn(), rooms: vi.fn(), roster: vi.fn(), holidays: vi.fn(), appointmentDay: vi.fn(),
+  requireRoles: vi.fn(), calendar: vi.fn(), rooms: vi.fn(), roster: vi.fn(), holidays: vi.fn(), appointmentDay: vi.fn(), appointmentMonth: vi.fn(),
 }));
 
 vi.mock("@/features/attendance/services/school-holidays", () => ({
   schoolHolidayDates: mocks.holidays,
 }));
-vi.mock("@/features/attendance/services/student-appointments", () => ({ getAppointmentDay: mocks.appointmentDay }));
+vi.mock("@/features/attendance/services/student-appointments", () => ({
+  getAppointmentDay: mocks.appointmentDay, getAppointmentMonth: mocks.appointmentMonth,
+}));
 vi.mock("@/lib/dal", () => ({ requireRoles: mocks.requireRoles }));
 vi.mock("@/features/attendance/services/daily-roll-call-service", () => ({
   getDailyRollCallCalendar: mocks.calendar,
@@ -45,6 +47,7 @@ beforeEach(() => {
   vi.setSystemTime(new Date("2026-11-29T09:00:00Z"));
   mocks.requireRoles.mockResolvedValue({ role: "TEACHER", staffId: "advisor" });
   mocks.holidays.mockResolvedValue([]);
+  mocks.appointmentMonth.mockResolvedValue(new Map());
   mocks.calendar.mockResolvedValue([{ date, total: 20, checked: 15, late: 2, unchecked: 5, state: "partial" }]);
   mocks.rooms.mockResolvedValue([{ classroomId: "room", classroomCode: "ป.6/1", gradeLevel: "ป.6", total: 20,
     present: 13, late: 2, absent: 0, sickLeave: 0, personalLeave: 0, unchecked: 5 }]);
@@ -91,6 +94,31 @@ describe("attendance calendar and room selection", () => {
     expect(mocks.rooms).not.toHaveBeenCalled();
     mocks.requireRoles.mockResolvedValue({ role: "TEACHER", staffId: "advisor" });
     expect(await renderPage({ date, mode: "appointments" })).not.toContain("นำออกจากวันหยุด");
+  });
+
+  it("links to each day and displays holidays and appointment counts together", async () => {
+    mocks.holidays.mockResolvedValue([date, "2026-11-24"]);
+    mocks.appointmentMonth.mockResolvedValue(new Map([[date, 2], ["2026-11-25", 1]]));
+    mocks.appointmentDay.mockResolvedValue({ term: null, roster: [], appointments: [] });
+    const html = await renderPage({ date, mode: "appointments" });
+    expect(html).toContain('aria-label="ปฏิทินนัดหมายและวันหยุด"');
+    expect(html).toContain('aria-label="23 พฤศจิกายน 2569, วันหยุด, 2 นัด"');
+    expect(html).toContain('aria-label="24 พฤศจิกายน 2569, วันหยุด"');
+    expect(html).toContain('aria-label="25 พฤศจิกายน 2569, 1 นัด"');
+    expect(html).toContain('mode=appointments&amp;date=2026-12-23&amp;month=2026-12');
+    expect(mocks.appointmentMonth).toHaveBeenCalledWith("2026-11", expect.objectContaining({ role: "TEACHER" }));
+  });
+
+  it("keeps a weekend with an appointment marked as a holiday and links to its scan records", async () => {
+    const weekend = "2026-11-29";
+    mocks.requireRoles.mockResolvedValue({ role: "ADMIN", id: "admin" });
+    mocks.appointmentMonth.mockResolvedValue(new Map([[weekend, 1]]));
+    mocks.appointmentDay.mockResolvedValue({ term: null, roster: [], appointments: [] });
+    const html = await renderPage({ date: weekend, mode: "appointments" });
+    expect(html).toContain('aria-label="29 พฤศจิกายน 2569, วันหยุด, 1 นัด"');
+    expect(html).toContain("วันหยุดสุดสัปดาห์");
+    expect(html).toContain('mode=school&amp;date=2026-11-29&amp;month=2026-11');
+    expect(html).not.toContain("กำหนดเป็นวันหยุด");
   });
 
   it("distinguishes an upcoming date and a date with no session from outstanding attendance", async () => {

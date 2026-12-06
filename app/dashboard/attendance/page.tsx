@@ -61,10 +61,11 @@ export default async function AttendancePage({ searchParams }: AttendancePagePro
 
   const params = await searchParams;
   const mode = params.mode === "appointments" ? "appointments" : params.mode === "school" ? "school" : params.mode === "class" || (!params.mode && params.offering) ? "class" : "homeroom";
-  const date = attendanceDate(params.date);
+  const requestedDate = attendanceDate(params.date);
   const holidays = await schoolHolidayDates();
   const classroomId = typeof params.classroom === "string" ? params.classroom : "";
-  const month = typeof params.month === "string" && /^\d{4}-(0[1-9]|1[0-2])$/.test(params.month) ? params.month : date.slice(0, 7);
+  const month = typeof params.month === "string" && /^\d{4}-(0[1-9]|1[0-2])$/.test(params.month) ? params.month : requestedDate.slice(0, 7);
+  const date = mode === "appointments" && !requestedDate.startsWith(`${month}-`) ? `${month}-01` : requestedDate;
 
   const scopeNote =
     user.role === "ADMIN"
@@ -91,7 +92,7 @@ export default async function AttendancePage({ searchParams }: AttendancePagePro
           </span>
         </div>
         {mode === "appointments" ? (
-          <AppointmentsDay date={date} holidays={holidays} user={user} />
+          <AppointmentsDay date={date} month={month} holidays={holidays} user={user} />
         ) : mode === "class" ? (
           <ClassMode selectedOfferingId={typeof params.offering === "string" ? params.offering : ""} date={date} month={month} teacherScope={teacherScope} holidays={holidays} />
         ) : mode === "school" ? (

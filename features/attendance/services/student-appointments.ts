@@ -19,6 +19,22 @@ const appointmentInput = z.object({
 
 type StaffScope = Pick<CurrentUser, "role" | "staffId">;
 
+function appointmentVisibility(user: Pick<CurrentUser, "id" | "role">): Prisma.StudentAppointmentWhereInput {
+  return user.role === "ADMIN" ? {} : { createdById: user.id };
+}
+
+export async function getAppointmentMonth(month: string, user: CurrentUser) {
+  const start = new Date(`${month}-01T00:00:00Z`);
+  const end = new Date(start);
+  end.setUTCMonth(end.getUTCMonth() + 1);
+  const days = await prisma.studentAppointment.groupBy({
+    by: ["date"],
+    where: { date: { gte: start, lt: end }, term: { isDeleted: false }, ...appointmentVisibility(user) },
+    _count: { _all: true },
+  });
+  return new Map(days.map(({ date, _count }) => [date.toISOString().slice(0, 10), _count._all]));
+}
+
 function findTerm(db: Prisma.TransactionClient, date: Date) {
   return db.term.findFirst({
     where: { isDeleted: false, startDate: { lte: date }, endDate: { gte: date } },
@@ -64,7 +80,7 @@ export async function getAppointmentDay(date: string, user: CurrentUser) {
   const [roster, appointments] = await Promise.all([
     getRoster(term.id, user),
     prisma.studentAppointment.findMany({
-      where: { termId: term.id, date: day, ...(user.role !== "ADMIN" && { createdById: user.id }) },
+      where: { termId: term.id, date: day, ...appointmentVisibility(user) },
       orderBy: [{ startTime: "asc" }, { id: "asc" }],
       select: { id: true, title: true, startTime: true, endTime: true, walkIn: true, createdById: true,
         participants: { select: { studentId: true } }, createdBy: { select: { role: true, staffId: true } } },

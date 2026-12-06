@@ -1,40 +1,44 @@
-import Form from "next/form";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import Link from "next/link";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatBangkokTime } from "@/utils/thai-date";
 import type { CurrentUser } from "@/lib/dal";
 import { isNonInstructionDay } from "@/features/behavior/absence-policy";
-import { getAppointmentDay } from "../services/student-appointments";
+import { getAppointmentDay, getAppointmentMonth } from "../services/student-appointments";
 import { SchoolHolidayButton, StudentAppointmentForm } from "./appointment-forms";
+import AttendanceCalendar from "./attendance-calendar";
+import { attendanceDateLabel } from "./attendance-date-overview";
+import { attendanceUrl } from "./attendance-room-cards";
 
-export default async function AppointmentsDay({ date, holidays, user }: { date: string; holidays: string[]; user: CurrentUser }) {
-  const { term, roster, appointments } = await getAppointmentDay(date, user);
-  const holiday = holidays.includes(date);
-  const noClass = isNonInstructionDay(new Date(`${date}T00:00:00Z`), holidays);
+export default async function AppointmentsDay({ date: selectedDate, month, holidays, user }: { date: string; month: string; holidays: string[]; user: CurrentUser }) {
+  const [{ term, roster, appointments }, appointmentCounts] = await Promise.all([
+    getAppointmentDay(selectedDate, user),
+    getAppointmentMonth(month, user),
+  ]);
+  const holiday = holidays.includes(selectedDate);
+  const weekend = isNonInstructionDay(new Date(`${selectedDate}T00:00:00Z`), []);
+  const noClass = holiday || weekend;
   return (
-    <>
-      <section aria-label="วันนัดหมายและวันหยุด" className="flex flex-wrap items-end justify-between gap-3 rounded-2xl border border-line bg-card p-4">
-        <Form action="/dashboard/attendance" prefetch={false} className="flex flex-wrap items-end gap-2">
-          <input type="hidden" name="mode" value="appointments" />
-          <label className="space-y-1 text-sm font-medium">วันที่
-            <Input type="date" name="date" defaultValue={date} required />
-          </label>
-          <Button type="submit" variant="outline">ดูนัดหมาย</Button>
-        </Form>
-        <div className="flex flex-wrap items-center gap-3">
-          {noClass && <p className="rounded-full bg-brand-soft px-3 py-1 text-sm font-semibold text-brand-ink">{holiday ? "วันหยุดโรงเรียน" : "วันหยุดสุดสัปดาห์"}</p>}
-          {user.role === "ADMIN" && <SchoolHolidayButton key={date} date={date} holiday={holiday} />}
-        </div>
-      </section>
-      <div className="grid min-w-0 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(18rem,.52fr)]">
+    <div className="grid min-w-0 items-start gap-4 xl:grid-cols-[minmax(0,1.1fr)_minmax(21rem,.85fr)]">
+      <AttendanceCalendar mode="appointments" month={month} selectedDate={selectedDate} days={[]} holidays={holidays} appointments={appointmentCounts} />
+      <aside id="appointment-day" aria-labelledby="appointment-day-date" className="min-w-0 scroll-mt-24 space-y-4">
+        <section className="rounded-2xl border border-line bg-card p-4">
+          <h2 id="appointment-day-date" className="text-base font-bold text-ink-strong">{attendanceDateLabel(selectedDate)}</h2>
+          <div className="mt-3 flex flex-wrap items-center gap-3">
+            {noClass && <p className="rounded-full bg-warning-soft px-3 py-1 text-sm font-semibold text-warning">{weekend ? "วันหยุดสุดสัปดาห์" : "วันหยุดโรงเรียน"}</p>}
+            {user.role === "ADMIN" && !weekend && <SchoolHolidayButton key={selectedDate} date={selectedDate} holiday={holiday} />}
+            {noClass && <Link href={attendanceUrl("school", selectedDate, month)}
+              className="inline-flex min-h-11 items-center text-sm font-semibold text-brand-ink underline underline-offset-4">
+              ดูบันทึกสแกนเข้า–ออก
+            </Link>}
+          </div>
+        </section>
         <section className="min-w-0 space-y-3" aria-labelledby="appointment-list">
           <h2 id="appointment-list" className="px-1 text-base font-bold">นัดหมายวันที่เลือก</h2>
           {appointments.length === 0 && <p className="rounded-2xl border border-line bg-card p-4 text-sm text-muted">ยังไม่มีนัดหมายในวันที่เลือก</p>}
           {appointments.map((appointment) => {
             const arrived = appointment.students.filter(({ checkInAt }) => checkInAt).length;
             return (
-              <details key={appointment.id} className="min-w-0 overflow-hidden rounded-2xl border border-line bg-card">
+              <details key={appointment.id} open={appointments.length === 1} className="min-w-0 overflow-hidden rounded-2xl border border-line bg-card">
                 <summary className="cursor-pointer bg-school-panel-tint p-4">
                   <span className="ms-1 wrap-anywhere font-semibold">{appointment.title}</span>
                   <span className="mt-1 block text-sm text-muted">{appointment.startTime}–{appointment.endTime} น. · มาแล้ว {arrived}{appointment.walkIn ? "" : ` จาก ${appointment.students.length}`} คน</span>
@@ -55,13 +59,15 @@ export default async function AppointmentsDay({ date, holidays, user }: { date: 
             );
           })}
         </section>
-        <section className="min-w-0 rounded-2xl border border-line bg-card p-4" aria-labelledby="appointment-create">
-          <h2 id="appointment-create" className="mb-3 text-base font-bold">สร้างนัดหมายนักเรียน</h2>
-          {term && roster.length
-            ? <StudentAppointmentForm key={date} date={date} roster={roster} />
-            : <p className="text-sm text-muted">{term ? "ยังไม่มีนักเรียนในห้องที่คุณรับผิดชอบ" : "เลือกวันที่อยู่ในช่วงภาคเรียนเพื่อสร้างนัดหมาย"}</p>}
-        </section>
-      </div>
-    </>
+        <details key={selectedDate} open={appointments.length === 0} className="min-w-0 rounded-2xl border border-line bg-card p-4">
+          <summary className="cursor-pointer text-base font-bold text-ink-strong">สร้างนัดหมายนักเรียน</summary>
+          <div className="mt-3">
+            {term && roster.length
+              ? <StudentAppointmentForm date={selectedDate} roster={roster} />
+              : <p className="text-sm text-muted">{term ? "ยังไม่มีนักเรียนในห้องที่คุณรับผิดชอบ" : "เลือกวันที่อยู่ในช่วงภาคเรียนเพื่อสร้างนัดหมาย"}</p>}
+          </div>
+        </details>
+      </aside>
+    </div>
   );
 }

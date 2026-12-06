@@ -1,14 +1,16 @@
 import Link from "next/link";
 import { CalendarDays, Check, ChevronLeft, ChevronRight, CircleAlert } from "lucide-react";
 import type { AttendanceCalendarDay } from "@/features/attendance/types";
+import { isNonInstructionDay } from "@/features/behavior/absence-policy";
 import { attendanceUrl } from "./attendance-room-cards";
 
 export interface AttendanceCalendarProps {
-  mode: "class" | "school" | "homeroom";
+  mode: "class" | "school" | "homeroom" | "appointments";
   month: string;
   selectedDate: string;
   days: AttendanceCalendarDay[];
   holidays?: readonly string[];
+  appointments?: ReadonlyMap<string, number>;
 }
 
 const WEEKDAYS = ["อา.", "จ.", "อ.", "พ.", "พฤ.", "ศ.", "ส."];
@@ -38,6 +40,7 @@ export default function AttendanceCalendar({
   selectedDate,
   days,
   holidays = [],
+  appointments,
 }: AttendanceCalendarProps): React.ReactNode {
   const [yearText, monthText] = month.split("-");
   const year = Number(yearText);
@@ -49,6 +52,8 @@ export default function AttendanceCalendar({
   const prevMonth = prevDate.toISOString().slice(0, 7);
   const nextMonth = nextDate.toISOString().slice(0, 7);
   const dayByDate = new Map(days.map((day) => [day.date, day]));
+  const holidaySet = new Set(holidays);
+  const appointmentMode = mode === "appointments";
   const monthLabel = new Intl.DateTimeFormat("th-TH", { month: "long", year: "numeric", timeZone: "UTC" }).format(
     new Date(Date.UTC(year, monthIndex, 1)),
   );
@@ -57,14 +62,14 @@ export default function AttendanceCalendar({
   const unit = mode === "class" ? "รายการ" : "คน";
   const dayIconClass = "grid size-11 place-items-center rounded-lg text-brand-ink hover:bg-brand-soft";
   return (
-    <section className="@container/calendar min-w-0 overflow-hidden rounded-2xl border border-school-panel-border bg-card" aria-label="ปฏิทินการเช็คชื่อ">
+    <section className="@container/calendar min-w-0 overflow-hidden rounded-2xl border border-school-panel-border bg-card" aria-label={appointmentMode ? "ปฏิทินนัดหมายและวันหยุด" : "ปฏิทินการเช็คชื่อ"}>
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-3 py-3 sm:px-5">
         <div className="flex items-center gap-2.5">
           <span className="grid size-8 place-items-center rounded-lg bg-brand-soft text-brand-ink" aria-hidden="true">
             <CalendarDays className="size-4" />
           </span>
           <div>
-            <h2 className="text-base font-bold text-ink-strong">ปฏิทินเช็กชื่อ</h2>
+            <h2 className="text-base font-bold text-ink-strong">{appointmentMode ? "ปฏิทินนัดหมายและวันหยุด" : "ปฏิทินเช็กชื่อ"}</h2>
             <p className="text-xs text-muted">{monthLabel}</p>
           </div>
         </div>
@@ -89,16 +94,24 @@ export default function AttendanceCalendar({
           const iso = `${yearText}-${monthText}-${String(number).padStart(2, "0")}`;
           const day = dayByDate.get(iso);
           const selected = iso === selectedDate;
-          const presentation = holidays.includes(iso)
+          const holiday = holidaySet.has(iso)
+            || (appointmentMode && isNonInstructionDay(new Date(`${iso}T00:00:00Z`), []));
+          const appointmentCount = appointments?.get(iso) ?? 0;
+          const appointmentLabel = appointmentCount > 0 ? `${denseNumber.format(appointmentCount)} นัด` : "";
+          const presentation = holiday
             ? { kind: "neutral" as const, label: "วันหยุด" }
             : dayPresentation(day, mode, iso > today);
           const isComplete = presentation.kind === "complete";
-          const showCounts = day !== undefined && presentation.kind !== "neutral";
+          const showCounts = !appointmentMode && day !== undefined && presentation.kind !== "neutral";
           const checkedLabel = mode === "school" ? "เข้าแล้ว" : "เช็กแล้ว";
-          const description = showCounts
+          const description = appointmentMode
+            ? [holiday ? "วันหยุด" : "", appointmentLabel].filter(Boolean).join(", ")
+            : showCounts
             ? `${checkedLabel} ${day.checked} จาก ${day.total} ${unit}, ${isComplete ? "ครบแล้ว" : `${presentation.label} ${unit}`}`
             : presentation.label;
-          const surface = isComplete ? "bg-success-soft/70" : showCounts ? "bg-warning-soft/65" : "bg-surface/60";
+          const surface = appointmentMode
+            ? holiday ? "bg-warning-soft/60" : appointmentCount ? "bg-brand-soft/60" : "bg-card"
+            : isComplete ? "bg-success-soft/70" : showCounts ? "bg-warning-soft/65" : "bg-surface/60";
 
           return (
             <Link
@@ -107,7 +120,7 @@ export default function AttendanceCalendar({
               prefetch={false}
               scroll={false}
               aria-current={selected ? "date" : undefined}
-              aria-label={`${number} ${monthLabel}, ${description}`}
+              aria-label={`${number} ${monthLabel}${description ? `, ${description}` : ""}`}
               className={`${dayCell} group relative flex min-w-0 flex-col items-start gap-1 px-0.5 py-1.5 transition-colors hover:bg-brand-softer focus-visible:z-10 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand @lg/calendar:px-2 @lg/calendar:py-2 ${surface} ${selected ? "z-10 ring-2 ring-inset ring-brand" : ""}`}
             >
               <div className="flex w-full min-w-0 items-center justify-between gap-0.5">
@@ -121,17 +134,30 @@ export default function AttendanceCalendar({
                   {denseNumber.format(day.checked)}/<wbr />{denseNumber.format(day.total)}
                 </div>
               )}
-              <span className={`w-full wrap-anywhere px-0.5 text-[10px] leading-tight font-semibold @lg/calendar:text-xs ${isComplete ? "text-success" : showCounts ? "text-warning" : "text-muted"}`}>
-                {presentation.label}
-              </span>
+              {appointmentMode ? (
+                <>
+                  {holiday && <span className="w-full px-0.5 text-[10px] leading-tight font-semibold text-warning @lg/calendar:text-xs">วันหยุด</span>}
+                  {appointmentLabel && <span className="w-full px-0.5 text-[10px] leading-tight font-semibold text-brand-ink @lg/calendar:text-xs">{appointmentLabel}</span>}
+                </>
+              ) : (
+                <span className={`w-full wrap-anywhere px-0.5 text-[10px] leading-tight font-semibold @lg/calendar:text-xs ${isComplete ? "text-success" : showCounts ? "text-warning" : "text-muted"}`}>
+                  {presentation.label}
+                </span>
+              )}
             </Link>
           );
         })}
       </div>
 
       <div className="flex flex-wrap gap-x-3 gap-y-1 border-t border-line bg-surface px-3 py-2.5 text-xs text-muted sm:px-5">
-        <span className="font-semibold text-ink">{mode === "school" ? "เข้าแล้ว / ทั้งหมด" : "เช็กแล้ว / ทั้งหมด"}</span>
-        <span>{mode === "school" ? "รอตรวจ = ยังไม่มีบันทึกเข้า" : "รอตรวจ = ยังไม่ได้เช็กชื่อ"}</span>
+        {appointmentMode ? (
+          <a href="#appointment-day" className="inline-flex min-h-9 items-center font-semibold text-brand-ink underline underline-offset-4">ดูและตั้งค่าวันที่เลือก</a>
+        ) : (
+          <>
+            <span className="font-semibold text-ink">{mode === "school" ? "เข้าแล้ว / ทั้งหมด" : "เช็กแล้ว / ทั้งหมด"}</span>
+            <span>{mode === "school" ? "รอตรวจ = ยังไม่มีบันทึกเข้า" : "รอตรวจ = ยังไม่ได้เช็กชื่อ"}</span>
+          </>
+        )}
       </div>
     </section>
   );

@@ -3,7 +3,7 @@ import { ArrowUpRight, UsersRound } from "lucide-react";
 import StatusDistribution, { type DistributionItem } from "@/components/ui/status-distribution";
 import MascotEmptyState from "@/components/ui/mascot-empty-state";
 
-export function attendanceUrl(mode: "class" | "homeroom" | "school", date: string, month: string, selection?: Record<string, string>) {
+export function attendanceUrl(mode: "class" | "homeroom" | "school" | "appointments", date: string, month: string, selection?: Record<string, string>) {
   return `/dashboard/attendance?${new URLSearchParams({ mode, date, month, ...selection })}`;
 }
 
