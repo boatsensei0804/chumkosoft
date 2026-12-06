@@ -4,9 +4,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import AttendancePage from "@/app/dashboard/attendance/page";
 
 const mocks = vi.hoisted(() => ({
-  requireRoles: vi.fn(), calendar: vi.fn(), rooms: vi.fn(), roster: vi.fn(),
+  requireRoles: vi.fn(), calendar: vi.fn(), rooms: vi.fn(), roster: vi.fn(), holidays: vi.fn(), appointmentDay: vi.fn(),
 }));
 
+vi.mock("@/features/attendance/services/school-holidays", () => ({
+  schoolHolidayDates: mocks.holidays,
+}));
+vi.mock("@/features/attendance/services/student-appointments", () => ({ getAppointmentDay: mocks.appointmentDay }));
 vi.mock("@/lib/dal", () => ({ requireRoles: mocks.requireRoles }));
 vi.mock("@/features/attendance/services/daily-roll-call-service", () => ({
   getDailyRollCallCalendar: mocks.calendar,
@@ -23,7 +27,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({}) }));
 
 const date = "2026-11-23";
 
-async function renderPage(params: { date: string; classroom?: string }) {
+async function renderPage(params: { date: string; classroom?: string; mode?: string }) {
   const page = await AttendancePage({ searchParams: Promise.resolve(params) });
   return new Promise<string>((resolve, reject) => {
     const output = new PassThrough();
@@ -40,6 +44,7 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date("2026-11-29T09:00:00Z"));
   mocks.requireRoles.mockResolvedValue({ role: "TEACHER", staffId: "advisor" });
+  mocks.holidays.mockResolvedValue([]);
   mocks.calendar.mockResolvedValue([{ date, total: 20, checked: 15, late: 2, unchecked: 5, state: "partial" }]);
   mocks.rooms.mockResolvedValue([{ classroomId: "room", classroomCode: "ป.6/1", gradeLevel: "ป.6", total: 20,
     present: 13, late: 2, absent: 0, sickLeave: 0, personalLeave: 0, unchecked: 5 }]);
@@ -65,6 +70,27 @@ describe("attendance calendar and room selection", () => {
     await renderPage({ date, classroom: "room" });
     expect(mocks.roster).toHaveBeenCalledExactlyOnceWith(date, "room", "advisor");
     expect(mocks.calendar).toHaveBeenCalledExactlyOnceWith("2026-11", "advisor");
+  });
+
+  it("shows the appointment's own roster and allows only admins to change the holiday", async () => {
+    mocks.requireRoles.mockResolvedValue({ role: "ADMIN", id: "admin" });
+    mocks.holidays.mockResolvedValue([date]);
+    mocks.appointmentDay.mockResolvedValue({
+      term: { id: "term" }, roster: [],
+      appointments: [{ id: "rehearsal", title: "ซ้อม", startTime: "09:00", endTime: "10:00", walkIn: false,
+        students: [
+          { id: "first", name: "นักเรียนหนึ่ง", classroom: "ม.1/1", code: "01", checkInAt: new Date(`${date}T09:12:00+07:00`), checkOutAt: null },
+          { id: "second", name: "นักเรียนสอง", classroom: "ม.1/1", code: "02", checkInAt: null, checkOutAt: null },
+        ] }],
+    });
+    const html = await renderPage({ date, mode: "appointments" });
+    expect(html).toContain("วันหยุดโรงเรียน");
+    expect(html).toContain("นำออกจากวันหยุด");
+    expect(html).toContain("09:12");
+    expect(html).toContain("ยังไม่มา");
+    expect(mocks.rooms).not.toHaveBeenCalled();
+    mocks.requireRoles.mockResolvedValue({ role: "TEACHER", staffId: "advisor" });
+    expect(await renderPage({ date, mode: "appointments" })).not.toContain("นำออกจากวันหยุด");
   });
 
   it("distinguishes an upcoming date and a date with no session from outstanding attendance", async () => {

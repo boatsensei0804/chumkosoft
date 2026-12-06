@@ -8,6 +8,7 @@ export interface AttendanceCalendarProps {
   month: string;
   selectedDate: string;
   days: AttendanceCalendarDay[];
+  holidays?: readonly string[];
 }
 
 const WEEKDAYS = ["อา.", "จ.", "อ.", "พ.", "พฤ.", "ศ.", "ส."];
@@ -36,6 +37,7 @@ export default function AttendanceCalendar({
   month,
   selectedDate,
   days,
+  holidays = [],
 }: AttendanceCalendarProps): React.ReactNode {
   const [yearText, monthText] = month.split("-");
   const year = Number(yearText);
@@ -87,7 +89,9 @@ export default function AttendanceCalendar({
           const iso = `${yearText}-${monthText}-${String(number).padStart(2, "0")}`;
           const day = dayByDate.get(iso);
           const selected = iso === selectedDate;
-          const presentation = dayPresentation(day, mode, iso > today);
+          const presentation = holidays.includes(iso)
+            ? { kind: "neutral" as const, label: "วันหยุด" }
+            : dayPresentation(day, mode, iso > today);
           const isComplete = presentation.kind === "complete";
           const showCounts = day !== undefined && presentation.kind !== "neutral";
           const checkedLabel = mode === "school" ? "เข้าแล้ว" : "เช็กแล้ว";

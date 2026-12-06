@@ -1,6 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const repo = vi.hoisted(() => ({ getActiveTerm: vi.fn(), findClassrooms: vi.fn(), findEnrolledRoster: vi.fn(), findRecordsInRange: vi.fn(), findGateEntriesInRange: vi.fn(), findEnrolledStudents: vi.fn(), findRecords: vi.fn(), findGateEntries: vi.fn() }));
+vi.mock("@/features/attendance/services/school-holidays", () => ({
+  schoolHolidayDates: async () => [],
+  isSchoolScanHoliday: async (date: Date) => [0, 6].includes(date.getUTCDay()),
+}));
 vi.mock("@/features/attendance/repositories/daily-roll-call-repository", () => repo);
 vi.mock("@/lib/prisma", () => ({ default: {} }));
 import { getDailyClassRoster, getDailyRollCallCalendar } from "@/features/attendance/services/daily-roll-call-service";

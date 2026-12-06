@@ -20,7 +20,8 @@ export default function AttendanceDateOverview({ distribution, ...props }: Atten
   const noSession = day?.state === "no-session";
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Bangkok" }).format(new Date());
   const future = props.selectedDate > today && !day?.checked;
-  const unavailable = !day ? "ยังไม่มีข้อมูลเช็กชื่อในวันที่เลือก"
+  const unavailable = props.holidays?.includes(props.selectedDate) ? "วันหยุดโรงเรียน · ดูรายการนัดหมายได้จากแท็บนัดหมายและวันหยุด"
+    : !day ? "ยังไม่มีข้อมูลเช็กชื่อในวันที่เลือก"
     : noSession ? classMode ? "ไม่มีคาบเรียนในวันที่เลือก" : "ไม่มีรอบเช็กชื่อในวันที่เลือก"
     : !day.total ? "ยังไม่มีรายชื่อสำหรับวันที่เลือก"
     : future ? "ยังไม่ถึงวันเช็กชื่อ" : null;

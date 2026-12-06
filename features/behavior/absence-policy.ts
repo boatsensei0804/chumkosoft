@@ -3,6 +3,10 @@ import { formatBangkokTime } from "@/utils/thai-date";
 const bangkokDate = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Bangkok" });
 export const absenceWeekdays = [null, "MON", "TUE", "WED", "THU", "FRI", null] as const;
 
+export function isNonInstructionDay(date: Date, excludedDates: readonly string[]): boolean {
+  return !absenceWeekdays[date.getUTCDay()] || excludedDates.includes(date.toISOString().slice(0, 10));
+}
+
 export function absenceRoundDate(now: Date, rule: {
   effectiveFrom: Date;
   cutoffTime: string;
@@ -12,7 +16,7 @@ export function absenceRoundDate(now: Date, rule: {
   const date = reviewDate ?? new Date(today + "T00:00:00Z");
   const iso = date.toISOString().slice(0, 10);
   if (date < rule.effectiveFrom || iso > today || (!allowBeforeCutoff && iso === today && formatBangkokTime(now) < rule.cutoffTime)) return null;
-  return absenceWeekdays[date.getUTCDay()] && !rule.excludedDates.includes(iso) ? date : null;
+  return isNonInstructionDay(date, rule.excludedDates) ? null : date;
 }
 
 type ScannerHealth = {

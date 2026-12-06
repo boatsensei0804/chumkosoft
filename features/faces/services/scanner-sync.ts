@@ -6,6 +6,7 @@ import { getScanSetting } from "@/features/kiosk/repositories/kiosk-repository";
 import { syncLateBehaviorPoints } from "@/features/behavior/services/late-points";
 import { lockAbsenceRound } from "@/features/behavior/services/absence-records";
 import { scheduleGuardiansCheckInNotification } from "@/features/line/services/line-service";
+import { isSchoolScanHoliday } from "@/features/attendance/services/school-holidays";
 
 export const scannerEventSchema = z.object({
   eventId: z.string().uuid(),
@@ -78,7 +79,7 @@ async function processOne(deviceId: string, event: ScannerEvent): Promise<Scanne
   if (!enrollment) return { eventId: event.eventId, accepted: false, reason: "นักเรียนไม่ได้ลงทะเบียนในภาคเรียนนี้" };
 
   const isExit = event.direction === "out";
-  const setting = isExit ? null : await getScanSetting();
+  const setting = isExit || await isSchoolScanHoliday(date) ? null : await getScanSetting();
   const localTime = timeFormatter.format(capturedAt);
   if (setting && localTime < setting.scanStartTime) {
     return { eventId: event.eventId, accepted: false, reason: "สแกนก่อนเวลาเปิดจุดสแกน" };

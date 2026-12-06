@@ -4,7 +4,7 @@ import { processScannerBatch } from "@/features/faces/services/scanner-sync";
 
 const mocks = vi.hoisted(() => ({
   after: vi.fn(), record: vi.fn(), audit: vi.fn(), findTargets: vi.fn(), send: vi.fn(), receipt: vi.fn(),
-  findScannerEvent: vi.fn(), updateEntry: vi.fn(), recordScanOutcome: vi.fn(),
+  findScannerEvent: vi.fn(), updateEntry: vi.fn(), recordScanOutcome: vi.fn(), findAbsenceRule: vi.fn(),
 }));
 vi.mock("next/server", () => ({ after: mocks.after }));
 vi.mock("@/features/faces/repositories/scan-repository", () => ({
@@ -21,6 +21,7 @@ vi.mock("@/lib/audit", () => ({ logAudit: mocks.audit }));
 vi.mock("@/lib/prisma", () => ({
   default: {
     scannerSyncEvent: { findUnique: mocks.findScannerEvent },
+    behaviorAbsenceRule: { findUnique: mocks.findAbsenceRule },
     student: {
       findFirst: async () => ({ id: "student", prefix: null, firstName: "Test", lastName: "Student", faceConsent: true }),
     },
@@ -55,6 +56,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   vi.setSystemTime(checkInAt);
   mocks.findScannerEvent.mockResolvedValue(null);
+  mocks.findAbsenceRule.mockResolvedValue(null);
   mocks.updateEntry.mockResolvedValue({ count: 1 });
   mocks.record.mockResolvedValue({ alreadyCheckedIn: false, at: checkInAt, isLate: true });
   mocks.findTargets.mockResolvedValue(["Uparent", "Uparent"]);
@@ -94,6 +96,26 @@ describe("LINE arrival notices", () => {
     const [notify] = mocks.after.mock.calls[0] as [() => Promise<void>];
     await notify();
     expect(mocks.send).toHaveBeenCalledWith(["Uparent"], expect.stringContaining("08:08"), expect.any(String));
+  });
+
+  it("accepts a weekend arrival before opening time and sends only the original LINE notice", async () => {
+    const weekend = { ...scan, localDate: "2026-11-28", capturedAt: "2026-11-28T05:30:00+07:00" };
+    vi.setSystemTime(new Date(weekend.capturedAt));
+    expect(await processScannerBatch("device", [weekend])).toEqual({ accepted: [weekend.eventId], rejected: [] });
+    expect(mocks.updateEntry).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ isLate: false }) }));
+    expect(mocks.after).toHaveBeenCalledOnce();
+    mocks.findScannerEvent.mockResolvedValue({ deviceId: "device", studentId: "student", result: "checked_in" });
+    await processScannerBatch("device", [weekend]);
+    expect(mocks.after).toHaveBeenCalledOnce();
+  });
+
+  it("sends the usual LINE arrival notice without marking a scan late on a school holiday", async () => {
+    mocks.findAbsenceRule.mockResolvedValue({ excludedDates: [scan.localDate] });
+    expect(await processScannerBatch("device", [scan])).toEqual({ accepted: [scan.eventId], rejected: [] });
+    const [notify] = mocks.after.mock.calls[0] as [() => Promise<void>];
+    await notify();
+    expect(mocks.send).toHaveBeenCalledOnce();
+    expect(mocks.send.mock.calls[0]?.[1]).not.toContain("มาสาย");
   });
 
   it("stores an explicit checkout without inventing a check-in or sending LINE", async () => {

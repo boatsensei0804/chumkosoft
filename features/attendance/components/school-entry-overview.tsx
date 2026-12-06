@@ -52,12 +52,13 @@ function adjacentDate(value: string, offset: number): string | undefined {
   return /^\d{4}-/.test(iso) ? iso.slice(0, 10) : undefined;
 }
 
-export default function SchoolEntryOverview({ rooms, days, date, month, today, expectExit, filters }: {
+export default function SchoolEntryOverview({ rooms, days, date, month, today, holidays, expectExit, filters }: {
   rooms: Room[];
   days: AttendanceCalendarDay[];
   date: string;
   month: string;
   today: string;
+  holidays?: readonly string[];
   expectExit: boolean;
   filters: ReturnType<typeof schoolEntryOverviewFilters>;
 }) {
@@ -107,7 +108,7 @@ export default function SchoolEntryOverview({ rooms, days, date, month, today, e
             <summary className="flex min-h-11 w-fit cursor-pointer list-none items-center gap-2 rounded-lg px-2 text-sm font-semibold text-brand-ink hover:bg-surface [&::-webkit-details-marker]:hidden">
               <CalendarDays aria-hidden="true" className="size-4" /> ปฏิทินเช็กชื่อ <ChevronDown aria-hidden="true" className="size-4 group-open:rotate-180" />
             </summary>
-            <div className="pt-2"><AttendanceCalendar mode="school" month={month} selectedDate={date} days={days} /></div>
+            <div className="pt-2"><AttendanceCalendar mode="school" month={month} selectedDate={date} days={days} holidays={holidays} /></div>
           </details>
         </section>
 

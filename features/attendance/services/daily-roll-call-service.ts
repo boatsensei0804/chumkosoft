@@ -5,6 +5,8 @@ import * as repo from "@/features/attendance/repositories/daily-roll-call-reposi
 import type { AttendanceCalendarDay, DailyClassRoster, DailyClassSummary, DailyRollCallStatusKey } from "@/features/attendance/types";
 import type { ActionResult } from "@/types/form";
 import { formatBangkokTime } from "@/utils/thai-date";
+import { isNonInstructionDay } from "@/features/behavior/absence-policy";
+import { isSchoolScanHoliday, schoolHolidayDates } from "./school-holidays";
 
 function parseDate(iso: string): Date | null {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
@@ -29,10 +31,11 @@ export async function getDailyRollCallCalendar(month: string, advisorStaffId?: s
   const classrooms = (await repo.findClassrooms(term.id, term.academicYearId, advisorStaffId)).filter((room) => !classroomId || room.id === classroomId);
   const classroomIds = classrooms.map((classroom) => classroom.id);
   if (classroomIds.length === 0) return [];
-  const [enrollments, records, gateEntries] = await Promise.all([
+  const [enrollments, records, gateEntries, holidays] = await Promise.all([
     repo.findEnrolledRoster(term.id, classroomIds),
     repo.findRecordsInRange(term.id, start, end, classroomIds),
     repo.findGateEntriesInRange(term.id, start, end),
+    schoolHolidayDates(),
   ]);
   const total = enrollments.length;
   const enrolledIds = new Set(enrollments.map((enrollment) => `${enrollment.classroomId}:${enrollment.studentId}`));
@@ -48,6 +51,7 @@ export async function getDailyRollCallCalendar(month: string, advisorStaffId?: s
     byDate.set(iso, group);
   }
   for (const entry of gateEntries) {
+    if (isNonInstructionDay(entry.date, holidays)) continue;
     const iso = entry.date.toISOString().slice(0, 10);
     const classroom = classroomByStudent.get(entry.studentId);
     if (!classroom || !enrolledIds.has(`${classroom}:${entry.studentId}`) || recorded.has(`${iso}:${entry.studentId}`)) continue;
@@ -60,8 +64,7 @@ export async function getDailyRollCallCalendar(month: string, advisorStaffId?: s
     const date = new Date(Date.UTC(year, monthIndex, index + 1));
     const iso = date.toISOString().slice(0, 10);
     const saved = byDate.get(iso) ?? [];
-    const isWeekday = date.getUTCDay() > 0 && date.getUTCDay() < 6;
-    const hasSession = isWeekday || saved.length > 0;
+    const hasSession = !isNonInstructionDay(date, holidays) || saved.length > 0;
     const checked = saved.length;
     return {
       date: iso,
@@ -84,7 +87,7 @@ export async function getDailyRollCallOverview(dateISO: string, advisorStaffId?:
   const [records, classroomStudents, gateEntries] = await Promise.all([
     repo.findRecords(term.id, date, classrooms.map((classroom) => classroom.id)),
     repo.findEnrolledRoster(term.id, classrooms.map((classroom) => classroom.id)),
-    repo.findGateEntries(term.id, date),
+    isSchoolScanHoliday(date).then((holiday) => holiday ? [] : repo.findGateEntries(term.id, date)),
   ]);
   const totals = new Map<string, number>();
   const classroomByStudent = new Map<string, string>();
@@ -147,7 +150,7 @@ export async function getDailyClassRoster(
   const [students, records, gateEntries] = await Promise.all([
     repo.findEnrolledStudents(term.id, classroomId),
     repo.findRecords(term.id, date, [classroomId]),
-    repo.findGateEntries(term.id, date),
+    isSchoolScanHoliday(date).then((holiday) => holiday ? [] : repo.findGateEntries(term.id, date)),
   ]);
   const statusByStudent = new Map(records.map((record) => [record.studentId, record]));
   const entryByStudent = new Map(gateEntries.map((entry) => [entry.studentId, entry]));

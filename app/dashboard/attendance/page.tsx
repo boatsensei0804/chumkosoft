@@ -7,6 +7,8 @@ import { Button } from "@/components/ui/button";
 import MascotEmptyState from "@/components/ui/mascot-empty-state";
 import PageHeader from "@/features/dashboard/components/page-header";
 import AttendanceModeTabs from "@/features/attendance/components/attendance-mode-tabs";
+import AppointmentsDay from "@/features/attendance/components/appointments-day";
+import { schoolHolidayDates } from "@/features/attendance/services/school-holidays";
 import AttendanceRoster from "@/features/attendance/components/attendance-roster";
 import SchoolEntryOverview, { schoolEntryOverviewFilters } from "@/features/attendance/components/school-entry-overview";
 import SchoolEntryRoster from "@/features/attendance/components/school-entry-roster";
@@ -48,6 +50,7 @@ const attendanceDescriptions = {
   class: "เลือกวันที่และวิชาเพื่อบันทึกการเข้าเรียนรายคาบ",
   homeroom: "บันทึกสถานะนักเรียนประจำวันและติดตามห้องที่เช็คชื่อแล้ว",
   school: "ดูเวลาเข้า–ออกโรงเรียนจากจุดสแกนและรายการที่ครูบันทึก",
+  appointments: "บันทึกนัดหมายนักเรียนและดูเวลาเข้า–ออกในช่วงนัด",
 };
 
 export default async function AttendancePage({ searchParams }: AttendancePageProps): Promise<React.ReactNode> {
@@ -57,21 +60,22 @@ export default async function AttendancePage({ searchParams }: AttendancePagePro
   const teacherScope = user.role === "ADMIN" ? null : user.staffId ?? "__no_staff__";
 
   const params = await searchParams;
-  const mode = params.mode === "school" ? "school" : params.mode === "class" || (!params.mode && params.offering) ? "class" : "homeroom";
+  const mode = params.mode === "appointments" ? "appointments" : params.mode === "school" ? "school" : params.mode === "class" || (!params.mode && params.offering) ? "class" : "homeroom";
   const date = attendanceDate(params.date);
+  const holidays = await schoolHolidayDates();
   const classroomId = typeof params.classroom === "string" ? params.classroom : "";
   const month = typeof params.month === "string" && /^\d{4}-(0[1-9]|1[0-2])$/.test(params.month) ? params.month : date.slice(0, 7);
 
   const scopeNote =
     user.role === "ADMIN"
       ? "ผู้ดูแลระบบ — เห็นทุกห้องทุกวิชา"
-      : "ครูผู้สอน — เห็นเฉพาะวิชาและห้องที่ปรึกษาของคุณ";
+      : mode === "appointments" ? "ครูผู้สอน — เห็นเฉพาะนัดหมายที่คุณสร้าง" : "ครูผู้สอน — เห็นเฉพาะวิชาและห้องที่ปรึกษาของคุณ";
 
   return (
     <>
       <PageHeader layout="inline" pose="schedule" title="เช็คชื่อ" subtitle={attendanceDescriptions[mode]}
         details={[{ label: "วันที่เช็กชื่อ", value: attendanceDateLabel(date) }, {
-          label: "มุมมอง", value: mode === "school" ? "เข้า–ออกโรงเรียน" : mode === "class" ? "รายคาบ" : "ประจำห้อง",
+          label: "มุมมอง", value: mode === "appointments" ? "นัดหมายและวันหยุด" : mode === "school" ? "เข้า–ออกโรงเรียน" : mode === "class" ? "รายคาบ" : "ประจำห้อง",
         }]}
         actions={mode === "school" && user.role === "ADMIN" && <Button asChild variant="outline" className="min-h-11">
           <Link href="/dashboard/kiosk#zkteco"><ScanLine aria-hidden="true" />จัดการเครื่องสแกน</Link>
@@ -86,22 +90,24 @@ export default async function AttendancePage({ searchParams }: AttendancePagePro
             {scopeNote}
           </span>
         </div>
-        {mode === "class" ? (
-          <ClassMode selectedOfferingId={typeof params.offering === "string" ? params.offering : ""} date={date} month={month} teacherScope={teacherScope} />
+        {mode === "appointments" ? (
+          <AppointmentsDay date={date} holidays={holidays} user={user} />
+        ) : mode === "class" ? (
+          <ClassMode selectedOfferingId={typeof params.offering === "string" ? params.offering : ""} date={date} month={month} teacherScope={teacherScope} holidays={holidays} />
         ) : mode === "school" ? (
-          <SchoolMode classroomId={classroomId} date={date} month={month} teacherScope={teacherScope} filter={params.filter} overviewStatus={params.status} query={params.q} />
+          <SchoolMode classroomId={classroomId} date={date} month={month} teacherScope={teacherScope} holidays={holidays} filter={params.filter} overviewStatus={params.status} query={params.q} />
         ) : (
-          <HomeroomMode classroomId={classroomId} date={date} month={month} teacherScope={teacherScope} filter={params.filter} />
+          <HomeroomMode classroomId={classroomId} date={date} month={month} teacherScope={teacherScope} holidays={holidays} filter={params.filter} />
         )}
       </div>
     </>
   );
 }
 
-type OverviewProps = { date: string; month: string; teacherScope: string | null };
+type OverviewProps = { date: string; month: string; teacherScope: string | null; holidays: string[] };
 type RoomModeProps = OverviewProps & { classroomId: string; filter?: string };
 
-async function HomeroomMode({ classroomId, date, month, teacherScope, filter }: RoomModeProps): Promise<React.ReactNode> {
+async function HomeroomMode({ classroomId, date, month, teacherScope, holidays, filter }: RoomModeProps): Promise<React.ReactNode> {
   const [calendar, rooms, roster] = await Promise.all([
     getDailyRollCallCalendar(month, teacherScope),
     getDailyRollCallOverview(date, teacherScope),
@@ -128,7 +134,7 @@ async function HomeroomMode({ classroomId, date, month, teacherScope, filter }: 
 
   return (
     <>
-      <AttendanceDateOverview mode="homeroom" month={month} selectedDate={date} days={calendar ?? []} distribution={homeroomDistribution(totals)} />
+      <AttendanceDateOverview mode="homeroom" month={month} selectedDate={date} days={calendar ?? []} holidays={holidays} distribution={homeroomDistribution(totals)} />
       <AttendanceRoomCards cards={cards} />
       {classroomId && (
         <AttendanceRosterDialog key={`homeroom:${date}:${classroomId}`} title={roster ? `รายชื่อห้อง ${roster.classroomCode}` : "ไม่พบห้องเรียน"}
@@ -142,7 +148,7 @@ async function HomeroomMode({ classroomId, date, month, teacherScope, filter }: 
   );
 }
 
-async function ClassMode({ selectedOfferingId, date, month, teacherScope }: OverviewProps & { selectedOfferingId: string }): Promise<React.ReactNode> {
+async function ClassMode({ selectedOfferingId, date, month, teacherScope, holidays }: OverviewProps & { selectedOfferingId: string }): Promise<React.ReactNode> {
   const [{ days, offerings }, nextSlot, roster] = await Promise.all([
     getClassAttendanceOverview(month, date, teacherScope),
     teacherScope ? getNextTeachingSlot(date, teacherScope) : null,
@@ -168,7 +174,7 @@ async function ClassMode({ selectedOfferingId, date, month, teacherScope }: Over
 
   return (
     <>
-      <AttendanceDateOverview mode="class" month={month} selectedDate={date} days={days} />
+      <AttendanceDateOverview mode="class" month={month} selectedDate={date} days={days} holidays={holidays} />
       {nextSlot && nextOffering && (
         <Link href={attendanceUrl("class", date, month, { offering: nextOffering.id })} scroll={false} prefetch={false} className="flex min-h-11 flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-line bg-brand-soft p-3 text-sm text-brand-ink hover:border-brand sm:p-4">
           <Clock3 className="size-5 shrink-0" aria-hidden="true" />
@@ -190,7 +196,7 @@ async function ClassMode({ selectedOfferingId, date, month, teacherScope }: Over
   );
 }
 
-async function SchoolMode({ classroomId, date, month, teacherScope, filter, overviewStatus, query }: RoomModeProps & { overviewStatus?: string; query?: string }): Promise<React.ReactNode> {
+async function SchoolMode({ classroomId, date, month, teacherScope, holidays, filter, overviewStatus, query }: RoomModeProps & { overviewStatus?: string; query?: string }): Promise<React.ReactNode> {
   const [rooms, calendar, setting] = await Promise.all([
     getSchoolEntryOverview(date, teacherScope),
     getSchoolEntryCalendar(month, "", teacherScope),
@@ -206,7 +212,7 @@ async function SchoolMode({ classroomId, date, month, teacherScope, filter, over
 
   return (
     <>
-      <SchoolEntryOverview rooms={rooms} days={calendar ?? []} date={date} month={month} today={today} expectExit={expectExit} filters={filters} />
+      <SchoolEntryOverview rooms={rooms} days={calendar ?? []} date={date} month={month} today={today} holidays={holidays} expectExit={expectExit} filters={filters} />
       {teacherScope === null && (
         <Link href="/dashboard/kiosk#zkteco" className="inline-flex min-h-11 items-center text-sm font-semibold text-brand-ink underline underline-offset-4">
           ตรวจรายการจากเครื่องที่จับคู่รหัสนักเรียนไม่ได้

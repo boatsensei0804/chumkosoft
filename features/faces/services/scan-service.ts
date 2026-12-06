@@ -3,6 +3,7 @@ import "server-only";
 import * as repo from "@/features/faces/repositories/scan-repository";
 import { findBestMatch } from "@/features/faces/lib/match";
 import { scheduleGuardiansCheckInNotification } from "@/features/line/services/line-service";
+import { isSchoolScanHoliday } from "@/features/attendance/services/school-holidays";
 import { getScanSetting } from "@/features/kiosk/repositories/kiosk-repository";
 import { logAudit } from "@/lib/audit";
 
@@ -121,16 +122,15 @@ export async function commitCheckIn(studentId: string, actorId?: string): Promis
   const student = await repo.getMatchedStudent(studentId, termId);
   if (!student) return { status: "no_match" };
 
-  const setting = await getScanSetting();
   const now = new Date();
   const nowHM = bangkokHM(now);
-  // Gate closed before opening time — never record an early check-in.
-  if (nowHM < setting.scanStartTime) {
+  const { date } = todayBangkok();
+  const setting = await isSchoolScanHoliday(date) ? null : await getScanSetting();
+  if (setting && nowHM < setting.scanStartTime) {
     return { status: "closed" };
   }
-  const late = nowHM >= setting.lateAfterTime;
+  const late = setting !== null && nowHM >= setting.lateAfterTime;
 
-  const { date } = todayBangkok();
   const entry = await repo.recordFaceCheckIn(termId, studentId, date, now, late);
 
   const studentName = formatName(student);

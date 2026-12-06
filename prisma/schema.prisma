@@ -129,6 +129,7 @@ model User {
   // Parent accounts link to students they are guardians of.
   guardianLinks Guardian[]
   submittedLeaveRequests LeaveRequest[] @relation("LeaveRequestSubmitter")
+  studentAppointments StudentAppointment[]
   scannerDevices ScannerDevice[]
   reportedEmergencyIncidents EmergencyIncident[] @relation("EmergencyReportedBy")
   acknowledgedEmergencyIncidents EmergencyIncident[] @relation("EmergencyAcknowledgedBy")
@@ -184,6 +185,7 @@ model Term {
   classAttendances ClassAttendance[]
   dailyAttendances DailyAttendance[]
   schoolEntries    SchoolEntry[]
+  studentAppointments StudentAppointment[]
   leaveRequests    LeaveRequest[]
   behaviorPoints   BehaviorPointEntry[]
 
@@ -360,6 +362,7 @@ model Student {
   lineAccounts     StudentLineAccount[]
   faceTemplates    FaceTemplate[]
   scannerPinMappings ScannerPinMapping[]
+  appointments       StudentAppointmentParticipant[]
   user             User?
 
   isDeleted Boolean   @default(false)
@@ -748,6 +751,33 @@ model SchoolEntry {
   @@index([termId, date])
 }
 
+model StudentAppointment {
+  id          String @id @default(cuid())
+  date        DateTime @db.Date
+  startTime   String
+  endTime     String
+  title       String
+  walkIn      Boolean
+  termId      String
+  term        Term @relation(fields: [termId], references: [id], onDelete: Cascade)
+  createdById String?
+  createdBy   User? @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  participants StudentAppointmentParticipant[]
+
+  @@index([date, createdById])
+  @@index([termId])
+}
+
+model StudentAppointmentParticipant {
+  appointmentId String
+  studentId     String
+  appointment  StudentAppointment @relation(fields: [appointmentId], references: [id], onDelete: Cascade)
+  student      Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@id([appointmentId, studentId])
+  @@index([studentId])
+}
+
 model LeaveRequest {
   id                   String             @id @default(cuid())
   studentId            String
@@ -930,6 +960,7 @@ model ScannerSyncEvent {
 
   @@index([deviceId, capturedAt])
   @@index([deviceId, createdAt, eventId])
+  @@index([studentId, capturedAt])
 }
 
 model ScannerAdmsQueueItem {

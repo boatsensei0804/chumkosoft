@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Prisma } from "@prisma/client";
 import { syncLateBehaviorPoints, refundApprovedLatePoints } from "@/features/behavior/services/late-points";
 
-const mocks = { $executeRaw: vi.fn(), behaviorPointEntry: { findUnique: vi.fn(), upsert: vi.fn(), updateMany: vi.fn() }, dailyAttendance: { updateMany: vi.fn() }, leaveRequest: { findFirst: vi.fn() }, auditLog: { create: vi.fn() } };
+const mocks = { behaviorAbsenceRule: { findUnique: vi.fn() }, $executeRaw: vi.fn(), behaviorPointEntry: { findUnique: vi.fn(), upsert: vi.fn(), updateMany: vi.fn() }, dailyAttendance: { updateMany: vi.fn() }, leaveRequest: { findFirst: vi.fn() }, auditLog: { create: vi.fn() } };
 const tx = mocks as unknown as Prisma.TransactionClient;
 const day = new Date("2026-11-16T00:00:00Z");
 beforeEach(() => {
@@ -14,6 +14,11 @@ beforeEach(() => {
     ({ count: where.source === "LATE_ENTRY" ? 1 : 0 }));
 });
 describe("automatic late points with approved permissions", () => {
+  it("does not deduct late points on a configured school holiday", async () => {
+    mocks.behaviorAbsenceRule.findUnique.mockResolvedValue({ excludedDates: ["2026-11-16"] });
+    await syncLateBehaviorPoints(tx, "term", "child", day, true);
+    expect(mocks.behaviorPointEntry.upsert).not.toHaveBeenCalled();
+  });
   it("deducts ten for a late arrival without an approved permission", async () => {
     await syncLateBehaviorPoints(tx, "term", "child", day, true);
     expect(mocks.behaviorPointEntry.upsert).toHaveBeenCalledWith(expect.objectContaining({ create: expect.objectContaining({ delta: -10, source: "LATE_ENTRY" }) }));

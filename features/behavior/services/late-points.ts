@@ -1,6 +1,7 @@
 import "server-only";
 import type { Prisma } from "@prisma/client";
 import { reconcileGateAbsence } from "./absence-records";
+import { isSchoolScanHoliday } from "@/features/attendance/services/school-holidays";
 
 function dayKey(termId: string, studentId: string, date: Date): string {
   return `late:${termId}:${studentId}:${date.toISOString().slice(0, 10)}`;
@@ -19,19 +20,20 @@ export async function syncLateBehaviorPoints(tx: Prisma.TransactionClient, termI
   const sourceKey = dayKey(termId, studentId, date);
   const current = await tx.behaviorPointEntry.findUnique({ where: { sourceKey }, select: { delta: true } });
   // Deleting a request hides it from reports; its approved exemption remains in force.
-  const permission = isLate ? await tx.leaveRequest.findFirst({ where: { termId, studentId, kind: "LATE", status: "APPROVED", startDate: date, endDate: date }, select: { id: true } }) : null;
+  const holiday = isLate && await isSchoolScanHoliday(date, tx);
+  const permission = isLate && !holiday ? await tx.leaveRequest.findFirst({ where: { termId, studentId, kind: "LATE", status: "APPROVED", startDate: date, endDate: date }, select: { id: true } }) : null;
   const exempt = Boolean(permission);
-  const delta = isLate && !exempt ? -10 : 0;
+  const delta = isLate && !holiday && !exempt ? -10 : 0;
   if (!current && delta === 0) return;
   if (current?.delta === delta) return;
-  const note = exempt ? "ยกเว้นคะแนนมาสายตามคำขอที่ครูอนุมัติ" : isLate ? null : "ยกเลิกการหักจากการแก้ไขเวลาเข้าเรียน";
+  const note = holiday ? "ยกเว้นคะแนนมาสายในวันหยุด" : exempt ? "ยกเว้นคะแนนมาสายตามคำขอที่ครูอนุมัติ" : isLate ? null : "ยกเลิกการหักจากการแก้ไขเวลาเข้าเรียน";
   await tx.behaviorPointEntry.upsert({
     where: { sourceKey },
     create: { termId, studentId, source: "LATE_ENTRY", sourceKey, delta, title: "มาสายเข้าโรงเรียน", note, actorUserId: actorUserId ?? null },
     update: { delta, note, actorUserId: actorUserId ?? null },
   });
   await tx.auditLog.create({ data: {
-    actorId: actorUserId ?? null, action: exempt ? "behavior.late.exempt" : isLate ? "behavior.late.deduct" : "behavior.late.correct",
+    actorId: actorUserId ?? null, action: holiday || exempt ? "behavior.late.exempt" : isLate ? "behavior.late.deduct" : "behavior.late.correct",
     targetType: "student", targetId: studentId, detail: `${date.toISOString().slice(0, 10)} · ${delta} คะแนน${permission ? ` · ${permission.id}` : ""}`,
   } });
 }
