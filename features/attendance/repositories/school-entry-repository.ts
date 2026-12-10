@@ -93,6 +93,41 @@ export async function findEntriesInRange(termId: string, start: Date, endExclusi
   });
 }
 
+export function findSummaryTerms(start: Date, end: Date) {
+  return prisma.term.findMany({
+    where: { isDeleted: false, startDate: { lte: end }, endDate: { gte: start }, academicYear: { isDeleted: false } },
+    orderBy: [{ startDate: "asc" }, { number: "asc" }],
+    select: { id: true, name: true, startDate: true, endDate: true, academicYearId: true, academicYear: { select: { name: true } } },
+  });
+}
+
+export function findSummaryEnrollments(termIds: string[], advisorStaffId?: string | null) {
+  if (!termIds.length) return Promise.resolve([]);
+  return prisma.enrollment.findMany({
+    where: {
+      termId: { in: termIds }, isDeleted: false, student: { isDeleted: false },
+      classroom: { isDeleted: false, ...(advisorStaffId ? { advisors: { some: { staffId: advisorStaffId } } } : {}) },
+    },
+    select: { termId: true, studentId: true, classroomId: true, classroom: { select: { code: true, gradeLevel: true } } },
+  });
+}
+
+export function findSummaryEntries(termIds: string[], start: Date, endExclusive: Date, studentIds: string[]) {
+  if (!termIds.length || !studentIds.length) return Promise.resolve([]);
+  return prisma.schoolEntry.findMany({
+    where: { termId: { in: termIds }, studentId: { in: studentIds }, date: { gte: start, lt: endExclusive }, isDeleted: false },
+    select: { termId: true, studentId: true, date: true, checkInAt: true, checkOutAt: true, isLate: true },
+    orderBy: { date: "asc" },
+  });
+}
+
+export function findActiveSummaryPeriods() {
+  return prisma.term.findFirst({
+    where: { isActive: true, isDeleted: false, academicYear: { isActive: true, isDeleted: false } },
+    select: { name: true, startDate: true, endDate: true, academicYear: { select: { name: true, startDate: true, endDate: true } } },
+  });
+}
+
 export async function getStudentTermRef(studentId: string, termId: string, advisorStaffId?: string | null): Promise<boolean> {
   const enrollment = await prisma.enrollment.findFirst({
     where: { studentId, termId, isDeleted: false,

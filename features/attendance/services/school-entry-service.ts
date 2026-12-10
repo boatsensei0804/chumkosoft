@@ -6,6 +6,7 @@ import type { AttendanceCalendarDay, ClassroomOption, SchoolEntryRoster, SchoolE
 import type { ActionResult } from "@/types/form";
 import { z } from "zod";
 import { formatBangkokTime, formatThaiDate } from "@/utils/thai-date";
+import { summarizeSchoolEntries, type SchoolEntryGroupBy } from "@/features/attendance/services/school-entry-summary";
 
 /** Parses "yyyy-mm-dd" to a stable UTC-midnight Date. */
 function parseCalendarDate(iso: string): Date | null {
@@ -81,6 +82,30 @@ export async function getSchoolEntryCalendar(
 /** Classroom filter options. `advisorStaffId` limits to a teacher's homeroom(s); null = admin (all). */
 export async function listEntryClassrooms(advisorStaffId?: string | null): Promise<ClassroomOption[]> {
   return repo.findClassroomsForActiveYear(advisorStaffId);
+}
+
+export async function getSchoolEntrySummaryPeriods() {
+  return repo.findActiveSummaryPeriods();
+}
+
+export async function getSchoolEntrySummary(fromISO: string, toISO: string, groupBy: SchoolEntryGroupBy, advisorStaffId?: string | null) {
+  const start = parseCalendarDate(fromISO);
+  const end = parseCalendarDate(toISO);
+  if (!start || !end || start > end) return null;
+  const endExclusive = new Date(end);
+  endExclusive.setUTCDate(endExclusive.getUTCDate() + 1);
+  const terms = await repo.findSummaryTerms(start, end);
+  if (!terms.length) return summarizeSchoolEntries({ groupBy, terms: [], enrollments: [], entries: [] });
+  const termIds = terms.map(({ id }) => id);
+  const enrollments = await repo.findSummaryEnrollments(termIds, advisorStaffId);
+  const studentIds = [...new Set(enrollments.map(({ studentId }) => studentId))];
+  const entries = await repo.findSummaryEntries(termIds, start, endExclusive, studentIds);
+  return summarizeSchoolEntries({
+    groupBy,
+    terms: terms.map(({ id, name, academicYearId, academicYear }) => ({ id, name, academicYearId, academicYearName: academicYear.name })),
+    enrollments: enrollments.map(({ termId, studentId, classroomId, classroom }) => ({ termId, studentId, classroomId, classroomCode: classroom.code, gradeLevel: classroom.gradeLevel })),
+    entries,
+  });
 }
 
 export async function getSchoolEntryOverview(dateISO: string, advisorStaffId?: string | null) {

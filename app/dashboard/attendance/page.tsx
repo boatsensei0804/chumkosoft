@@ -2,7 +2,7 @@ import { getScanSetting } from "@/features/kiosk/repositories/kiosk-repository";
 import { formatBangkokTime } from "@/utils/thai-date";
 import Link from "next/link";
 import type { Metadata } from "next";
-import { ArrowRight, Clock3, ScanLine, UserCheck } from "lucide-react";
+import { ArrowRight, ChartNoAxesCombined, Clock3, ScanLine, UserCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import MascotEmptyState from "@/components/ui/mascot-empty-state";
 import PageHeader from "@/features/dashboard/components/page-header";
@@ -78,9 +78,14 @@ export default async function AttendancePage({ searchParams }: AttendancePagePro
         details={[{ label: "วันที่เช็กชื่อ", value: attendanceDateLabel(date) }, {
           label: "มุมมอง", value: mode === "appointments" ? "นัดหมายและวันหยุด" : mode === "school" ? "เข้า–ออกโรงเรียน" : mode === "class" ? "รายคาบ" : "ประจำห้อง",
         }]}
-        actions={mode === "school" && user.role === "ADMIN" && <Button asChild variant="outline" className="min-h-11">
-          <Link href="/dashboard/kiosk#zkteco"><ScanLine aria-hidden="true" />จัดการเครื่องสแกน</Link>
-        </Button>}
+        actions={mode === "school" && <>
+          <Button asChild variant="default" className="min-h-11">
+            <Link href="/dashboard/attendance/summary"><ChartNoAxesCombined aria-hidden="true" />สรุปการเข้า–ออก</Link>
+          </Button>
+          {user.role === "ADMIN" && <Button asChild variant="outline" className="min-h-11">
+            <Link href="/dashboard/kiosk#zkteco"><ScanLine aria-hidden="true" />จัดการเครื่องสแกน</Link>
+          </Button>}
+        </>}
       />
 
       <div className="flex flex-col gap-4">
