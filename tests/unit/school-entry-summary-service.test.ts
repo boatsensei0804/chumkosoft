@@ -11,7 +11,7 @@ import { getSchoolEntrySummary } from "@/features/attendance/services/school-ent
 beforeEach(() => {
   vi.resetAllMocks();
   repo.findSummaryTerms.mockResolvedValue([{ id: "term", name: "เทอม 1", academicYearId: "year", academicYear: { name: "ปี 2569" } }]);
-  repo.findSummaryEnrollments.mockResolvedValue([{ termId: "term", studentId: "student", classroomId: "room", classroom: { code: "ม.1/1", gradeLevel: "ม.1" } }]);
+  repo.findSummaryEnrollments.mockResolvedValue([{ termId: "term", studentId: "student", classroomId: "room", classroom: { code: "ม.1/1", gradeLevel: "ม.1" }, student: { prefix: "ด.ช.", firstName: "ทดสอบ", lastName: "ระบบ" } }]);
   repo.findSummaryEntries.mockResolvedValue([{ termId: "term", studentId: "student", date: new Date("2026-12-10T00:00:00Z"), checkInAt: new Date("2026-12-10T01:00:00Z"), checkOutAt: null, isLate: false }]);
 });
 
@@ -22,6 +22,7 @@ describe("getSchoolEntrySummary", () => {
     expect(repo.findSummaryEnrollments).toHaveBeenCalledWith(["term"], "advisor");
     expect(repo.findSummaryEntries).toHaveBeenCalledWith(["term"], new Date("2026-12-01T00:00:00.000Z"), new Date("2026-12-11T00:00:00.000Z"), ["student"]);
     expect(result?.totals).toEqual({ students: 1, checkIns: 1, checkOuts: 0, late: 0 });
+    expect(result?.lateStudents).toEqual([]);
   });
 
   it("rejects malformed or reversed date ranges without querying the database", async () => {

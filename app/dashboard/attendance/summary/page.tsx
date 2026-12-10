@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { Metadata } from "next";
-import { ArrowLeft, CalendarDays, ChartNoAxesCombined, ClockArrowDown, ClockArrowUp, UsersRound } from "lucide-react";
+import { ArrowLeft, CalendarDays, ChartNoAxesCombined, ClockArrowDown, ClockArrowUp, FileDown, UsersRound } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -79,13 +79,17 @@ export default async function SchoolEntrySummaryPage({ searchParams }: { searchP
   const report = await getSchoolEntrySummary(safeFrom, safeTo, groupBy, advisorStaffId);
   const currentPreset = requestedPreset === "custom" ? "custom" : requestedPreset;
   const rangeLabel = safeFrom === safeTo ? compactDate(safeFrom) : `${compactDate(safeFrom)} – ${compactDate(safeTo)}`;
+  const exportHref = `/dashboard/attendance/summary/export?${new URLSearchParams({ from: safeFrom, to: safeTo, groupBy })}`;
 
   return (
     <>
       <PageHeader layout="inline" pose="schedule" title="สรุปการเข้า–ออกโรงเรียน"
         subtitle="ดูจำนวนนักเรียนที่มาโรงเรียนและบันทึกเข้า–ออก แยกตามห้องและช่วงเวลา"
         details={[{ label: "ช่วงวันที่", value: rangeLabel }, { label: "จัดกลุ่ม", value: groupOptions.find(({ key }) => key === groupBy)?.label ?? "รายวัน" }]}
-        actions={<Button asChild variant="outline"><Link href="/dashboard/attendance?mode=school"><ArrowLeft aria-hidden="true" />กลับหน้าเช็กชื่อ</Link></Button>} />
+        actions={<>
+          <Button asChild variant="default"><Link href={exportHref}><FileDown aria-hidden="true" />ดาวน์โหลดรายงาน PDF</Link></Button>
+          <Button asChild variant="outline"><Link href="/dashboard/attendance?mode=school"><ArrowLeft aria-hidden="true" />กลับหน้าเช็กชื่อ</Link></Button>
+        </>} />
 
       <div className="space-y-5">
         <section aria-label="เลือกช่วงวันที่" className="rounded-2xl border border-line bg-card p-4 shadow-school-panel sm:p-5">
@@ -153,6 +157,16 @@ export default async function SchoolEntrySummaryPage({ searchParams }: { searchP
             <TableHeader><TableRow className="bg-brand-softer hover:bg-brand-softer"><TableHead>ช่วงเวลา</TableHead><TableHead className="text-right">นักเรียนไม่ซ้ำ</TableHead><TableHead className="text-right">เข้า</TableHead><TableHead className="text-right">ออก</TableHead><TableHead className="text-right">มาสาย</TableHead></TableRow></TableHeader>
             <TableBody>{report.periods.map((period) => <TableRow key={period.key}><TableCell className="font-semibold text-ink">{period.label}</TableCell><TableCell className="text-right tabular-nums">{number(period.students)} คน</TableCell><TableCell className="text-right tabular-nums">{number(period.checkIns)}</TableCell><TableCell className="text-right tabular-nums">{number(period.checkOuts)}</TableCell><TableCell className="text-right tabular-nums">{number(period.late)}</TableCell></TableRow>)}</TableBody>
           </Table> : <p className="p-5 text-sm text-muted">ยังไม่มีข้อมูลเข้า–ออกในช่วงวันที่เลือก</p>}
+        </section>
+
+        <section aria-labelledby="summary-late-title" className="overflow-hidden rounded-2xl border border-line bg-card">
+          <div className="border-b border-line px-4 py-4 sm:px-5"><h2 id="summary-late-title" className="font-bold text-ink-strong">รายชื่อนักเรียนที่มาสาย</h2><p className="mt-1 text-sm text-muted">แสดงแยกตามครั้ง พร้อมวันที่ เวลาเข้า และห้องเรียน · {number(report?.lateStudents.length ?? 0)} รายการ</p></div>
+          {report?.lateStudents.length ? <Table aria-labelledby="summary-late-title">
+            <TableHeader><TableRow className="bg-brand-softer hover:bg-brand-softer"><TableHead>วันที่</TableHead><TableHead>ชื่อ–นามสกุล</TableHead><TableHead>ห้องเรียน</TableHead><TableHead className="text-right">เวลาเข้า</TableHead></TableRow></TableHeader>
+            <TableBody>{report.lateStudents.map((student, index) => <TableRow key={`${student.studentId}-${student.date.toISOString()}-${index}`}>
+              <TableCell className="whitespace-nowrap">{compactDate(student.date.toISOString().slice(0, 10))}</TableCell><TableCell className="font-semibold text-ink-strong">{student.studentName}</TableCell><TableCell>{student.classroomCode}</TableCell><TableCell className="text-right tabular-nums">{new Intl.DateTimeFormat("th-TH", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Bangkok", hourCycle: "h23" }).format(student.checkInAt)} น.</TableCell>
+            </TableRow>)}</TableBody>
+          </Table> : <p className="p-5 text-sm text-muted">ไม่มีรายการมาสายในช่วงวันที่เลือก</p>}
         </section>
       </div>
     </>

@@ -108,7 +108,7 @@ export function findSummaryEnrollments(termIds: string[], advisorStaffId?: strin
       termId: { in: termIds }, isDeleted: false, student: { isDeleted: false },
       classroom: { isDeleted: false, ...(advisorStaffId ? { advisors: { some: { staffId: advisorStaffId } } } : {}) },
     },
-    select: { termId: true, studentId: true, classroomId: true, classroom: { select: { code: true, gradeLevel: true } } },
+    select: { termId: true, studentId: true, classroomId: true, classroom: { select: { code: true, gradeLevel: true } }, student: { select: { prefix: true, firstName: true, lastName: true } } },
   });
 }
 

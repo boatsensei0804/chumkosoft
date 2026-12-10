@@ -29,6 +29,7 @@ describe("summarizeSchoolEntries", () => {
       { classroomId: "room-b", classroomCode: "ม.1/2", gradeLevel: "มัธยมศึกษาปีที่ 1", enrolledStudents: 1, students: 0, checkIns: 0, checkOuts: 0, late: 0 },
     ]);
     expect(result.periods).toHaveLength(2);
+    expect(result.lateStudents).toEqual([{ studentId: "s2", studentName: "ไม่ระบุชื่อ", classroomCode: "ม.1/1", date: fixture.entries[1].date, checkInAt: fixture.entries[1].checkInAt }]);
   });
 
   it("groups the same records into a Monday-based week", () => {

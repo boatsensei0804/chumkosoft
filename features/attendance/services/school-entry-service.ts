@@ -103,7 +103,7 @@ export async function getSchoolEntrySummary(fromISO: string, toISO: string, grou
   return summarizeSchoolEntries({
     groupBy,
     terms: terms.map(({ id, name, academicYearId, academicYear }) => ({ id, name, academicYearId, academicYearName: academicYear.name })),
-    enrollments: enrollments.map(({ termId, studentId, classroomId, classroom }) => ({ termId, studentId, classroomId, classroomCode: classroom.code, gradeLevel: classroom.gradeLevel })),
+    enrollments: enrollments.map(({ termId, studentId, classroomId, classroom, student }) => ({ termId, studentId, classroomId, studentName: formatName(student), classroomCode: classroom.code, gradeLevel: classroom.gradeLevel })),
     entries,
   });
 }

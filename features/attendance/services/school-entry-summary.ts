@@ -3,7 +3,7 @@ export type SchoolEntryGroupBy = "day" | "week" | "month" | "term" | "year";
 export interface SchoolEntrySummaryInput {
   groupBy: SchoolEntryGroupBy;
   terms: { id: string; name: string; academicYearId: string; academicYearName: string }[];
-  enrollments: { termId: string; studentId: string; classroomId: string; classroomCode: string; gradeLevel: string }[];
+  enrollments: { termId: string; studentId: string; studentName?: string; classroomId: string; classroomCode: string; gradeLevel: string }[];
   entries: { termId: string; studentId: string; date: Date; checkInAt: Date | null; checkOutAt: Date | null; isLate: boolean }[];
 }
 
@@ -24,6 +24,7 @@ export interface SchoolEntrySummaryResult {
   totals: SchoolEntrySummaryCounts;
   classrooms: (SchoolEntrySummaryCounts & { classroomId: string; classroomCode: string; gradeLevel: string; enrolledStudents: number })[];
   periods: SchoolEntrySummaryPeriod[];
+  lateStudents: { studentId: string; studentName: string; classroomCode: string; date: Date; checkInAt: Date }[];
 }
 
 type MutableCounts = SchoolEntrySummaryCounts & { studentsSeen: Set<string>; enrolledSeen: Set<string> };
@@ -74,6 +75,7 @@ export function summarizeSchoolEntries(input: SchoolEntrySummaryInput): SchoolEn
   const totalCounts = emptyCounts();
   const rooms = new Map<string, MutableCounts & { classroomId: string; classroomCode: string; gradeLevel: string }>();
   const periods = new Map<string, MutableCounts & { key: string; label: string }>();
+  const lateStudents: SchoolEntrySummaryResult["lateStudents"] = [];
 
   for (const enrollment of input.enrollments) {
     if (!terms.has(enrollment.termId)) continue;
@@ -89,6 +91,9 @@ export function summarizeSchoolEntries(input: SchoolEntrySummaryInput): SchoolEn
     if (!terms.has(entry.termId) || (!entry.checkInAt && !entry.checkOutAt)) continue;
     const enrollment = enrollmentByStudentTerm.get(`${entry.termId}:${entry.studentId}`);
     if (!enrollment) continue;
+    if (entry.checkInAt && entry.isLate) {
+      lateStudents.push({ studentId: entry.studentId, studentName: enrollment.studentName ?? "ไม่ระบุชื่อ", classroomCode: enrollment.classroomCode, date: entry.date, checkInAt: entry.checkInAt });
+    }
 
     increment(totalCounts, entry.studentId, entry);
     const room = rooms.get(enrollment.classroomId)!;
@@ -113,5 +118,6 @@ export function summarizeSchoolEntries(input: SchoolEntrySummaryInput): SchoolEn
     totals: stripSet(totalCounts),
     classrooms: [...rooms.values()].map((room) => ({ ...stripSet(room), enrolledStudents: room.enrolledSeen.size })).sort((a, b) => a.classroomCode.localeCompare(b.classroomCode, "th")),
     periods: [...periods.values()].map(stripSet),
+    lateStudents: lateStudents.sort((a, b) => a.date.getTime() - b.date.getTime() || a.classroomCode.localeCompare(b.classroomCode, "th") || a.studentName.localeCompare(b.studentName, "th")),
   };
 }
