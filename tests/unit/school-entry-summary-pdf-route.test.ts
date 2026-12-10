@@ -10,7 +10,7 @@ import { GET } from "@/app/dashboard/attendance/summary/export/route";
 beforeEach(() => {
   vi.resetAllMocks();
   mocks.auth.mockResolvedValue({ id: "teacher", role: "TEACHER", staffId: "advisor" });
-  mocks.report.mockResolvedValue({ enrolledStudents: 1, totals: { students: 1, checkIns: 1, checkOuts: 0, late: 0 }, classrooms: [], periods: [] });
+  mocks.report.mockResolvedValue({ enrolledStudents: 1, totals: { students: 1, checkIns: 1, checkOuts: 0, late: 0 }, classrooms: [], periods: [], dailyClassrooms: [], lateStudents: [] });
   mocks.pdf.mockResolvedValue(new Uint8Array([37, 80, 68, 70]));
 });
 
@@ -30,8 +30,8 @@ describe("school entry memorandum PDF export", () => {
 
   it("exports the selected range with the authenticated teacher's classroom scope", async () => {
     const response = await GET(new Request("https://chumkosoft.test/export?from=2026-12-01&to=2026-12-07&groupBy=week"));
-    expect(mocks.report).toHaveBeenCalledWith("2026-12-01", "2026-12-07", "week", "advisor");
-    expect(mocks.pdf).toHaveBeenCalledWith(expect.objectContaining({ from: "2026-12-01", to: "2026-12-07", groupBy: "week", scope: "ห้องที่ครูดูแล" }));
+    expect(mocks.report).toHaveBeenCalledWith("2026-12-01", "2026-12-07", "week", "advisor", [1, 2, 3, 4, 5]);
+    expect(mocks.pdf).toHaveBeenCalledWith(expect.objectContaining({ from: "2026-12-01", to: "2026-12-07", groupBy: "week", weekdays: [1, 2, 3, 4, 5], scope: "ห้องที่ครูดูแล" }));
     expect(response.headers.get("Content-Type")).toBe("application/pdf");
     expect(response.headers.get("Cache-Control")).toBe("private, no-store");
     expect(response.headers.get("Content-Disposition")).toContain("2026-12-01-2026-12-07.pdf");
@@ -41,7 +41,7 @@ describe("school entry memorandum PDF export", () => {
   it("exports a whole-school report for administrators", async () => {
     mocks.auth.mockResolvedValue({ id: "admin", role: "ADMIN" });
     await GET(new Request("https://chumkosoft.test/export?from=2026-12-01&to=2026-12-01&groupBy=day"));
-    expect(mocks.report).toHaveBeenCalledWith("2026-12-01", "2026-12-01", "day", null);
+    expect(mocks.report).toHaveBeenCalledWith("2026-12-01", "2026-12-01", "day", null, [1, 2, 3, 4, 5]);
     expect(mocks.pdf).toHaveBeenCalledWith(expect.objectContaining({ scope: "ทั้งโรงเรียน" }));
   });
 });

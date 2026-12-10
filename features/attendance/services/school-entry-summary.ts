@@ -2,6 +2,7 @@ export type SchoolEntryGroupBy = "day" | "week" | "month" | "term" | "year";
 
 export interface SchoolEntrySummaryInput {
   groupBy: SchoolEntryGroupBy;
+  weekdays?: number[];
   terms: { id: string; name: string; academicYearId: string; academicYearName: string }[];
   enrollments: { termId: string; studentId: string; studentName?: string; classroomId: string; classroomCode: string; gradeLevel: string }[];
   entries: { termId: string; studentId: string; date: Date; checkInAt: Date | null; checkOutAt: Date | null; isLate: boolean }[];
@@ -25,6 +26,7 @@ export interface SchoolEntrySummaryResult {
   classrooms: (SchoolEntrySummaryCounts & { classroomId: string; classroomCode: string; gradeLevel: string; enrolledStudents: number })[];
   periods: SchoolEntrySummaryPeriod[];
   lateStudents: { studentId: string; studentName: string; classroomCode: string; date: Date; checkInAt: Date }[];
+  dailyClassrooms: { date: Date; classroomId: string; classroomCode: string; students: number; checkIns: number; checkOuts: number; late: number }[];
 }
 
 type MutableCounts = SchoolEntrySummaryCounts & { studentsSeen: Set<string>; enrolledSeen: Set<string> };
@@ -45,9 +47,10 @@ function groupFor(input: SchoolEntrySummaryInput, entry: SchoolEntrySummaryInput
     monday.setUTCDate(monday.getUTCDate() - ((monday.getUTCDay() + 6) % 7));
     const sunday = new Date(monday);
     sunday.setUTCDate(sunday.getUTCDate() + 6);
+    const selectedDays = [...new Set(input.weekdays?.length ? input.weekdays : [1, 2, 3, 4, 5])].sort((a, b) => a - b).map((day) => ["อา.", "จ.", "อ.", "พ.", "พฤ.", "ศ.", "ส."][day]);
     return {
       key: dateKey(monday),
-      label: `${new Intl.DateTimeFormat("th-TH", { day: "numeric", month: "short", timeZone: "UTC" }).format(monday)}–${new Intl.DateTimeFormat("th-TH", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).format(sunday)}`,
+      label: `${new Intl.DateTimeFormat("th-TH", { day: "numeric", month: "short", timeZone: "UTC" }).format(monday)}–${new Intl.DateTimeFormat("th-TH", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).format(sunday)} (${selectedDays.join(",")})`,
     };
   }
   if (input.groupBy === "month") {
@@ -76,6 +79,8 @@ export function summarizeSchoolEntries(input: SchoolEntrySummaryInput): SchoolEn
   const rooms = new Map<string, MutableCounts & { classroomId: string; classroomCode: string; gradeLevel: string }>();
   const periods = new Map<string, MutableCounts & { key: string; label: string }>();
   const lateStudents: SchoolEntrySummaryResult["lateStudents"] = [];
+  const dailyClassrooms = new Map<string, MutableCounts & { date: Date; classroomId: string; classroomCode: string }>();
+  const weekdays = new Set(input.weekdays?.length ? input.weekdays : [1, 2, 3, 4, 5]);
 
   for (const enrollment of input.enrollments) {
     if (!terms.has(enrollment.termId)) continue;
@@ -89,6 +94,7 @@ export function summarizeSchoolEntries(input: SchoolEntrySummaryInput): SchoolEn
 
   for (const entry of input.entries) {
     if (!terms.has(entry.termId) || (!entry.checkInAt && !entry.checkOutAt)) continue;
+    if (input.groupBy === "week" && !weekdays.has(entry.date.getUTCDay())) continue;
     const enrollment = enrollmentByStudentTerm.get(`${entry.termId}:${entry.studentId}`);
     if (!enrollment) continue;
     if (entry.checkInAt && entry.isLate) {
@@ -99,6 +105,11 @@ export function summarizeSchoolEntries(input: SchoolEntrySummaryInput): SchoolEn
     const room = rooms.get(enrollment.classroomId)!;
     increment(room, entry.studentId, entry);
     rooms.set(enrollment.classroomId, room);
+
+    const dailyKey = `${dateKey(entry.date)}:${enrollment.classroomId}`;
+    const daily = dailyClassrooms.get(dailyKey) ?? { ...emptyCounts(), date: entry.date, classroomId: enrollment.classroomId, classroomCode: enrollment.classroomCode };
+    increment(daily, entry.studentId, entry);
+    dailyClassrooms.set(dailyKey, daily);
 
     const group = groupFor(input, entry);
     const period = periods.get(group.key) ?? { ...emptyCounts(), ...group };
@@ -119,5 +130,6 @@ export function summarizeSchoolEntries(input: SchoolEntrySummaryInput): SchoolEn
     classrooms: [...rooms.values()].map((room) => ({ ...stripSet(room), enrolledStudents: room.enrolledSeen.size })).sort((a, b) => a.classroomCode.localeCompare(b.classroomCode, "th")),
     periods: [...periods.values()].map(stripSet),
     lateStudents: lateStudents.sort((a, b) => a.date.getTime() - b.date.getTime() || a.classroomCode.localeCompare(b.classroomCode, "th") || a.studentName.localeCompare(b.studentName, "th")),
+    dailyClassrooms: [...dailyClassrooms.values()].map(stripSet).sort((a, b) => a.date.getTime() - b.date.getTime() || a.classroomCode.localeCompare(b.classroomCode, "th")),
   };
 }

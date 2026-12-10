@@ -8,6 +8,7 @@ import { sendLineTextToUsers } from "@/lib/line";
 import { getDailyRollCallOverview } from "@/features/attendance/services/daily-roll-call-service";
 import { getSchoolEntryRoster, listEntryClassrooms } from "@/features/attendance/services/school-entry-service";
 import { isLinePushEnabled } from "@/features/line/services/line-delivery-settings";
+import { isSchoolScanHoliday } from "@/features/attendance/services/school-holidays";
 import { formatBangkokTime } from "@/utils/thai-date";
 
 const bangkokDate = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Bangkok" });
@@ -26,6 +27,7 @@ export async function sendAdvisorDigests(): Promise<{ sent: number; failed: numb
   const date = bangkokDate.format(now);
   const day = new Date(`${date}T00:00:00Z`).getUTCDay();
   if (day === 0 || day === 6) return { sent: 0, failed: 0 };
+  if (await isSchoolScanHoliday(new Date(`${date}T00:00:00Z`))) return { sent: 0, failed: 0 };
   const setting = await prisma.advisorDigestSetting.findUnique({ where: { id: 1 }, select: { sendTime: true } });
   if (formatBangkokTime(now) < (setting?.sendTime ?? "09:00") || !(await isLinePushEnabled())) {
     return { sent: 0, failed: 0 };
@@ -93,7 +95,7 @@ async function buildDigest(date: string, advisorId: string): Promise<string | nu
         student: { isDeleted: false },
         classroom: { isDeleted: false, advisors: { some: { staffId: advisorId } } },
       },
-      select: { classroomId: true, kind: true, status: true },
+      select: { classroomId: true, studentId: true, kind: true, status: true },
     }),
   ]);
   if (!roster || rooms.length === 0) return null;
@@ -106,7 +108,8 @@ async function buildDigest(date: string, advisorId: string): Promise<string | nu
 
     function countRequest(kind: "SICK" | "PERSONAL" | "LATE") {
       const items = roomRequests.filter((request) => request.kind === kind);
-      return `อนุมัติ ${items.filter((request) => request.status === "APPROVED").length} · รอพิจารณา ${items.filter((request) => request.status === "PENDING").length}`;
+      const countStudents = (status: "APPROVED" | "PENDING") => new Set(items.filter((request) => request.status === status).map((request) => request.studentId)).size;
+      return `อนุมัติ ${countStudents("APPROVED")} คน · รอพิจารณา ${countStudents("PENDING")} คน`;
     }
 
     return [

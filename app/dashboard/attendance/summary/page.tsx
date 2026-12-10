@@ -20,6 +20,7 @@ const groupOptions: { key: SchoolEntryGroupBy; label: string }[] = [
   { key: "day", label: "รายวัน" }, { key: "week", label: "รายสัปดาห์" }, { key: "month", label: "รายเดือน" },
   { key: "term", label: "รายเทอม" }, { key: "year", label: "รายปีการศึกษา" },
 ];
+const weekdayOptions = [{ day: 1, label: "จันทร์" }, { day: 2, label: "อังคาร" }, { day: 3, label: "พุธ" }, { day: 4, label: "พฤหัสบดี" }, { day: 5, label: "ศุกร์" }, { day: 6, label: "เสาร์" }, { day: 0, label: "อาทิตย์" }];
 
 function todayBangkok(): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Bangkok" }).format(new Date());
@@ -76,10 +77,15 @@ export default async function SchoolEntrySummaryPage({ searchParams }: { searchP
   const groupBy = groupOptions.some(({ key }) => key === groupParam)
     ? groupParam as SchoolEntryGroupBy
     : requestedPreset === "custom" ? "day" : requestedPreset;
-  const report = await getSchoolEntrySummary(safeFrom, safeTo, groupBy, advisorStaffId);
+  const requestedWeekdays = (Array.isArray(params.weekdays) ? params.weekdays : params.weekdays ? [params.weekdays] : [])
+    .map(Number).filter((day) => Number.isInteger(day) && day >= 0 && day <= 6);
+  const selectedWeekdays = requestedWeekdays.length ? [...new Set(requestedWeekdays)] : [1, 2, 3, 4, 5];
+  const report = await getSchoolEntrySummary(safeFrom, safeTo, groupBy, advisorStaffId, selectedWeekdays);
   const currentPreset = requestedPreset === "custom" ? "custom" : requestedPreset;
   const rangeLabel = safeFrom === safeTo ? compactDate(safeFrom) : `${compactDate(safeFrom)} – ${compactDate(safeTo)}`;
-  const exportHref = `/dashboard/attendance/summary/export?${new URLSearchParams({ from: safeFrom, to: safeTo, groupBy })}`;
+  const exportParams = new URLSearchParams({ from: safeFrom, to: safeTo, groupBy });
+  if (groupBy === "week") selectedWeekdays.forEach((day) => exportParams.append("weekdays", String(day)));
+  const exportHref = `/dashboard/attendance/summary/export?${exportParams}`;
 
   return (
     <>
@@ -104,7 +110,7 @@ export default async function SchoolEntrySummaryPage({ searchParams }: { searchP
               const isAvailable = preset !== "term" && preset !== "year" || Boolean(active);
               return isAvailable ? (
                 <Button key={preset} asChild variant={currentPreset === preset ? "default" : "outline"} size="sm" className="min-h-11">
-                  <Link href={`/dashboard/attendance/summary?${new URLSearchParams({ preset, from: range.from, to: range.to, groupBy: preset })}`} aria-current={currentPreset === preset ? "page" : undefined}>{label}</Link>
+                <Link href={`/dashboard/attendance/summary?${(() => { const query = new URLSearchParams({ preset, from: range.from, to: range.to, groupBy: preset }); if (preset === "week") [1, 2, 3, 4, 5].forEach((day) => query.append("weekdays", String(day))); return query; })()}`} aria-current={currentPreset === preset ? "page" : undefined}>{label}</Link>
                 </Button>
               ) : <Button key={preset} type="button" variant="outline" size="sm" className="min-h-11" disabled title="ยังไม่มีภาคเรียนหรือปีการศึกษาที่กำลังใช้งาน">{label}</Button>;
             })}
@@ -118,6 +124,14 @@ export default async function SchoolEntrySummaryPage({ searchParams }: { searchP
                 {groupOptions.map(({ key, label }) => <option key={key} value={key}>{label}</option>)}
               </select>
             </div>
+            {groupBy === "week" ? <fieldset className="grid gap-2 sm:col-span-2 xl:col-span-4">
+              <legend className="text-sm font-semibold text-ink">วันที่นับในสัปดาห์ <span className="font-normal text-muted">(ค่าเริ่มต้น จันทร์–ศุกร์ เลือกวันอื่นได้)</span></legend>
+              <div className="flex flex-wrap gap-x-4 gap-y-2">
+                {weekdayOptions.map(({ day, label }) => <label key={day} className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-line px-3 text-sm text-ink">
+                  <input type="checkbox" name="weekdays" value={day} defaultChecked={selectedWeekdays.includes(day)} className="size-4 accent-brand" />{label}
+                </label>)}
+              </div>
+            </fieldset> : null}
             <Button type="submit" className="min-h-10"><ChartNoAxesCombined aria-hidden="true" />แสดงสรุป</Button>
           </form>
         </section>
@@ -167,6 +181,16 @@ export default async function SchoolEntrySummaryPage({ searchParams }: { searchP
               <TableCell className="whitespace-nowrap">{compactDate(student.date.toISOString().slice(0, 10))}</TableCell><TableCell className="font-semibold text-ink-strong">{student.studentName}</TableCell><TableCell>{student.classroomCode}</TableCell><TableCell className="text-right tabular-nums">{new Intl.DateTimeFormat("th-TH", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Bangkok", hourCycle: "h23" }).format(student.checkInAt)} น.</TableCell>
             </TableRow>)}</TableBody>
           </Table> : <p className="p-5 text-sm text-muted">ไม่มีรายการมาสายในช่วงวันที่เลือก</p>}
+        </section>
+
+        <section aria-labelledby="summary-daily-rooms-title" className="overflow-hidden rounded-2xl border border-line bg-card">
+          <div className="border-b border-line px-4 py-4 sm:px-5"><h2 id="summary-daily-rooms-title" className="font-bold text-ink-strong">สรุปแต่ละห้องในแต่ละวัน</h2><p className="mt-1 text-sm text-muted">แสดงห้องที่มีบันทึกเข้า–ออกในวันนั้น · {number(report?.dailyClassrooms.length ?? 0)} รายการห้อง/วัน{groupBy === "week" ? ` · นับเฉพาะ ${selectedWeekdays.map((day) => weekdayOptions.find((option) => option.day === day)?.label).join(", ")}` : ""}</p></div>
+          {report?.dailyClassrooms.length ? <Table aria-labelledby="summary-daily-rooms-title">
+            <TableHeader><TableRow className="bg-brand-softer hover:bg-brand-softer"><TableHead>วันที่</TableHead><TableHead>ห้องเรียน</TableHead><TableHead className="text-right">มาไม่ซ้ำ</TableHead><TableHead className="text-right">เข้า</TableHead><TableHead className="text-right">ออก</TableHead><TableHead className="text-right">มาสาย</TableHead></TableRow></TableHeader>
+            <TableBody>{report.dailyClassrooms.map((row) => <TableRow key={`${row.date.toISOString()}-${row.classroomId}`}>
+              <TableCell className="whitespace-nowrap">{compactDate(row.date.toISOString().slice(0, 10))}</TableCell><TableCell className="font-semibold text-ink-strong">{row.classroomCode}</TableCell><TableCell className="text-right tabular-nums">{number(row.students)} คน</TableCell><TableCell className="text-right tabular-nums">{number(row.checkIns)}</TableCell><TableCell className="text-right tabular-nums">{number(row.checkOuts)}</TableCell><TableCell className="text-right tabular-nums">{number(row.late)}</TableCell>
+            </TableRow>)}</TableBody>
+          </Table> : <p className="p-5 text-sm text-muted">ไม่มีรายการเข้า–ออกในแต่ละห้องของช่วงวันที่เลือก</p>}
         </section>
       </div>
     </>

@@ -38,6 +38,13 @@ describe("summarizeSchoolEntries", () => {
     expect(result.periods[0]).toMatchObject({ students: 2, checkIns: 3, checkOuts: 2, late: 1 });
   });
 
+  it("can include only selected weekdays and returns per-day classroom counts", () => {
+    const sundayEntry = { termId: "term-1", studentId: "s3", date: new Date("2026-12-13T00:00:00.000Z"), checkInAt: new Date("2026-12-13T01:00:00.000Z"), checkOutAt: null, isLate: false };
+    const result = summarizeSchoolEntries({ ...fixture, groupBy: "week", weekdays: [0], entries: [...fixture.entries, sundayEntry] });
+    expect(result.totals).toMatchObject({ students: 1, checkIns: 1, checkOuts: 0 });
+    expect(result.dailyClassrooms).toEqual([{ date: sundayEntry.date, classroomId: "room-b", classroomCode: "ม.1/2", students: 1, checkIns: 1, checkOuts: 0, late: 0 }]);
+  });
+
   it("groups records by calendar month", () => {
     const result = summarizeSchoolEntries({ ...fixture, groupBy: "month" });
     expect(result.periods).toHaveLength(1);

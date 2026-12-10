@@ -17,6 +17,7 @@ const TEXT = "#24384c";
 const MUTED = "#62788e";
 const GRID = "#dbe5ef";
 const GROUP_LABEL: Record<SchoolEntryGroupBy, string> = { day: "รายวัน", week: "รายสัปดาห์", month: "รายเดือน", term: "รายเทอม", year: "รายปีการศึกษา" };
+const WEEKDAY_LABEL = ["อาทิตย์", "จันทร์", "อังคาร", "พุธ", "พฤหัสบดี", "ศุกร์", "เสาร์"];
 
 const number = (value: number) => value.toLocaleString("th-TH");
 
@@ -81,6 +82,7 @@ export async function createSchoolEntrySummaryPdf(input: {
   groupBy: SchoolEntryGroupBy;
   generatedAt: Date;
   scope: "ทั้งโรงเรียน" | "ห้องที่ครูดูแล";
+  weekdays?: number[];
 }): Promise<Uint8Array> {
   const doc = new PDFDocument({ size: "A4", margin: 0, autoFirstPage: false, bufferPages: true, compress: true,
     info: { Title: "รายงานสรุปการเข้า–ออกโรงเรียน", Author: "Chumkosoft School" } });
@@ -116,7 +118,8 @@ export async function createSchoolEntrySummaryPdf(input: {
   addPage();
   write("รายงานสรุปการเข้า–ออกโรงเรียน", MARGIN, 48, CONTENT_WIDTH, 20, true, NAVY);
   write(rangeText, MARGIN, 78, CONTENT_WIDTH, 11, true, TEXT);
-  write(`${input.scope}  ·  ${GROUP_LABEL[input.groupBy]}  ·  จัดทำ ${generated} น.`, MARGIN, 99, CONTENT_WIDTH, 8.5, false, MUTED);
+  const dayNote = input.groupBy === "week" ? ` · นับ ${[...(input.weekdays ?? [1, 2, 3, 4, 5])].sort((a, b) => a - b).map((day) => WEEKDAY_LABEL[day]).join(", ")}` : "";
+  write(`${input.scope}  ·  ${GROUP_LABEL[input.groupBy]}${dayNote}  ·  จัดทำ ${generated} น.`, MARGIN, 99, CONTENT_WIDTH, 8.5, false, MUTED);
 
   const metrics = [
     { label: "นักเรียนในทะเบียน", value: input.report.enrolledStudents, unit: "คน", color: NAVY },
@@ -218,6 +221,14 @@ export async function createSchoolEntrySummaryPdf(input: {
     title: `สรุปแนวโน้ม${GROUP_LABEL[input.groupBy]}`, headers: ["ช่วงเวลา", "คนไม่ซ้ำ", "เข้า\n(ครั้ง)", "ออก\n(ครั้ง)", "มาสาย\n(ครั้ง)"], widths: periodWidths,
     rows: input.report.periods.map((period) => [period.label, number(period.students), number(period.checkIns), number(period.checkOuts), number(period.late)]),
     addContinuationPage, getY, setY,
+  });
+  addPage("สรุปแยกห้องเรียนรายวัน");
+  const dailyRoomWidths = [115, CONTENT_WIDTH - 115 - 78 - 78 - 78 - 78, 78, 78, 78, 78];
+  drawTable(doc, {
+    title: `สรุปแต่ละห้องในแต่ละวัน (${number(input.report.dailyClassrooms.length)} รายการห้อง/วัน)`,
+    headers: ["วันที่", "ห้องเรียน", "มาไม่ซ้ำ\n(คน)", "เข้า\n(ครั้ง)", "ออก\n(ครั้ง)", "มาสาย\n(ครั้ง)"], widths: dailyRoomWidths,
+    rows: input.report.dailyClassrooms.map((row) => [thaiDate(row.date.toISOString().slice(0, 10)), row.classroomCode, number(row.students), number(row.checkIns), number(row.checkOuts), number(row.late)]),
+    addContinuationPage: () => addPage("สรุปแยกห้องเรียนรายวัน (ต่อ)"), getY, setY,
   });
   addPage("รายชื่อนักเรียนมาสาย");
   const lateWidths = [105, CONTENT_WIDTH - 105 - 75 - 75, 75, 75];

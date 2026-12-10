@@ -88,7 +88,7 @@ export async function getSchoolEntrySummaryPeriods() {
   return repo.findActiveSummaryPeriods();
 }
 
-export async function getSchoolEntrySummary(fromISO: string, toISO: string, groupBy: SchoolEntryGroupBy, advisorStaffId?: string | null) {
+export async function getSchoolEntrySummary(fromISO: string, toISO: string, groupBy: SchoolEntryGroupBy, advisorStaffId?: string | null, weekdays?: number[]) {
   const start = parseCalendarDate(fromISO);
   const end = parseCalendarDate(toISO);
   if (!start || !end || start > end) return null;
@@ -102,6 +102,7 @@ export async function getSchoolEntrySummary(fromISO: string, toISO: string, grou
   const entries = await repo.findSummaryEntries(termIds, start, endExclusive, studentIds);
   return summarizeSchoolEntries({
     groupBy,
+    weekdays,
     terms: terms.map(({ id, name, academicYearId, academicYear }) => ({ id, name, academicYearId, academicYearName: academicYear.name })),
     enrollments: enrollments.map(({ termId, studentId, classroomId, classroom, student }) => ({ termId, studentId, classroomId, studentName: formatName(student), classroomCode: classroom.code, gradeLevel: classroom.gradeLevel })),
     entries,
