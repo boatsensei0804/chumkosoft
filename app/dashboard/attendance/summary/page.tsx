@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { Metadata } from "next";
-import { ArrowLeft, CalendarDays, ChartNoAxesCombined, ClockArrowDown, ClockArrowUp, FileDown, UsersRound } from "lucide-react";
+import { ArrowLeft, CalendarDays, ChartNoAxesCombined, ClockArrowDown, ClockArrowUp, FileDown, FileSpreadsheet, UsersRound } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -86,6 +86,7 @@ export default async function SchoolEntrySummaryPage({ searchParams }: { searchP
   const exportParams = new URLSearchParams({ from: safeFrom, to: safeTo, groupBy });
   if (groupBy === "week") selectedWeekdays.forEach((day) => exportParams.append("weekdays", String(day)));
   const exportHref = `/dashboard/attendance/summary/export?${exportParams}`;
+  const selectedExportClassroom = firstParam(params.exportClassroom) ?? "";
 
   return (
     <>
@@ -93,6 +94,19 @@ export default async function SchoolEntrySummaryPage({ searchParams }: { searchP
         subtitle="ดูจำนวนนักเรียนที่มาโรงเรียนและบันทึกเข้า–ออก แยกตามห้องและช่วงเวลา"
         details={[{ label: "ช่วงวันที่", value: rangeLabel }, { label: "จัดกลุ่ม", value: groupOptions.find(({ key }) => key === groupBy)?.label ?? "รายวัน" }]}
         actions={<>
+          <form action="/dashboard/attendance/summary/export/details" method="get" className="flex flex-wrap items-end gap-2">
+            <input type="hidden" name="from" value={safeFrom} />
+            <input type="hidden" name="to" value={safeTo} />
+            <input type="hidden" name="groupBy" value={groupBy} />
+            {groupBy === "week" ? selectedWeekdays.map((day) => <input key={day} type="hidden" name="weekdays" value={day} />) : null}
+            <label htmlFor="summary-export-classroom" className="sr-only">เลือกห้องเรียนสำหรับส่งออก</label>
+            <select id="summary-export-classroom" name="classroom" defaultValue={selectedExportClassroom} className="h-10 min-w-36 rounded-md border border-input bg-card px-3 text-sm text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand">
+              <option value="">ทุกห้อง</option>
+              {report?.classrooms.map((room) => <option key={room.classroomId} value={room.classroomId}>ห้อง {room.classroomCode}</option>)}
+            </select>
+            <Button type="submit" name="format" value="csv" variant="outline"><FileSpreadsheet aria-hidden="true" />ส่งออก CSV รายคน</Button>
+            <Button type="submit" name="format" value="pdf" variant="outline"><FileDown aria-hidden="true" />ส่งออก PDF รายคน</Button>
+          </form>
           <Button asChild variant="default"><Link href={exportHref}><FileDown aria-hidden="true" />ดาวน์โหลดรายงาน PDF</Link></Button>
           <Button asChild variant="outline"><Link href="/dashboard/attendance?mode=school"><ArrowLeft aria-hidden="true" />กลับหน้าเช็กชื่อ</Link></Button>
         </>} />
